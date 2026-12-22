@@ -589,7 +589,7 @@ class Batch:
                 "off unchecked work. Report blocked if you cannot get a pass. "
                 "The supervisor independently reruns validation.\n"
             )
-        file.write_text(PROMPT + scope + f"\nAssignment record {file}\n\n" + text)
+        file.write_text(PROMPT + scope + "\nFull assignment follows. Do not reopen records.\n\n" + text)
         cmd = [
             getattr(self.args, "launcher", "qwen-project"),
             "--model",

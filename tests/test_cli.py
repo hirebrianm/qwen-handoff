@@ -269,6 +269,7 @@ class RunnerTest(unittest.TestCase):
         self.assertEqual(folder.stat().st_mode & 0o777, 0o700)
         prompt = (self.repo / "prompt").read_text()
         self.assertEqual(prompt, (folder / "assignment-1-1.md").read_text())
+        self.assertNotIn(str(folder), prompt)
         self.assertIn(self.brief.read_text(), prompt)
         self.assertIn("git diff --check", prompt)
         self.assertNotRegex(
