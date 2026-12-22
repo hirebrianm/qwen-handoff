@@ -100,7 +100,7 @@ class RunnerTest(unittest.TestCase):
         tools = self.home / "bin"
         tools.mkdir()
         self.tools = tools
-        for name in ("git", "make", "gofmt", "rg"):
+        for name in ("git", "make", "rg"):
             (tools / name).symlink_to(Path(shutil.which(name)).absolute())
         self.env = dict(
             HOME=str(self.home),
@@ -273,12 +273,59 @@ class RunnerTest(unittest.TestCase):
         )
         self.assertTrue(excluded.isdisjoint(allowed | {"structured_output"}))
 
-    def test_go_is_explicit_and_does_not_authorize_formatting(self):
-        self.invoke(*self.model, "--go", *self.check)
-        prompt = (self.repo / "prompt").read_text()
-        self.assertIn((self.skill / "references/go.md").read_text(), prompt)
-        self.assertNotIn("mcp__scoped__make_qa", (self.repo / "worker.json").read_text())
+    def test_retired_flag_cannot_authorize_formatting(self):
+        self.assertIn("unrecognized arguments: --go", self.invoke(*self.model, "--go", *self.check, code=2))
+        self.assertFalse((self.repo / "worker.json").exists())
         self.assertFalse(list(self.repo.glob("*.go")))
+
+    def test_old_profile_preserved_before_explicit_migration(self):
+        check = [[str(self.tools / "git"), "diff", "--check"]]
+        for retired in ({"go": True}, {"go": False}, {"checks": [["/tools/gofmt", "-s", "-w", "main.go"]]}):
+            old = self.profile(model="demo", final_checks=check, **retired)
+            before = old.read_bytes()
+            self.assertIn("error:", self.invoke("--profile", "demo", legacy=False, code=2))
+            self.assertEqual(old.read_bytes(), before)
+            self.assertFalse((self.repo / "worker.json").exists())
+        self.profile(name="new", model="demo", guidance="Use the project guide.", final_checks=check)
+        self.assertEqual(self.invoke("--profile", "new", legacy=False)["event"], "review")
+        self.assertEqual(old.read_bytes(), before)
+
+    def test_format_profile_enforces_scope_and_full_evidence(self):
+        formatter = self.tools / "format-wrapper"
+        formatter.write_text(
+            '#!/bin/sh\n[ "$#" = 1 ] && [ "$1" = example.py ] || exit 4\necho formatted > "$1"\necho fmt >> ../order\n'
+        )
+        formatter.chmod(0o700)
+        (self.repo / "Makefile").write_text("qa:\n\t@echo full >> ../order\n")
+        self.profile(model="demo", formatter=str(formatter), final_checks=[[str(self.tools / "make"), "qa"]])
+        args = ["--profile", "demo"]
+        self.assertIn("explicit format files", self.invoke(*args, legacy=False, code=2))
+        args.extend(["--format-file", "example.py"])
+        self.assertIn("explicit --allow-edit", self.invoke(*args, legacy=False, code=2))
+        for path in ("example.py", "worker.json", "worker-env.json", "prompt"):
+            args.extend(["--allow-edit", path])
+        order = self.repo.parent / "order"
+        event = self.invoke(*args, legacy=False, scenario="qa", code=1)
+        self.assertIn("formatter changed developer evidence", event["reason"])
+        self.assertEqual(order.read_text().splitlines(), ["full", "fmt"])
+        order.unlink()
+        event = self.invoke(*args, "--developer-format", legacy=False, scenario="qa")
+        self.assertEqual(event["event"], "review")
+        self.assertIn("assigned formatter then make qa", (self.repo / "prompt").read_text())
+        self.assertEqual(order.read_text().splitlines(), ["fmt", "full", "fmt", "full"])
+
+    def test_developer_format_requires_make_and_dedicated_executable(self):
+        args = [*self.model, *self.check, "--developer-format"]
+        self.assertIn("requires a formatter", self.invoke(*args, code=2))
+        fmt = self.tools / "wrapper"
+        fmt.symlink_to(self.tools / "git")
+        args.extend(["--formatter", str(fmt), "--allow-edit", "example.py", "--format-file", "example.py"])
+        self.assertIn("separate", self.invoke(*args, code=2))
+        fmt.unlink()
+        fmt.write_text("#!/bin/sh\nexit 99\n")
+        fmt.chmod(0o700)
+        self.assertIn("full make qa", self.invoke(*args, code=2))
+        self.assertFalse((self.repo / "worker.json").exists())
 
     def test_fast_needs_later_full_and_independent_checks(self):
         (self.repo / "Makefile").write_text("qa-fast:\n\t@: > /dev/null\nqa:\n\t@echo tested >> ../checks\n")
@@ -433,11 +480,10 @@ class RunnerTest(unittest.TestCase):
         self.assertEqual(env["QWEN_WORK_DIR"], str(work))
         self.assertFalse((self.home / ".local").exists())
 
-    def test_portable_model_override_and_profile_guidance_go(self):
+    def test_portable_model_override_and_profile_guidance(self):
         self.profile(
             model="profile-model",
             guidance="Follow the demo guidance.",
-            go=True,
             final_checks=[[str(self.tools / "git"), "diff", "--check"]],
         )
         self.invoke("--profile", "demo", legacy=False)
@@ -445,7 +491,7 @@ class RunnerTest(unittest.TestCase):
         self.assertEqual(args[args.index("--model") + 1], "profile-model")
         prompt = (self.repo / "prompt").read_text()
         self.assertIn("Follow the demo guidance.", prompt)
-        self.assertIn((self.skill / "references" / "go.md").read_text(), prompt)
+        self.assertFalse((self.skill / "references" / "go.md").exists())
         self.invoke("--profile", "demo", "--model", "cli-model", legacy=False)
         args = json.loads((self.repo / "worker.json").read_text())
         self.assertEqual(args[args.index("--model") + 1], "cli-model")

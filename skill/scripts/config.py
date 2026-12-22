@@ -17,7 +17,6 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import go_compat
 
 CONFIG_ROOT = ".config/qwen-handoff"
 USER_FILE = "user.json"
@@ -27,7 +26,7 @@ NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
 IDENTITY_PATHS = ("root", "git_dir", "common_dir")
 IDENTITY_NUMBERS = ("dev", "ino", "git_dev", "git_ino")
 SHARED_FIELDS = ("model", "launcher", "artifact_root")
-PROJECT_FIELDS = ("identity", "guidance", "checks", "final_checks", go_compat.FIELD)
+PROJECT_FIELDS = ("identity", "guidance", "checks", "final_checks", "formatter")
 
 
 def _error(label, where, problem):
@@ -193,6 +192,13 @@ def _version(value, label, where):
     return value
 
 
+def check_validation_tool(executable):
+    # Fail closed during migration. A formerly constrained write step must
+    # never be reinterpreted as an arbitrary read-only validation command.
+    if Path(executable).name.casefold() == "gofmt":
+        raise ValueError("retired write check, migrate to a file-scoped formatter wrapper")
+
+
 def _argv_list(value: object, label: str, where: str) -> list[list[str]]:
     if not isinstance(value, list):
         raise _error(label, where, "must be a list of argv lists")
@@ -203,7 +209,7 @@ def _argv_list(value: object, label: str, where: str) -> list[list[str]]:
         for position, argument in enumerate(argv):
             part = f"{at}[{position}]"
             if position == 0:
-                _abs_path(argument, label, part)
+                check_validation_tool(_abs_path(argument, label, part))
             else:
                 _string(argument, label, part)
     return value
@@ -260,10 +266,8 @@ def _validate_project(node, label):
     for key in ("checks", "final_checks"):
         if key in fields:
             profile[key] = _argv_list(fields[key], label, key)
-    try:
-        profile.update(go_compat.project_fields(fields))
-    except ValueError as exc:
-        raise _error(label, go_compat.FIELD, str(exc)) from None
+    if "formatter" in fields:
+        profile["formatter"] = _abs_path(fields["formatter"], label, "formatter")
     return profile
 
 

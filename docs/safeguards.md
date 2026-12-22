@@ -95,14 +95,14 @@ If infrastructure changes, preserve edits, review the changed dependencies
 and authorize a fresh plan before executing checks.
 
 Checks should leave the workspace unchanged. Path-scoped external
-formatting is supervisor-only. The legacy gofmt path remains scoped in
-both validation paths. Linked files, alternate spellings, hard links and
+formatting defaults to supervisor-only. Explicit `--developer-format` also
+applies it before developer full QA. Linked files, alternate spellings, hard links and
 writes beyond declared targets block verification. Review the tool and
 its inputs before permitting writes.
 
 An approved
 `make qa` enables the fixed developer tool. It accepts only an empty object,
-runs assigned gofmt first and records per-attempt evidence. An approved
+runs any authorized developer formatter first and records per-attempt evidence. An approved
 earlier `make qa-fast` adds one fixed read-only tool. Both share the same
 eight requests, with the last reserved for full QA. Missing,
 interrupted, failed, invalid or stale evidence blocks review. The supervisor

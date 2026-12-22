@@ -194,6 +194,14 @@ class DoctorTest(unittest.TestCase):
         output = self.invoke("--model", MODEL, env=env, code=1)
         self.assertIn("PATH must exclude the checkout", output)
 
+    def test_profile_formatter_requires_a_separate_trusted_program(self):
+        for formatter in (self.checker, self.base / "missing", self.repo / "tool"):
+            self.profile(formatter=str(formatter))
+            self.assertIn("fail: formatter", self.invoke("--profile", "demo", code=1))
+        self.profile(formatter=str(self.write_launcher(self.tools / "format-files")))
+        self.assertIn("dedicated formatter resolves", self.invoke("--profile", "demo", code=0))
+        self.assertFalse((self.repo / "unexpected-launch").exists())
+
     def test_missing_validation_executable(self):
         self.profile(checks=[[str(self.base / "missing" / "checker"), "--fast"]])
         output = self.invoke("--profile", "demo", code=1)

@@ -26,7 +26,7 @@ with a letter or digit. Use absolute normalized paths. Keep secrets out of
 guidance and command arguments.
 
 Only a project profile can define checkout `identity`, inline `guidance`,
-boolean `go`, and `checks` or `final_checks` as arrays of argument arrays
+an absolute `formatter` executable, and `checks` or `final_checks` as arrays of argument arrays
 with absolute executables. Treat these files as executable authority. Verify
 the project and every dependency before saving a plan. Repository files
 cannot opt themselves in.
@@ -49,8 +49,7 @@ storage. A custom wrapper must honor these settings.
 
 Select a profile with `run.py BRIEF --profile NAME`. The runner never
 discovers profiles automatically. An explicit `--model` wins over project
-then user defaults. A model is required. `--go` can enable guidance on a
-single invocation. A profile owns the launcher and validation plan, so
+then user defaults. A model is required. A profile owns the launcher and validation plan, so
 combining it with command or launcher switches is rejected. Inspection
 withholds both kinds of checks. Without a profile, specify `--model` and
 the trusted plan on the CLI. Use `--launcher /absolute/path` for a compatible
@@ -65,7 +64,7 @@ Older supervisors cannot observe this lock. Never mix active versions.
 
 ## Validation compatibility
 
-Version 1 stays valid. A project owns its build and read-only checks.
+The profile schema remains version 1 with the migration below. A project owns its build and read-only checks.
 Choose [reviewed vectors](onboarding.md#consumer-make-workflow) with
 absolute programs outside the checkout. Approve Make targets separately.
 The optional `qa-fast` command must precede full `qa` with the same Make
@@ -77,20 +76,29 @@ checks. Keep generated output and caches outside the workspace.
 
 ### Legacy Go compatibility migration
 
-The v1 profile boolean `go` and CLI flag `--go` include the
-[Go reference](../skill/references/go.md) in each prompt. Neither authorizes
-commands or formatting. Existing profiles stay unchanged. Explicitly approved
-`gofmt -s -w FILE...` commands still run before full validation on the
-assigned files. Fast checks never run the formatter.
+Stop workers before upgrading. Keep a private copy of the original profile,
+assignment and installed tree. The installer never rewrites configuration.
+A legacy `go` field, even false, is unknown. `--go` and direct `gofmt` check
+vectors are rejected before any worker starts. This prevents an old write
+step from becoming an unrestricted check.
 
-For new plans, keep language requirements in private project guidance and
-approve the project's own validation commands. For a write formatter, use a
-direct supervisor plan with an external `--formatter` and list each target
-with both `--format-file` and `--allow-edit`. The generic formatter runs
-only under supervisor control. If formatting changes a developer-validated
-tree, repeat full developer QA on the retained edits before review.
-
-Migrate one trusted profile at a time. Compare the explicit file list,
-commands and final evidence in a disposable checkout before retiring
-legacy options. Consider deprecation only after operators have migrated.
-There is no scheduled removal.
+1. Create a separate private profile under a new name with the same verified
+   checkout identity. Leave the original available to the previous runtime.
+   Remove the retired field and flag from the new plan. If the old setting
+   enabled guidance, review the old reference and copy applicable project rules
+   into `guidance`. Preserve existing guidance and every required check.
+2. Replace a former `gofmt -s -w FILE...` check with a reviewed external
+   wrapper that fixes those options, enforces the project's file policy and
+   receives only approved paths. Set `"formatter": "/opt/project/bin/format-files"`
+   in the new project profile or use `--formatter` without a profile.
+   Never put writes in checks. Retain a distinct full validation command.
+3. Repeat `--format-file src/main.go --allow-edit src/main.go` for each
+   formatted file and allow other assigned edits explicitly. A configured
+   wrapper requires targets at execution. For the former developer formatting
+   step approve `--developer-format` with full `make qa`. Otherwise only the
+   supervisor formats. Fast QA never formats. Any post-receipt change requires
+   fresh full developer QA.
+4. Rehearse on a disposable copy with its own reassessed identity, compare
+   file scope, prompt guidance, command order and evidence. If verification
+   fails, stop, preserve edits, [roll back](installation.md) and use the
+   original private profile with the previous runtime.

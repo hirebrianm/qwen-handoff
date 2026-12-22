@@ -83,6 +83,14 @@ def preflight(profile=None, model=None, launcher=None):
     except (ValueError, OSError, RuntimeError):
         yield "fail", "launcher must be an absolute normalized executable file outside the checkout"
     commands = [*loaded.get("checks", []), *loaded.get("final_checks", [])]
+    if "formatter" in loaded:
+        try:
+            tool = Path(runtime.executable(loaded["formatter"], root=root))
+            if tool.name in ("make", "gmake") or any(tool.samefile(cmd[0]) for cmd in commands):
+                raise ValueError
+            yield "ok", "dedicated formatter resolves, verify explicit file scope at launch"
+        except (ValueError, OSError, RuntimeError):
+            yield "fail", "formatter requires a dedicated executable outside the checkout"
     if not commands:
         yield "warn", "no validation commands configured"
         return

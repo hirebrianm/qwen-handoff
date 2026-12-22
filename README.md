@@ -36,10 +36,10 @@ Use the [consumer examples](docs/onboarding.md#consumer-make-workflow)
 to review a repeatable Make workflow or equivalent non-Make commands.
 Confirm the [startup tool inventory](docs/diagnostics.md) before use.
 
-The optional v1 profile `go` boolean
-and `--go` include the Go reference in prompts and grant no command
-authority. See the [migration notes](docs/configuration.md#legacy-go-compatibility-migration)
-for moving to private project guidance and file-scoped `--formatter` plans.
+Keep language guidance in the project profile. Before upgrading, follow the
+[migration notes](docs/configuration.md#legacy-go-compatibility-migration)
+for retired flags and write checks. Optional `--developer-format` extends an
+approved file-scoped formatter to developer full QA.
 
 ## How a handoff works
 
@@ -235,7 +235,7 @@ make qa
 | `docs-lint`, `docs-links`, `docs-fix-preview` | Check Markdown and links or preview changes on copies |
 | `whitespace-check` | Check local edits, index and CI range |
 | `test`, `test-profile`, `test-coverage` | Run isolated partitions, profile sequentially or combine subprocess and branch coverage |
-| `test-gates`, `test-integration-go` | Inject gate failures or test optional real gofmt separately |
+| `test-gates` | Inject gate failures in a disposable copy |
 | `qa-fast`, `qa` | Static checks only, or static checks followed by the covered suite once |
 | `clean` | Remove only known module bytecode |
 

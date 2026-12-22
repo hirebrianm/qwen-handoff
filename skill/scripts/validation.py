@@ -8,8 +8,6 @@ import time
 import unicodedata
 from pathlib import Path
 
-import go_compat
-
 OUTPUT_LIMIT = 1 << 20
 DIAGNOSTIC_BYTES = 3000
 ENV_KEYS = ("HOME", "PATH", "LANG", "LC_ALL", "TMPDIR", "TMP", "TEMP")
@@ -36,13 +34,12 @@ def fast_enabled(commands):
     return bool(fast)
 
 
-def safe_paths(repo, files, *, name_ok=None):
+def format_paths(repo, files):
     """Verify explicit regular single-link files inside the checkout.
 
     Generic path verification with no extension assumptions. Returns None; any
     absolute, hidden, dot, parent, empty or non-normalized component, symlinked
     ancestor, missing file, hard-linked file or duplicate raises ValueError.
-    ``name_ok`` optionally restricts the accepted names further.
     """
     root = Path(os.fspath(repo)).resolve()
     seen = set()
@@ -54,7 +51,6 @@ def safe_paths(repo, files, *, name_ok=None):
             or "\0" in name
             or name.startswith(("-", "/", "@"))
             or not name.isprintable()
-            or (name_ok is not None and not name_ok(name))
             or os.path.normpath(name) != name
         ):
             raise ValueError(f"invalid file name: {name!r}")
@@ -81,15 +77,6 @@ def safe_paths(repo, files, *, name_ok=None):
         if not path.resolve().is_relative_to(root):
             raise ValueError(f"file escapes the checkout: {path}")
     return
-
-
-def format_paths(repo, files, *, go=True):
-    """Compatibility entry for explicit formatter files, Go by default.
-
-    ``go`` restricts names to Go sources through go_compat; every other
-    regular-path check is shared with safe_paths.
-    """
-    return safe_paths(repo, files, name_ok=go_compat.is_go_name if go else None)
 
 
 def _failure(argv, code, data):

@@ -8,9 +8,14 @@ checkout is never altered. The only subprocess is the read-only ``git
 rev-parse`` plumbing inside ``checkout.identify``, which runs with a clean
 environment, no hooks, and requires a trusted absolute PATH git; empty or
 relative PATH values and repository-local git are refused. Indicators are
-bounded to root-level names plus one level of CI workflow file names. A
-Makefile is parsed only when it is a regular non-symlink file within the
-byte limit; symlinks, FIFOs and oversized files are refused, never followed.
+bounded to root-level names plus one level of CI workflow file names, and
+``indicators.manifests`` is a flat inventory of root manifest file names:
+entries are never grouped by language and their contents are never read.
+Suggested argv vectors are derived only from observed plausible Makefile
+targets. No language tool is inferred. A checkout without a
+Makefile yields no suggestions at all. A Makefile is parsed only when it is a
+regular non-symlink file within the byte limit; symlinks, FIFOs and oversized
+files are refused, never followed.
 """
 
 import itertools
@@ -29,13 +34,22 @@ MAX_WORKFLOWS = 50
 PLAUSIBLE_TARGETS = ("test", "tests", "qa", "check", "checks", "lint", "fmt", "format", "build", "vet")
 TARGET = re.compile(r"(?m)^([A-Za-z0-9][A-Za-z0-9_.-]*):(?!=)")
 INCLUDED = re.compile(r"(?m)^[ \t]*-?include\b")
+# Flat root-level filename inventory. No entry implies a language, a consumer
+# tool or an approved vector, and no manifest is ever opened.
 MANIFESTS = (
-    ("go", ("go.mod",)),
-    ("python", ("pyproject.toml", "setup.py", "setup.cfg", "requirements.txt", "Pipfile")),
-    ("generic", ("package.json", "Cargo.toml", "Gemfile", "pom.xml", "build.gradle", "composer.json")),
+    "go.mod",
+    "pyproject.toml",
+    "setup.py",
+    "setup.cfg",
+    "requirements.txt",
+    "Pipfile",
+    "package.json",
+    "Cargo.toml",
+    "Gemfile",
+    "pom.xml",
+    "build.gradle",
+    "composer.json",
 )
-# Passive hints only. None of these vectors enter an executable plan.
-TEST_HINTS = (("go", ("go", "test", "./...")), ("python", ("python3", "-m", "pytest")))
 GUIDANCE = ("AGENTS.md", "CLAUDE.md", "GEMINI.md", "README.md")
 FORMATTERS = (".editorconfig", ".golangci.yml", ".golangci.yaml", "rustfmt.toml", ".clang-format")
 TEST_DIRS = ("tests", "test", "spec")
@@ -100,14 +114,13 @@ def _indicators(root, risks):
         "ci": {"files": [], "workflows": []},
         "make": {"present": False, "targets": [], "plausible": []},
     }
-    for group, names in MANIFESTS:
-        indicators[group] = []
-        for name in names:
-            info = _lstat(os.path.join(root, name))
-            if info is not None and stat.S_ISREG(info.st_mode):
-                indicators[group].append(name)
-            elif info is not None:
-                risks.append(f"refusing symlinked or non-regular manifest: {name}")
+    indicators["manifests"] = []
+    for name in MANIFESTS:
+        info = _lstat(os.path.join(root, name))
+        if info is not None and stat.S_ISREG(info.st_mode):
+            indicators["manifests"].append(name)
+        elif info is not None:
+            risks.append(f"refusing symlinked or non-regular manifest: {name}")
     for key, candidates in (("guidance", GUIDANCE), ("formatting", FORMATTERS)):
         indicators[key] = [
             n
@@ -145,13 +158,13 @@ def _indicators(root, risks):
 
 def _suggestions(indicators):
     argv = [["make", target] for target in indicators["make"]["plausible"]]
-    argv.extend(list(hint) for kind, hint in TEST_HINTS if indicators[kind])
     return {
         "trusted": False,
         "note": (
-            "Untrusted argv hints for supervisor review; never an "
-            "executable approval. Verify every tool and dependency "
-            "before authorizing a command."
+            "Untrusted argv hints for supervisor review, derived only from "
+            "the observed plausible Makefile targets. Never an executable "
+            "approval. A checkout without a Makefile yields no vectors. "
+            "Verify every tool and dependency before authorizing a command."
         ),
         "argv": argv,
     }

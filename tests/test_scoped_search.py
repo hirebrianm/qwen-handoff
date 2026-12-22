@@ -1,6 +1,7 @@
 """Offline regressions for the assignment search boundary. Run with python3 -B."""
 
 import json
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -232,7 +233,14 @@ class DeveloperQATest(unittest.TestCase):
 
     def test_fast_refuses_writes_and_never_formats(self):
         self.file.write_text("qa-fast:\n\t@echo changed > other\nqa:\n\t@: > /dev/null\n")
-        self.plan = search.qa_plan(self.repo, ["gofmt -s -w one.go", "make qa-fast", "make qa"], False)
+        (self.repo / "one.src").write_text("must never format")
+        self.plan = search.qa_plan(
+            self.repo,
+            ["make qa-fast", "make qa"],
+            False,
+            formatter=shutil.which("fixture-format"),
+            files=["one.src"],
+        )
         self.request["params"]["name"] = "make_qa_fast"
         self.assertIn("changed the workspace", self.invoke()["content"][0]["text"])
         self.assertTrue((self.repo / "other").is_file())
@@ -293,11 +301,13 @@ class DeveloperQATest(unittest.TestCase):
         import run
 
         (self.repo / "good").touch()
-        target = self.repo / "one.go"
-        other = self.repo / "two.go"
+        target = self.repo / "one.src"
+        other = self.repo / "two.src"
         for path in (target, other):
             path.write_text("package  demo\n")
-        plan = search.qa_plan(self.repo, ["gofmt -s -w one.go", "make qa"], False)
+        plan = search.qa_plan(
+            self.repo, ["make qa"], False, formatter=shutil.which("fixture-format"), files=["one.src"]
+        )
         with patch.object(run.Path, "cwd", return_value=self.repo):
             config = json.loads(run.search_config([self.repo], self.log, plan))["mcpServers"]["scoped"]
         req = [{"id": 1, "method": "tools/list"}, dict(self.request, id=2)]
@@ -314,10 +324,12 @@ class DeveloperQATest(unittest.TestCase):
         self.assertEqual(other.read_text(), "package  demo\n")
 
     def test_failed_formatter_never_runs_make(self):
-        target = self.repo / "one.go"
+        target = self.repo / "one.src"
         target.write_text("broken")
         self.file.write_text("qa:\n\t@echo ran > marker\n")
-        self.plan = search.qa_plan(self.repo, ["gofmt -s -w one.go", "make qa"], False)
+        self.plan = search.qa_plan(
+            self.repo, ["make qa"], False, formatter=shutil.which("fixture-format"), files=["one.src"]
+        )
         self.assertTrue(self.invoke()["isError"])
         self.assertFalse((self.repo / "marker").exists())
         self.assertEqual(target.read_text(), "broken")

@@ -129,7 +129,7 @@ class PartitionTest(unittest.TestCase):
     def test_unusable_arguments_are_rejected(self):
         cases = [
             (["--manifest", "m.json"], "--manifest is only valid together with --shard"),
-            (["--shard", "1", "3", "--integration-go"], "--shard cannot be combined with --integration-go"),
+            (["--shard", "1", "3", "--integration-go"], "unrecognized arguments: --integration-go"),
             (["--shard", "1", "9"], "--shard COUNT must be at most 8, got 9"),
             (["--shard", "4", "3"], "--shard INDEX must be within 1..3, got 4"),
             (["--shard", "0", "3"], "expected a positive decimal integer, got '0'"),

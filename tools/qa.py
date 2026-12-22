@@ -35,7 +35,6 @@ HELP = {
     "test": "Run all isolated offline regressions",
     "test-profile": "Time tests and count direct subprocesses",
     "test-coverage": "Run isolated shards once and combine branch and CLI coverage",
-    "test-integration-go": "Exercise optional real gofmt compatibility",
     "test-gates": "Inject failures into a disposable copy of the QA inputs",
     "qa-fast": "Run all static checks and verify payload",
     "qa": "Run qa-fast then test-coverage once",
@@ -245,9 +244,10 @@ def step(target, folder, scratch):
         run(python, "-I", "-B", "tools/measure.py", scratch, target)
     elif target == "test-gates":
         run(folder / "python", "-I", "-B", "tools/gates.py", scratch)
+    elif target == "test-profile":
+        run(sys.executable, "-I", "-B", "tests/offline.py", "--profile")
     else:
-        args = {"test-profile": ["--profile"], "test-integration-go": ["--integration-go"]}
-        run(sys.executable, "-I", "-B", "tests/offline.py", *args[target])
+        raise ValueError(f"unknown target {target}")
 
 
 def main(target):
@@ -284,7 +284,6 @@ def main(target):
                     "whitespace-check",
                     "docs-links",
                     "test",
-                    "test-integration-go",
                     "test-profile",
                 }
                 and folder is None

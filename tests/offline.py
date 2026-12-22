@@ -40,7 +40,6 @@ def partition(all_ids, index, count):
 
 def parse_args(argv=None):
     parser = argparse.ArgumentParser()
-    parser.add_argument("--integration-go", action="store_true")
     parser.add_argument("--profile", action="store_true")
     parser.add_argument("--shard", nargs=2, metavar=("INDEX", "COUNT"))
     parser.add_argument("--manifest", metavar="FILE")
@@ -49,8 +48,6 @@ def parse_args(argv=None):
         parser.error("--manifest is only valid together with --shard")
     shard = None
     if args.shard:
-        if args.integration_go:
-            parser.error("--shard cannot be combined with --integration-go")
         index, count = args.shard
         try:
             index, count = shard_number(index), shard_number(count)
@@ -130,24 +127,21 @@ def main():
         tools = base / "bin"
         tools.mkdir()
         names = ["git", "rg", "make"]
-        if args.integration_go:
-            names.append("gofmt")
-        else:
-            names.append("openssl")
-            formatter = tools / "gofmt"
-            script = """import sys
+        names.append("openssl")
+        formatter = tools / "fixture-format"
+        script = """import sys
 from pathlib import Path
-if sys.argv[1:] != ["-s", "-w", "one.go"]:
+if sys.argv[1:] != ["one.src"]:
     sys.exit("unexpected format arguments")
-target = Path("one.go")
+target = Path("one.src")
 if target.read_text() != "package  demo\\n":
     sys.exit("invalid fixture input")
 target.write_text("package demo\\n")
 """
-            formatter.write_text(
-                "#!/bin/sh\nexec " + shlex.join([sys.executable, "-I", "-B", "-c", script]) + ' "$@"\n'
-            )
-            formatter.chmod(0o700)
+        formatter.write_text(
+            "#!/bin/sh\nexec " + shlex.join([sys.executable, "-I", "-B", "-c", script]) + ' "$@"\n'
+        )
+        formatter.chmod(0o700)
         for name in names:
             binary = shutil.which(name)
             if not binary:
@@ -158,13 +152,7 @@ target.write_text("package demo\\n")
             HOME=str(base), PATH=str(tools), TMPDIR=str(base), GIT_CONFIG_NOSYSTEM="1", GIT_ALLOW_PROTOCOL=""
         )
         tempfile.tempdir = str(base)
-        if args.integration_go:
-            sys.path.insert(0, str(tests))
-            suite = unittest.defaultTestLoader.loadTestsFromName(
-                "test_scoped_search.DeveloperQATest.test_stdio_formats_only_declared_files_before_qa"
-            )
-        else:
-            suite = unittest.defaultTestLoader.discover(str(tests))
+        suite = unittest.defaultTestLoader.discover(str(tests))
         if not suite.countTestCases():
             sys.exit("No offline tests found")
         runnable = suite

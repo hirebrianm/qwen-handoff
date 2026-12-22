@@ -15,12 +15,16 @@ If omitted, the directory defaults to the current working directory. The report 
   directories, plus device and inode numbers for the root and Git
   directory). The profile proposal is **identity-only**. It never contains
   commands, guidance or any executable approval.
-- `indicators` contains bounded root-level observations (Go, Python and generic
-  manifests, guidance files, formatting configuration, test directories, CI
-  including `.github/workflows` file names, and plausible Makefile
-  targets). There is no broad recursion.
-- `suggestions` contains validation hints as untrusted argv lists, marked
-  `"trusted": false`. They are inputs for review, never approvals.
+- `indicators` contains bounded root-level observations. `manifests` is a flat
+  inventory of root manifest file names, reported alongside guidance files,
+  formatting configuration, test directories, CI including `.github/workflows`
+  file names and plausible Makefile targets. Manifest names are never grouped by
+  language and no manifest is opened, so the report makes no claim about a
+  project's language or tooling and there is no broad recursion.
+- `suggestions` contains untrusted argv lists derived only from the observed
+  plausible Makefile targets, marked `"trusted": false`. A checkout without a
+  `Makefile` yields no commands at all. They are inputs for review, never
+  approvals. No language tool is inferred.
 - `risks` lists compatibility and trust concerns such as workspace
   configuration, transitive make dependencies, submodules and refused
   symlinks.
@@ -51,8 +55,9 @@ dependency yourself before authorizing anything.
    intend to onboard. Linked worktrees need separate profiles and moving or
    replacing a checkout requires reassessment.
 3. Review the indicators and manually verify each suggested command and its
-   transitive dependencies. Never copy a suggestion into a profile without
-   review.
+   transitive dependencies. A report without a `Makefile` suggests nothing, so
+   take candidate commands from the project's own guidance instead. Never copy a
+   suggestion into a profile without review.
 4. Create the trusted profile **outside** the checkout, at
    `~/.config/qwen-handoff/projects/NAME.json`, following the private
    directory, ownership and permission rules in
@@ -114,28 +119,23 @@ commands. Protect additional scripts and configuration explicitly.
 }
 ```
 
-### Optional Go example (`example-go.json`)
+### Project guidance and commands
 
-```json
-{
-  "version": 1,
-  "identity": {
-    "root": "/example/project",
-    "git_dir": "/example/project/.git",
-    "common_dir": "/example/project/.git",
-    "dev": 123,
-    "ino": 123,
-    "git_dev": 123,
-    "git_ino": 123
-  },
-  "go": true,
-  "model": "<APPROVED_MODEL_NAME>",
-  "checks": [["/example/bin/go", "test", "./..."]],
-  "final_checks": [["/example/bin/make", "qa"]]
-}
-```
+A profile carries no language flags, boolean switches or formatter conventions.
+A Go project is onboarded exactly like any other project. Record the verified
+identity, read the project's own guidance (the `AGENTS.md`, `CLAUDE.md`,
+`GEMINI.md` or `README.md` files the assessment reports) and approve concrete
+argv vectors explicitly. For that Go project a reviewed profile might approve
+`["/example/bin/make", "qa"]` for complete QA and
+`["/example/bin/go", "test", "./..."]` for a focused run, but only after you
+have verified those executables and their transitive dependencies yourself.
+Nothing in the assessment authorizes either vector, and the report never groups
+a checkout by language.
 
 ### Python example (`example-python.json`)
+
+This profile illustrates project-owned guidance and an explicit approved vector.
+It is not a default and authorizes nothing on its own.
 
 ```json
 {

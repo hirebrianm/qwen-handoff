@@ -45,7 +45,7 @@ worker.
 | `--verified-output-limit N` | none | Positive operator-verified token cap, abandoned-response detection metadata only |
 | `--formatter PATH` | none | External file-scoped formatter, CLI plans only |
 | `--format-file PATH` | none | Repeat for each existing formatter target also listed in `--allow-edit` |
-| `--go` | off | Include legacy Go guidance without granting command authority. See [migration](configuration.md#legacy-go-compatibility-migration) |
+| `--developer-format` | off | Also run the approved CLI or profile formatter before developer full Make QA |
 | `--check CMD` | none | Repeatable. Trusted argv string parsed with shlex, never a shell |
 | `--repairs N` | 1 | Supervisor check repairs per part, one of 0, 1 or 2 |
 | `--protect PATH` | none | Repeatable. Extra validation dependency frozen for the batch |
@@ -65,8 +65,8 @@ See [host guidance](../skill/references/codex-waiting.md) for resolving a cutoff
 - A model is required. An explicit `--model` wins over the profile and then
   the `user.json` default. Without a profile, pass `--model` on the CLI.
 - A profile owns the launcher and validation commands. Combining `--profile`
-  with `--launcher`, `--legacy-launcher`, `--check` or `--final-check` is
-  rejected. `--go` adds to the profile setting.
+  with `--launcher`, `--legacy-launcher`, `--check`, `--formatter` or `--final-check`
+  is rejected. Set `formatter` in the profile and name targets on the CLI.
 - Except for `--inspect-first`, each batch needs `--final-check` or an exact `make qa` argv
   among its checks. A `qa:` target matched in the `Makefile` requires that
   exact argv. The heuristic cannot understand every Make construct, so
@@ -74,16 +74,15 @@ See [host guidance](../skill/references/codex-waiting.md) for resolving a cutoff
 - `--inspect-first` takes no checks and no `--next`. A symlinked `Makefile`
   requires inspection. Omit checks in this mode, even when the Makefile
   has a QA target. A selected profile’s checks are withheld automatically.
-- Check executables must exist and resolve outside the checkout. A `gofmt`
-  check requires exactly `-s -w` with explicit files, all within the edit
-  scope.
+- Check executables must exist and resolve outside the checkout. Use a
+  dedicated formatter for writes. [Migrate retired options](configuration.md#legacy-go-compatibility-migration).
 - `--check-timeout` must be 1 to 3600 seconds. Thresholds need
   `0 < warn < idle` and a specified `--limit` must be positive.
 - Exact `make qa-fast` followed by `make qa` with the same executable
   requires an exact startup tool inventory and exposes `mcp__scoped__make_qa_fast`. Use [validation](validation.md)
   for ordering, write boundaries and evidence requirements.
 - Exact `make qa` enables the fixed developer tool `mcp__scoped__make_qa`,
-  which accepts no arguments and runs the assigned formatting step before
+  which accepts no arguments and runs any approved developer formatting before
   `make qa`. Missing, failed or stale evidence blocks review.
 
 ### Outcomes
@@ -166,7 +165,7 @@ exit nonzero. A profile owns its launcher, so omit `--launcher` with
 | `symlinked Makefile requires inspection` | Inspect the link manually before authorizing edits or checks |
 | `inspection must be a single part without execution` | `--inspect-first` takes no `--next`, `--check` or `--final-check` |
 | `validation executable not found` | Resolve the tool to a trusted absolute path outside the checkout |
-| `gofmt requires -s -w and explicit files` | Pass exactly that form with paths inside the edit scope |
+| `retired write check` | Migrate to a file-scoped wrapper and explicit file permissions |
 | `PATH must exclude the checkout and its subdirectories` | Use trusted external tools, including virtual environments outside the checkout |
 | `qwen launcher not found on PATH` | Install a compatible client or pass `--launcher`. PATH entries must be absolute |
 | `qwen-project is unavailable` | Legacy mode needs the external wrapper on PATH |

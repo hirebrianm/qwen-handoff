@@ -5,11 +5,13 @@
 - Load Runner and optional registry CA bundles for GitLab image resolution,
   publication and reuse. Report TLS failures by service and cause.
 
-- Isolate legacy Go support in a compatibility helper. The v1 `go`
-  boolean and `--go` remain guidance-only with no removal date while
-  projects move to private guidance and file-scoped formatter plans. The
-  installer now writes a strict version 2 manifest, and upgrade and
-  rollback still accept previous version 1 manifests.
+- Retire `--go`, the profile `go` field, implicit formatter handling
+  and language test suggestions. [Migrate](docs/configuration.md#legacy-go-compatibility-migration)
+  to private guidance, reviewed commands and file-only formatters. Profiles
+  can pin a formatter. Only explicit `--developer-format` extends it to
+  developer full QA. Assessment reports now use `indicators.manifests`.
+  New installs use manifest v3 and recognize exact v1 and v2 layouts for
+  upgrade and rollback.
 
 - Automate protected GitLab QA image publication, verify registry digests
   before child QA and retain a no-publication bootstrap for other refs.
@@ -31,7 +33,7 @@
   expanded validation input checks.
 
 - Made build the default, added isolated static checks, profiling and coverage,
-  and moved real gofmt integration to an optional target.
+  and made the formatter fixture independent of consumer tooling.
 
 - Explicitly excluded eight additional built-in tools advertised by Qwen
   Code 0.30.6 during compatibility testing.

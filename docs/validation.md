@@ -37,8 +37,8 @@ operator still approves every argument, dependency and interpreter. Do not
 approve shell snippets or arbitrary script execution based on repository hints.
 
 An exact Make invocation with the single target `qa` enables the fixed
-developer tool. It accepts an empty object. A configured `gofmt -s -w`
-step requires exact, regular, single-link Go files within the checkout.
+developer tool. It accepts an empty object. An approved formatter
+requires exact, regular, single-link files within the checkout.
 Both paths check the formatting scope. The worker cannot choose a command.
 Other approved validation commands are supervisor-only.
 
@@ -100,8 +100,10 @@ only those operands and disable discovery of extra targets. Bytecode
 cache paths excluded from snapshots cannot be formatter targets. The supervisor
 runs it before validation. It checks exact names, links, boundaries and
 checkout identity. A changed developer tree requires a new full developer
-pass. For profiles use read-only checks or the existing approved
-`gofmt -s -w` path before full QA. Neither a language hint nor a blanket
+pass. A project profile can pin the wrapper using `formatter`. Either mode
+requires explicit targets on each execution. To run the same wrapper before
+developer full QA, add `--developer-format`. Fast checks never format.
+Neither guidance nor a blanket
 `make fmt` grants write authority. If the tool cannot respect file scope,
 withhold formatting and ask the operator to format separately before fresh
 full validation. Snapshot checks detect changes after execution and cannot

@@ -74,61 +74,61 @@ class FormatPathsTest(unittest.TestCase):
         self.repo = base / "repo"
         (self.repo / "src").mkdir(parents=True)
         (base / "outside").mkdir()
-        (self.repo / "main.go").write_text("package main")
-        (self.repo / "src" / "a.go").write_text("package src")
-        (self.repo / "notes.txt").write_text("not go")
-        (self.repo / "dir.go").mkdir()
-        (self.repo / "link.go").symlink_to(base / "outside" / "o.go")
-        (base / "outside" / "o.go").write_text("package out")
+        (self.repo / "main.src").write_text("package main")
+        (self.repo / "src" / "a.src").write_text("package src")
+        (self.repo / "notes.txt").write_text("plain text")
+        (self.repo / "dir.src").mkdir()
+        (self.repo / "link.src").symlink_to(base / "outside" / "o.src")
+        (base / "outside" / "o.src").write_text("package out")
         (self.repo / "dirlink").symlink_to(self.repo / "src")
-        (self.repo / "inner.go").symlink_to(self.repo / "main.go")
-        (self.repo / "hl1.go").write_text("package linked")
-        os.link(self.repo / "hl1.go", self.repo / "hl2.go")
+        (self.repo / "inner.src").symlink_to(self.repo / "main.src")
+        (self.repo / "hl1.src").write_text("package linked")
+        os.link(self.repo / "hl1.src", self.repo / "hl2.src")
 
     def test_accepts_regular_files(self):
         self.assertIsNone(validation.format_paths(self.repo, []))
-        self.assertIsNone(validation.format_paths(str(self.repo), ["main.go", "src/a.go"]))
+        self.assertIsNone(validation.format_paths(str(self.repo), ["main.src", "src/a.src"]))
 
     def test_project_formatter_rejects_unobservable_and_aliased_files(self):
-        validation.format_paths(self.repo, ["notes.txt"], go=False)
+        validation.format_paths(self.repo, ["notes.txt"])
         (self.repo / "__pycache__").mkdir()
-        for name in ("__pycache__/a.go", "@args", "-option"):
+        for name in ("__pycache__/a.src", "@args", "-option"):
             (self.repo / name).write_text("fixture")
-        for name in ("__pycache__/a.go", "@args", "-option", "link.go", "hl1.go", "NOTES.TXT"):
+        for name in ("__pycache__/a.src", "@args", "-option", "link.src", "hl1.src", "NOTES.TXT"):
             with self.subTest(name=name), self.assertRaises(ValueError):
-                validation.format_paths(self.repo, [name], go=False)
+                validation.format_paths(self.repo, [name])
         with self.assertRaises(ValueError):
-            validation.format_paths(self.repo, ["__pycache__/a.go"])
+            validation.format_paths(self.repo, ["__pycache__/a.src"])
 
     def test_rejects_unsafe_names(self):
         bad = [
-            "/etc/passwd.go",
-            "-x.go",
+            "/etc/passwd.src",
+            "-x.src",
             "",
             None,
             42,
-            ".hidden.go",
-            "src/.a.go",
-            "../outside/o.go",
-            "src/../main.go",
-            "src//a.go",
-            "src\\a.go",
-            "src/./a.go",
-            "main.go/",
-            "missing.go",
-            "dir.go",
-            "notes.txt",
-            "link.go",
-            "dirlink/a.go",
-            "inner.go",
-            "hl1.go",
-            "hl2.go",
+            ".hidden.src",
+            "src/.a.src",
+            "../outside/o.src",
+            "src/../main.src",
+            "src//a.src",
+            "src\\a.src",
+            "src/./a.src",
+            "main.src/",
+            "missing.src",
+            "dir.src",
+            "@flags",
+            "link.src",
+            "dirlink/a.src",
+            "inner.src",
+            "hl1.src",
+            "hl2.src",
         ]
         for name in bad:
             with self.subTest(name=name), self.assertRaises(ValueError):
                 validation.format_paths(self.repo, [name])
         with self.assertRaises(ValueError):
-            validation.format_paths(self.repo, ["main.go", "main.go"])
+            validation.format_paths(self.repo, ["main.src", "main.src"])
 
 
 class DeveloperCommandTest(unittest.TestCase):

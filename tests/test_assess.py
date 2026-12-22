@@ -92,8 +92,10 @@ class AssessTest(unittest.TestCase):
         self.assertNotIn("checks", report["identity"])
         self.assertNotIn("guidance", report["identity"])
         indicators = report["indicators"]
-        self.assertEqual(indicators["go"], ["go.mod"])
-        self.assertEqual(indicators["generic"], ["package.json"])
+        self.assertEqual(indicators["manifests"], ["go.mod", "package.json"])
+        self.assertNotIn("go", indicators)
+        self.assertNotIn("python", indicators)
+        self.assertNotIn("generic", indicators)
         self.assertIn("AGENTS.md", indicators["guidance"])
         self.assertEqual(indicators["formatting"], [".golangci.yml"])
         self.assertEqual(indicators["tests"], ["tests"])
@@ -104,9 +106,46 @@ class AssessTest(unittest.TestCase):
         self.assertEqual(indicators["make"]["plausible"], ["test", "qa"])
         suggestions = report["suggestions"]
         self.assertIs(suggestions["trusted"], False)
-        self.assertIn(["make", "test"], suggestions["argv"])
-        self.assertIn(["make", "qa"], suggestions["argv"])
-        self.assertIn(["go", "test", "./..."], suggestions["argv"])
+        self.assertEqual(suggestions["argv"], [["make", "test"], ["make", "qa"]])
+        self.assertNotIn("pytest", json.dumps(report))
+
+    def test_manifests_are_flat_and_suggest_no_consumer_tools(self):
+        """Manifests are filename observations, never approved vectors."""
+        for name, with_make in (("mixed-bare", False), ("mixed-make", True)):
+            with self.subTest(with_make=with_make):
+                repo = self.make_repo(name)
+                (repo / "go.mod").write_text("module example.invalid\n")
+                (repo / "pyproject.toml").write_text("[project]\nname = 'demo'\n")
+                (repo / "package.json").write_text('{"name": "demo"}\n')
+                (repo / "README.md").write_text("# mixed\n")
+                if with_make:
+                    (repo / "Makefile").write_text(
+                        "test:\n\t@: > EXECUTED\nqa:\n\t@echo qa\nweird-target:\n\t@echo weird\n"
+                    )
+                report = self.report(str(repo))
+                indicators = report["indicators"]
+                self.assertEqual(
+                    indicators["manifests"],
+                    ["go.mod", "pyproject.toml", "package.json"],
+                )
+                self.assertNotIn("example.invalid", json.dumps(report))
+                plausible = ["test", "qa"] if with_make else []
+                self.assertEqual(indicators["make"]["plausible"], plausible)
+                self.assertEqual(report["suggestions"]["argv"], [["make", t] for t in plausible])
+                self.assertIs(report["suggestions"]["trusted"], False)
+                self.assertNotIn("pytest", json.dumps(report))
+                self.assertFalse((repo / "EXECUTED").exists())
+
+    def test_symlinked_manifest_is_refused_not_followed(self):
+        repo = self.make_repo("manifest-symlink")
+        (repo / "real.txt").write_text("module example.invalid\n")
+        (repo / "go.mod").symlink_to("real.txt")
+        before = self.snapshot(repo)
+        report = self.report(str(repo))
+        self.assertEqual(report["indicators"]["manifests"], [])
+        self.assertTrue(any("manifest" in risk and "symlink" in risk for risk in report["risks"]))
+        self.assertEqual(report["suggestions"]["argv"], [])
+        self.assert_unchanged(repo, before)
 
     def test_nested_directory_and_default_cwd(self):
         repo = self.make_repo()
@@ -179,7 +218,7 @@ class AssessTest(unittest.TestCase):
         (repo / "sitecustomize.py").write_text("open('MARKER', 'w').close()")
         before = self.snapshot(repo)
         report = self.report(cwd=repo)
-        self.assertEqual(report["indicators"]["python"], ["pyproject.toml"])
+        self.assertEqual(report["indicators"]["manifests"], ["go.mod", "pyproject.toml"])
         self.assertFalse(marker.exists())
         self.assert_unchanged(repo, before)
         self.assertIn(["make", "test"], report["suggestions"]["argv"])

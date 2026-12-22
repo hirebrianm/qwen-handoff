@@ -27,13 +27,11 @@ REAL_SOURCE_FILES = {
     "VERSION",
     "agents/openai.yaml",
     "references/codex-waiting.md",
-    "references/go.md",
     "scripts/assess.py",
     "scripts/budget.py",
     "scripts/checkout.py",
     "scripts/config.py",
     "scripts/doctor.py",
-    "scripts/go_compat.py",
     "scripts/receipts.py",
     "scripts/retry_guard.py",
     "scripts/run.py",
@@ -278,7 +276,7 @@ class InstallTest(unittest.TestCase):
         self.assertEqual((code, err), (0, ""))
         self.assertIn("installed", out)
         manifest = self.manifest()
-        self.assertEqual(manifest["version"], 2)
+        self.assertEqual(manifest["version"], 3)
         self.assertEqual(manifest["product"], "qwen-handoff")
         self.assertEqual(manifest["skill_version"], "0.2.0-dev")
         self.assertEqual(set(manifest["files"]), REAL_SOURCE_FILES)
@@ -365,28 +363,37 @@ class InstallTest(unittest.TestCase):
         self.assertTrue(self.dest.exists())
 
     def test_previous_layout_upgrade_and_rollback(self):
+        self.previous_layout(1, ["references/go.md"])
+
+    def test_second_layout_upgrade_and_rollback(self):
+        self.previous_layout(2, ["references/go.md", "scripts/go_compat.py"])
+
+    def previous_layout(self, version, retired):
         self.assertEqual(self.apply_install()[0], 0)
         data = self.manifest()
         path = self.dest / MANIFEST
-        helper = "scripts/go_compat.py"
-        data["version"] = 1
+        data["version"] = version
         path.write_text(json.dumps(data))
-        # The old layout must not accept extra entries.
         self.assertEqual(self.run_cli(["status", "--dest", str(self.dest)])[0], 1)
-        del data["files"][helper]
-        (self.dest / helper).unlink()
-        for bad in (2, True, 1.0, 3):
+        for name in retired:
+            file = self.dest / name
+            file.write_text("historical content")
+            file.chmod(0o600)
+            data["files"][name] = self.install.digest(file)
+        for bad in (3 - version, True, 1.0, 3, 4):
             path.write_text(json.dumps(dict(data, version=bad)))
             self.assertEqual(self.run_cli(["upgrade", "--dest", str(self.dest), "--apply"])[0], 1)
             self.assertFalse(self.backup.exists())
         path.write_text(json.dumps(data))
         self.assertEqual(self.run_cli(["upgrade", "--dest", str(self.dest), "--apply"])[0], 0)
         self.assertEqual(self.manifest(self.backup), data)
-        self.assertEqual(self.manifest()["version"], 2)
-        self.assertTrue((self.dest / helper).is_file())
+        self.assertEqual(self.manifest()["version"], 3)
+        for name in retired:
+            self.assertFalse((self.dest / name).exists())
         self.assertEqual(self.run_cli(["rollback", "--dest", str(self.dest), "--apply"])[0], 0)
         self.assertEqual(self.manifest(), data)
-        self.assertFalse((self.dest / helper).exists())
+        for name in retired:
+            self.assertEqual((self.dest / name).read_text(), "historical content")
         self.assertEqual(self.run_cli(["status", "--dest", str(self.dest)])[0], 0)
 
     def test_upgrade_refuses_unrecognized_tree(self):

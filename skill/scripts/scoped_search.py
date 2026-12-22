@@ -14,7 +14,6 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import checkout
-import go_compat
 import receipts
 import validation
 import workspace
@@ -294,10 +293,14 @@ def is_make_qa(argv):
     return len(argv) == 2 and Path(argv[0]).name == "make" and argv[1] == "qa"
 
 
-def qa_plan(repo, checks, inspect_first, *, rules=None, bound=None, timeout=120):
+def qa_plan(repo, checks, inspect_first, *, rules=None, bound=None, timeout=120, formatter=None, files=()):
     commands = [shlex.split(c) for c in checks]
     make = [c for c in commands if is_make_qa(c)]
     fast = validation.fast_enabled(commands)
+    if bool(formatter) != bool(files) or (formatter and (inspect_first or not make)):
+        raise ValueError("developer formatting requires an assigned formatter, files and full make qa")
+    if formatter:
+        validation.format_paths(repo, files)
     if inspect_first or not make:
         return None
     if len({c[0] for c in make}) > 1:
@@ -307,7 +310,8 @@ def qa_plan(repo, checks, inspect_first, *, rules=None, bound=None, timeout=120)
     return receipts.bind(
         {
             "makefile": makefile_id(repo),
-            **go_compat.qa_fields(commands),
+            "formatter": formatter,
+            "files": list(files),
             "make": make[0][0],
             "fast": fast,
             "commands": commands,
@@ -356,7 +360,7 @@ def make_qa(args, repo, log, plan, *, fast=False):
             validation.format_paths(repo, files)
             try:
                 validation.developer_command(
-                    go_compat.gofmt_argv(plan),
+                    [plan["formatter"], *files],
                     repo,
                     plan["timeout"] - (time.monotonic() - started),
                 )

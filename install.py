@@ -21,12 +21,11 @@ PRODUCT = "qwen-handoff"
 MANIFEST, BACKUP = ".qwen-handoff.json", ".qwen-handoff.backup"
 STAGING, VERSION_FILE = ".qwen-handoff.staging", "VERSION"
 DIR_MODE, FILE_MODE, MAX_SIZE = 0o700, 0o600, 8 * 1024 * 1024
-FILES_V1 = (
+FILES = (
     "SKILL.md",
     "VERSION",
     "agents/openai.yaml",
     "references/codex-waiting.md",
-    "references/go.md",
     "scripts/assess.py",
     "scripts/budget.py",
     "scripts/checkout.py",
@@ -40,7 +39,9 @@ FILES_V1 = (
     "scripts/validation.py",
     "scripts/workspace.py",
 )
-FILES = (*FILES_V1, "scripts/go_compat.py")
+# Historical names are recognized only for exact upgrade and rollback manifests.
+FILES_V1 = (*FILES, "references/go.md")
+LAYOUTS = {1: FILES_V1, 2: (*FILES_V1, "scripts/go_compat.py"), 3: FILES}
 
 
 def refuse(message):
@@ -150,14 +151,14 @@ def load_manifest(root):
     if (
         isinstance(version_field, bool)
         or not isinstance(version_field, int)
-        or version_field not in (1, 2)
+        or version_field not in LAYOUTS
         or data.get("product") != PRODUCT
     ):
         refuse(f"unrecognized manifest: {path}")
     files, version = data.get("files"), data.get("skill_version")
     if not isinstance(files, dict) or not files or not isinstance(version, str) or not version:
         refuse(f"unrecognized manifest fields: {path}")
-    if set(files) != set(FILES_V1 if version_field == 1 else FILES):
+    if set(files) != set(LAYOUTS[version_field]):
         refuse(f"manifest file list does not match the known tree: {path}")
     for sha in files.values():
         if not isinstance(sha, str) or len(sha) != 64 or any(c not in "0123456789abcdef" for c in sha):
@@ -223,7 +224,7 @@ def write_tree(root, hashes):
     skill_version = (SOURCE / VERSION_FILE).read_text().strip()
     if not skill_version:
         refuse(f"source VERSION is empty: {SOURCE / VERSION_FILE}")
-    payload = {"version": 2, "product": PRODUCT, "skill_version": skill_version, "files": hashes}
+    payload = {"version": 3, "product": PRODUCT, "skill_version": skill_version, "files": hashes}
     handle = os.open(root / MANIFEST, os.O_WRONLY | os.O_CREAT | os.O_EXCL, FILE_MODE)
     with os.fdopen(handle, "w", encoding="utf-8") as stream:
         json.dump(payload, stream, indent=1, sort_keys=True)

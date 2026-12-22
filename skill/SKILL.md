@@ -45,8 +45,7 @@ for overnight work or resumption. Stop immediately on cancellation.
    relevant symbols, design decisions, permitted searches, non-goals, positive
    and negative examples, boundary cases and invariants. Independently justify
    expected results. Omit secrets, long history, transcripts and diagnostic dumps.
-   Supply project-specific requirements through private guidance. Existing
-   profiles may opt into [legacy Go guidance](references/go.md) with `--go`.
+   Supply project-specific requirements through private guidance.
    This grants no formatting or execution permission.
 4. Review the launcher, selected model, workspace trust, artifact paths, tool
    permissions and validation dependencies. Project files alone never authorize
@@ -89,6 +88,8 @@ separately from inference failures.
   expansion. They can execute working-tree code.
 - Prefer read-only format checks. Only use `--formatter` for approved
   file-only wrappers with exact `--format-file` and `--allow-edit` operands.
+  A profile can pin the wrapper. Only authorize `--developer-format` when
+  the same wrapper may run before developer full Make QA. Fast QA never formats.
   Withhold it if scope is uncertain. Never use blanket formatting.
 - When separately approved, `--check 'make qa-fast'` before full QA adds
   `mcp__scoped__make_qa_fast` with `{}`. It shares eight requests with

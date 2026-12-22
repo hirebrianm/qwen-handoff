@@ -71,7 +71,7 @@ class ProfileTest(unittest.TestCase):
                 guidance="Run checks before review",
                 checks=[["/usr/bin/make", "check"]],
                 final_checks=[["/usr/bin/make", "qa"]],
-                go=True,
+                formatter="/tools/wrap",
             ),
         )
         profile = config.load_profile("demo")
@@ -83,7 +83,7 @@ class ProfileTest(unittest.TestCase):
         self.assertEqual(profile["guidance"], "Run checks before review")
         self.assertEqual(profile["checks"], [["/usr/bin/make", "check"]])
         self.assertEqual(profile["final_checks"], [["/usr/bin/make", "qa"]])
-        self.assertIs(profile["go"], True)
+        self.assertEqual(profile["formatter"], "/tools/wrap")
 
     def test_user_defaults_survive_without_override(self):
         self.write_user(
@@ -313,6 +313,9 @@ class ProfileTest(unittest.TestCase):
             "identity-string-number": {**base, "identity": {**identity, "git_ino": "4"}},
             "guidance-blank": {**base, "guidance": "   "},
             "guidance-nul": {**base, "guidance": "a\0b"},
+            "retired": {**base, "go": True},
+            "retired-false": {**base, "go": False},
+            "relative-formatter": {**base, "formatter": "local"},
             "go-string": {**base, "go": "yes"},
             "go-int": {**base, "go": 1},
             "checks-not-list": {**base, "checks": "make check"},
