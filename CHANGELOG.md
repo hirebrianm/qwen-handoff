@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Automate protected GitLab QA image publication, verify registry digests
+  before child QA and retain a no-publication bootstrap for other refs.
+
 - Split covered regressions across isolated processes, reuse copies of
   pristine Git fixtures and combine branch coverage from isolated CLIs.
 

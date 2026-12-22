@@ -1,39 +1,49 @@
-# Offline QA only: no live inference, secrets, deployment, caching or uploads.
+include:
+  - local: /.gitlab/qa-builder.yml
+
 workflow:
   rules:
-    # Merge request pipelines run on the MR source.
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
-    # Manual pipelines started from the web UI.
     - if: '$CI_PIPELINE_SOURCE == "web"'
-    # Branch push pipelines are skipped when an open MR would duplicate them.
+    - if: '$CI_PIPELINE_SOURCE == "schedule" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
     - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS'
       when: never
     - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH'
 
-variables:
-  GIT_DEPTH: "0"
-  QA_IMAGE: "python:3.12-slim-bookworm@sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2"
+stages: [resolve, build, select, test]
 
-default:
-  image: "$QA_IMAGE"
+.planner:
+  image: python:3.12-slim-bookworm@sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2
+  rules:
+    - when: on_success
+
+resolve-qa:
+  extends: .planner
+  stage: resolve
+  script:
+    - python3 -I -B tools/image.py resolve
+  artifacts:
+    paths: [qa-plan.txt]
+    expire_in: 1 day
+
+select-qa:
+  extends: .planner
+  stage: select
+  script:
+    - python3 -I -B tools/image.py select
+  artifacts:
+    paths: [qa-child.yml, qa-image.json]
+    expire_in: 30 days
 
 qa:
-  timeout: 30m
   stage: test
-  before_script:
-    - |
-      set -eu
-      started=$(date +%s)
-      if [ "$QA_IMAGE" = "python:3.12-slim-bookworm@sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2" ]; then
-        apt-get update
-        DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends git make ripgrep tzdata
-        QA_ENV="$(mktemp -d)/tools"
-        export QA_ENV
-        make install-tools
-      else
-        test -x /opt/qh-tools/bin/python || { echo "Expected prebuilt QA tools"; exit 1; }
-        export QA_ENV=/opt/qh-tools
-      fi
-      echo "Provisioning took $(($(date +%s) - started))s"
-  script:
-    - make qa
+  rules:
+    - when: on_success
+  trigger:
+    include:
+      - artifact: qa-child.yml
+        job: select-qa
+    strategy: mirror
+    forward:
+      yaml_variables: false
+      pipeline_variables: false

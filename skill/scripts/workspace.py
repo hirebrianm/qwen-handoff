@@ -51,6 +51,7 @@ PROTECTED_ROOT = (
     "Dockerfile.qa",
     "Dockerfile.qa.dockerignore",
     ".gitlab-ci.yml",
+    ".gitlab/qa-builder.yml",
     ".github/workflows/qa.yml",
 )
 

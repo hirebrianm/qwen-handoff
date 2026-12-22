@@ -236,7 +236,10 @@ make qa
 See [development](docs/development.md) for environment selection, coverage
 limits and diagnostics. Ordinary QA is offline and uses a simulated formatter.
 
-GitLab CI and GitHub Actions use the [same offline QA contract](docs/ci.md).
+GitLab CI automatically builds or reuses an approved QA image on the
+protected default branch. Feature branches can bootstrap without publishing.
+Review the [one-time registry safeguards](docs/ci.md#required-trust-boundary)
+before the first trusted push. GitLab CI and GitHub Actions use the [same offline QA contract](docs/ci.md).
 The offline suite has been exercised on macOS and in an Ubuntu 24.04
 container. Check the CI result for the specific commit you intend to use.
 Native Windows lacks required POSIX facilities such as `fcntl` and process

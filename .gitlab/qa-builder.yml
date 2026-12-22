@@ -1,0 +1,14 @@
+build-qa:
+  stage: build
+  image:
+    name: ghcr.io/osscontainertools/kaniko@sha256:7530b84d61662a85932d563bfc100cfa81918ec50d3ec6c779b87c30caa660df
+    entrypoint: [""]
+  timeout: 30m
+  resource_group: qa-image-publisher
+  rules:
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_COMMIT_REF_PROTECTED == "true" && $CI_PIPELINE_SOURCE =~ /^(push|schedule|web)$/'
+  script:
+    - sh tools/build-qa.sh
+  artifacts:
+    paths: [qa-digest.txt]
+    expire_in: 1 day
