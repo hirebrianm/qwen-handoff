@@ -25,3 +25,14 @@ htmlcov/
 /artifacts/
 /batch-*/
 /user.json
+
+# Keep local TLS and registry files out of the public checkout.
+*.pem
+*.crt
+*.cer
+*.key
+*.p12
+*.pfx
+/.docker/
+/CI_SERVER_TLS_CA_FILE
+/QA_REGISTRY_CA_FILE

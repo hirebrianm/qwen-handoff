@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Load Runner and optional registry CA bundles for GitLab image resolution,
+  publication and reuse. Report TLS failures by service and cause.
+
 - Isolate legacy Go support in a compatibility helper. The v1 `go`
   boolean and `--go` remain guidance-only with no removal date while
   projects move to private guidance and file-scoped formatter plans. The

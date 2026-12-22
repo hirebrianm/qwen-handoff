@@ -214,6 +214,7 @@ See [waiting and deadlines](skill/references/codex-waiting.md).
 ## Develop offline
 
 Use POSIX, Git (with `init -b` and `switch`), Make and ripgrep on PATH.
+Offline TLS tests use the system `openssl` command to issue disposable certificates.
 Python 3.10+ alone suffices for syntax and payload checks. Provision
 development tools once with Python 3.11+ including venv and pip.
 
@@ -244,6 +245,7 @@ limits and diagnostics. Ordinary QA is offline and uses a simulated formatter.
 GitLab CI automatically builds or reuses an approved QA image on the
 protected default branch. Feature branches can bootstrap without publishing.
 Review the [one-time registry safeguards](docs/ci.md#required-trust-boundary)
+and [internal CA requirements](docs/ci.md#internal-tls-trust-and-troubleshooting)
 before the first trusted push. GitLab CI and GitHub Actions use the [same offline QA contract](docs/ci.md).
 The offline suite has been exercised on macOS and in an Ubuntu 24.04
 container. Check the CI result for the specific commit you intend to use.

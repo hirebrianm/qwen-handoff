@@ -133,6 +133,7 @@ def main():
         if args.integration_go:
             names.append("gofmt")
         else:
+            names.append("openssl")
             formatter = tools / "gofmt"
             script = """import sys
 from pathlib import Path

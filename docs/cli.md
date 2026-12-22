@@ -8,7 +8,8 @@ runner. In an installed copy, replace `skill/` with the installation
 directory, for example `"$DEST/scripts/run.py"`.
 
 For parallel `make test`, sequential `make test-profile` and covered QA,
-see [development](development.md).
+see [development](development.md). The TLS fixtures use an `openssl` executable
+on PATH and temporary certificates. They require no network connection.
 
 ## Runner
 

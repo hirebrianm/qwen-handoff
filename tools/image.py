@@ -48,12 +48,62 @@ def publisher(env):
     )
 
 
-def get(url, headers):
+SERVER_CA = "CI_SERVER_TLS_CA_FILE"
+REGISTRY_CA = "QA_REGISTRY_CA_FILE"
+
+
+def tls_context(env, *, registry=False):
+    """Keep system roots. A registry-specific CA must never authenticate the approval API or token issuer."""
+    context = ssl.create_default_context()
+    context.hostname_checks_common_name = False
+    for variable in (SERVER_CA, REGISTRY_CA) if registry else (SERVER_CA,):
+        if variable not in env:
+            continue
+        try:
+            path = Path(env[variable])
+            if (
+                not path.is_absolute()
+                or path.resolve() != path
+                or path.is_relative_to(Path.cwd())
+                or not path.is_file()
+                or not 0 < path.stat().st_size <= 1048576
+            ):
+                raise ValueError
+            pem = path.read_text(encoding="ascii")
+            end = "-----END CERTIFICATE-----"
+            certificates = pem.strip().split(end)
+            if certificates.pop() or not certificates:
+                raise ValueError
+            for block in certificates:
+                block = block.strip()
+                if not re.fullmatch(r"-----BEGIN CERTIFICATE-----\n[A-Za-z0-9+/=\r\n]+", block):
+                    raise ValueError
+                context.load_verify_locations(cadata=block + "\n" + end + "\n")
+        except (OSError, ValueError, RuntimeError):
+            raise Unavailable(f"{variable} requires a readable external PEM certificate bundle") from None
+    return context
+
+
+def certificate_error(exc):
+    code = getattr(exc, "verify_code", None)
+    if code in {2, 18, 19, 20, 21, 27}:
+        return "untrusted issuer or incomplete CA chain"
+    if code == 10:
+        return "certificate expired"
+    if code == 9:
+        return "certificate not yet valid"
+    if code in {62, 64}:
+        return "certificate hostname or IP mismatch"
+    return "certificate verification failed"
+
+
+def get(url, headers, *, env=None, service="HTTPS endpoint", registry=False):
     """No redirects. Send each credential only to its configured TLS endpoint."""
     target = urlsplit(url)
     if target.scheme != "https" or not target.hostname or target.username or target.fragment:
         raise Unavailable("invalid endpoint, HTTPS required")
-    connection = http.client.HTTPSConnection(target.hostname, target.port, timeout=20)
+    context = tls_context(env if env is not None else os.environ, registry=registry)
+    connection = http.client.HTTPSConnection(target.hostname, target.port, timeout=20, context=context)
     try:
         connection.request("GET", target.path + ("?" + target.query if target.query else ""), headers=headers)
         response = connection.getresponse()
@@ -61,10 +111,12 @@ def get(url, headers):
         if len(data) > 1048576:
             raise Unavailable("oversized service response")
         return response.status, data
-    except ssl.SSLError as exc:
-        raise Unavailable("TLS verification or handshake failed") from exc
-    except (OSError, http.client.HTTPException) as exc:
-        raise Unavailable("service unreachable") from exc
+    except ssl.SSLCertVerificationError as exc:
+        raise Unavailable(f"{service}: TLS {certificate_error(exc)}") from None
+    except ssl.SSLError:
+        raise Unavailable(f"{service}: TLS negotiation failed") from None
+    except (OSError, http.client.HTTPException):
+        raise Unavailable(f"{service}: network unreachable or invalid HTTP response") from None
     finally:
         connection.close()
 
@@ -80,7 +132,7 @@ def approval(env, identifier):
     project = env["CI_PROJECT_ID"]
     ref = quote(env["CI_DEFAULT_BRANCH"], safe="")
     url = f"{env['CI_API_V4_URL']}/projects/{project}/jobs/artifacts/{ref}/raw/qa-image.json?job=select-qa"
-    status, body = get(url, {"JOB-TOKEN": env["CI_JOB_TOKEN"]})
+    status, body = get(url, {"JOB-TOKEN": env["CI_JOB_TOKEN"]}, env=env, service="approval API")
     if status == 404:
         print("No prior default-branch approval available")
         return None
@@ -107,14 +159,20 @@ def manifest(env, digest):
     status, body = get(
         env["CI_SERVER_URL"] + "/jwt/auth?" + query,
         {"Authorization": "Basic " + base64.b64encode(credentials.encode()).decode()},
+        env=env,
+        service="registry token endpoint",
     )
     require(status, "registry token endpoint")
-    token = json.loads(body)["token"]
-    if not token:
+    payload = json.loads(body)
+    token = payload.get("token") or payload.get("access_token")
+    if not isinstance(token, str) or not token:
         raise Unavailable("registry token absent")
     status, body = get(
         f"https://{registry}/v2/{repo}/manifests/{digest}",
         {"Authorization": "Bearer " + token, "Accept": MEDIA},
+        env=env,
+        service="registry manifest",
+        registry=True,
     )
     if status == 404:
         errors = json.loads(body).get("errors", [])
@@ -138,6 +196,9 @@ def resolve(env, identifier):
         if trusted:
             raise Unavailable("project registry or job credentials unavailable")
         return "bootstrap"
+    # Validate configured trust before either a first build or a forced rebuild.
+    if trusted:
+        tls_context(env, registry=True)
     if trusted and action == "refresh" and env["CI_PIPELINE_SOURCE"] in ("web", "schedule"):
         return "build"
     try:
@@ -157,7 +218,9 @@ def child(env, base, digest):
     before = env.get("CI_MERGE_REQUEST_DIFF_BASE_SHA") or env.get("CI_COMMIT_BEFORE_SHA") or "0" * 40
     if not re.fullmatch("[a-f0-9]{40}|[a-f0-9]{64}", before):
         raise ValueError("invalid comparison base")
-    scripts = ["unset CI_REGISTRY_PASSWORD CI_JOB_TOKEN CI_REPOSITORY_URL"]
+    scripts = [
+        "unset CI_REGISTRY_PASSWORD CI_JOB_TOKEN CI_REPOSITORY_URL CI_SERVER_TLS_CA_FILE QA_REGISTRY_CA_FILE"
+    ]
     if digest:
         if not DIGEST.fullmatch(digest):
             raise ValueError("invalid QA digest")
@@ -170,7 +233,7 @@ def child(env, base, digest):
         scripts.extend(
             [
                 "apt-get update",
-                "DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends git make ripgrep tzdata",
+                "DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends git make openssl ripgrep tzdata",
                 'QA_ENV="$(mktemp -d)/tools"',
                 "export QA_ENV",
                 "make install-tools",
@@ -194,6 +257,9 @@ def main(mode, env):
     print(f"QA linux/{machine} {identifier}")
     plan = Path("qa-plan.txt")
     if mode == "resolve":
+        sources = [name for name in (SERVER_CA, REGISTRY_CA) if name in env]
+        print("Configured TLS roots: system", *sources)
+        print("Protected default publisher" if publisher(env) else "Read-only image resolution")
         decision = resolve(env, identifier)
         plan.write_text(identifier + " " + machine + " " + decision + "\n")
         print("Using approved digest" if DIGEST.fullmatch(decision) else decision)

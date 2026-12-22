@@ -83,6 +83,64 @@ uses a temporary private Docker authentication file under its excluded directory
 a sanitized environment and no project build arguments. Never add credentials
 to the Dockerfile. Runner jobs must be ephemeral and isolated.
 
+### Internal TLS trust and troubleshooting
+
+Each process that opens a connection needs its own trust configuration.
+Keep the public roots. Use CA certificates from a trusted administrator,
+serve all required intermediates and match the URL hostname or IP to a
+certificate subject alternative name. Never commit CA files or private keys,
+copy them into a build context or disable verification.
+
+1. **Runner and helper**. Configure the
+   [Runner TLS CA file](https://docs.gitlab.com/runner/configuration/tls-self-signed/)
+   with `tls-ca-file` on the Runner host when GitLab uses private trust.
+   Ensure checkout and artifact transfer work. If provided, Runner exposes
+   [CI_SERVER_TLS_CA_FILE](https://docs.gitlab.com/ci/variables/predefined_variables/)
+   inside each job. Successful checkout alone does not establish trust for Python.
+2. **Resolver and selector**. Both jobs add that file to Python's default roots
+   for the approval API, `$CI_SERVER_URL/jwt/auth` and registry manifest requests.
+   For a separate registry issuer, set a protected GitLab CI/CD **File** variable
+   named `QA_REGISTRY_CA_FILE`. Enter the PEM CA bundle as its value. GitLab
+   supplies a temporary path at runtime. Python adds this second bundle only
+   for the registry. Each file must be a readable regular file at an absolute
+   path outside the checkout, without symlinks, at most 1 MiB, containing
+   only PEM certificate blocks. Never provide client keys or credentials.
+3. **Kaniko**. The publisher combines its public roots and supplied CAs in a
+   temporary registry-specific bundle for the registry and its auth exchange.
+   The bundle, Docker authentication and raw builder output remain outside
+   the allowlisted build context. Snapshot exclusions cover the private work
+   directory and original CA paths. Cleanup removes temporary copies.
+4. **Docker executor**. The daemon pulls the child image before scripts run.
+   Install the trusted issuer on the daemon host using
+   [Docker registry certificates](https://docs.docker.com/engine/security/certificates/)
+   at `/etc/docker/certs.d/<registry-host[:port]>/ca.crt`. Match the authority
+   in the pull reference exactly, omitting the port when absent. Allow trust
+   for the token service too. A job variable cannot repair a daemon pull.
+
+Check the resolver's publisher status and configured root names first. A
+reader missing a protected variable can still use public or Runner roots.
+Unavailable reads fall back to bootstrap. A trusted auto publisher fails
+closed. Check the failing job and service before changing any settings.
+
+| Diagnostic | Check |
+| --- | --- |
+| Unknown issuer or incomplete chain | CA delivery to that process and intermediates served by the endpoint |
+| Expired or not yet valid | Certificate validity and clocks |
+| Name or IP mismatch | URL and subject alternative names |
+| TLS negotiation | Protocols, cipher compatibility and proxy termination |
+| Network failure | DNS, routing, proxy, firewall and timeouts |
+| HTTP 401 or 403 | Job token permissions, repository protection and authorization header forwarding |
+
+Use the job and failure category for triage. Keep tracing off and avoid
+printing environment variables, file contents, raw registry responses or tokens.
+The builder classifies failures from private output on a best-effort basis.
+
+On the first protected default run after this builder change, expect a build,
+digest verification and a child pull by digest. Confirm the child uses
+`/opt/qh-tools`. A subsequent ordinary run on the same architecture should
+report `Using approved digest` and `No build requested`. A successful
+bootstrap alone does not verify publication or reuse.
+
 ## Refresh, rollback and diagnostics
 
 - Run a web pipeline on the protected default branch with
