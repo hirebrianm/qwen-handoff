@@ -20,3 +20,10 @@ detects invalid records and cross-attempt replay. It cannot authenticate a
 hostile same-user process that can inspect the key, prove that a check is
 meaningful or detect every rollback to an earlier valid prefix. Independent
 validation and review remain required.
+
+The validation subprocess environment carries HOME, PATH, LANG, LC_ALL and
+temporary-directory variables when present. System and global Git configuration
+and Git terminal prompts are disabled. Make overrides and ordinary client
+credential variables are omitted. Commands can still read local files,
+project Git configuration, tool caches and credentials accessible to the user.
+Use a trusted environment and isolated execution where appropriate.
