@@ -240,12 +240,13 @@ def step(target, folder, scratch):
         run(folder / "mypy", "--cache-dir", scratch / "mypy", "skill/scripts")
     elif target.startswith("docs-"):
         markdown(target, folder, scratch)
-    elif target == "test-coverage":
-        run(folder / "python", "-I", "-B", "tools/measure.py", scratch)
+    elif target in ("test", "test-coverage"):
+        python = sys.executable if target == "test" else folder / "python"
+        run(python, "-I", "-B", "tools/measure.py", scratch, target)
     elif target == "test-gates":
-        run(sys.executable, "-I", "-B", "tools/gates.py", scratch)
+        run(folder / "python", "-I", "-B", "tools/gates.py", scratch)
     else:
-        args = {"test": [], "test-profile": ["--profile"], "test-integration-go": ["--integration-go"]}
+        args = {"test-profile": ["--profile"], "test-integration-go": ["--integration-go"]}
         run(sys.executable, "-I", "-B", "tests/offline.py", *args[target])
 
 

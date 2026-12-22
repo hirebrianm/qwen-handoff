@@ -6,6 +6,8 @@ build-qa:
   timeout: 30m
   resource_group: qa-image-publisher
   rules:
+    - if: '$QA_IMAGE_ACTION == "bootstrap"'
+      when: never
     - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_COMMIT_REF_PROTECTED == "true" && $CI_PIPELINE_SOURCE =~ /^(push|schedule|web)$/'
   script:
     - sh tools/build-qa.sh

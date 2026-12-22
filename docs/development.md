@@ -47,8 +47,9 @@ Use `make test-gates` to exercise injected failures in disposable copies.
   Set QA_BASE to the full comparison SHA in CI. Missing history fails.
   Initial pushes and manual runs without a base check the full committed tree.
 - Test profiling measures the original sequential runner, including waits
-  and counts of direct subprocesses. `make test` also remains sequential.
-  Full QA runs four isolated processes. Each discovers the suite, selects
+  and counts of direct subprocesses. Both `make test` and full QA use
+  four isolated processes. Only the covered run needs development tools.
+  Each process discovers the suite, selects
   a disjoint ordered slice, and creates a private home, tool path and
   temporary repositories. A successful run requires identical discovery
   and exact execution counts for all four. No timing margins are changed.

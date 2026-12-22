@@ -1,4 +1,4 @@
-"""Temporary coverage environment for the isolated regression processes."""
+"""Run isolated regression partitions with optional subprocess coverage."""
 
 import atexit
 import json
@@ -8,11 +8,11 @@ import venv
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-import coverage
-
 
 def trace():
     """Loaded only by the disposable venv. Measure exact shipped scripts and their copies."""
+    import coverage
+
     config = json.loads(Path(__file__).with_name("sources.json").read_text())
     source = Path(config["root"])
     scratch = Path(config["scratch"])
@@ -52,6 +52,8 @@ def trace():
 
 
 def interpreter(root, scratch):
+    import coverage
+
     env = scratch / "instrumented"
     venv.EnvBuilder(symlinks=True, with_pip=False).create(env)
     (site,) = (env / "lib").glob("python*/site-packages")
@@ -73,6 +75,8 @@ def interpreter(root, scratch):
 
 
 def report(root, scratch):
+    import coverage
+
     scripts = root / "skill/scripts"
     targets = [root / "install.py", *sorted(scripts.glob("*.py"))]
     mapping = {p.name: str(p) for p in targets}
@@ -92,9 +96,9 @@ def report(root, scratch):
     cov.report(morfs=list(map(str, targets)), show_missing=True)
 
 
-def main(scratch):
+def main(scratch, *, covered):
     root = Path.cwd()
-    python = interpreter(root, scratch)
+    python = interpreter(root, scratch) if covered else sys.executable
     count = 4
 
     def run(index):
@@ -127,8 +131,11 @@ def main(scratch):
         ):
             sys.exit("Disagreement between discovered and executed tests")
     print(f"Ran {len(ids)} distinct tests once across {count} isolated processes")
-    report(root, scratch)
+    if covered:
+        report(root, scratch)
 
 
 if __name__ == "__main__":
-    main(Path(sys.argv[1]))
+    if len(sys.argv) != 3 or sys.argv[2] not in {"test", "test-coverage"}:
+        sys.exit("Expected a scratch directory and test or test-coverage")
+    main(Path(sys.argv[1]), covered=sys.argv[2] == "test-coverage")

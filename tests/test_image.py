@@ -1,6 +1,7 @@
 """Exercise resolver and generated child with synthetic endpoints and public data."""
 
 import hashlib
+import io
 import json
 import os
 import ssl
@@ -37,6 +38,11 @@ MISSING = (404, b'{"errors":[{"code":"MANIFEST_UNKNOWN"}]}')
 
 class LifecycleTest(unittest.TestCase):
     def setUp(self):
+        # Synthetic service diagnostics must not be confused with the real CI resolver.
+        capture = patch("sys.stdout", new_callable=io.StringIO)
+        output = capture.start()
+        self.addCleanup(capture.stop)
+        self.addCleanup(lambda: self.assertNotIn("fixture", output.getvalue()))
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)

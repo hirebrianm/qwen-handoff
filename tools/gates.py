@@ -1,13 +1,46 @@
 """Fault injection against the real QA dispatcher in an isolated source copy."""
 
+import json
 import shutil
+import string
 import subprocess
 import sys
 from pathlib import Path
 
+import yaml
+
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import image
 import links
 
+
+def pipeline():
+    """Exercise the real parent, local include and both generated child shapes offline."""
+    parent = yaml.safe_load(Path(".gitlab-ci.yml").read_text())
+    include = parent["include"][0]["local"].removeprefix("/")
+    if include not in image.INPUTS:
+        sys.exit("Builder job missing from image key")
+    parent.update(yaml.safe_load(Path(include).read_text()))
+    stages = [parent[name]["stage"] for name in ("resolve-qa", "build-qa", "select-qa", "qa")]
+    trigger = parent["qa"]["trigger"]
+    if stages != parent["stages"] or trigger["strategy"] != "mirror":
+        sys.exit("Unexpected QA dependency order or status propagation")
+    if trigger["include"] != [{"job": "select-qa", "artifact": "qa-child.yml"}]:
+        sys.exit("QA must consume the selected child")
+    base = Path("Dockerfile.qa").read_text().splitlines()[0].removeprefix("FROM ")
+    if base != parent[".planner"]["image"]:
+        sys.exit("Review the planner base alongside the QA image")
+    registry = "registry.example.invalid:5050/group/project"
+    for digest in (None, "sha256:" + "a" * 64):
+        child = yaml.safe_load(json.dumps(image.child({}, base, digest)))["qa"]
+        expanded = string.Template(child["image"]).substitute(CI_REGISTRY_IMAGE=registry)
+        expected = registry + "/qa@" + digest if digest else base
+        if expanded != expected or child["script"][-1] != "make qa":
+            sys.exit("Unexpected child image or QA command")
+    print("QA job ordering, child selection and simulated image expansion passed")
+
+
+pipeline()
 root = Path(sys.argv[1]) / "gate fixtures"
 for path in links.inventory():
     dest = root / path
@@ -92,3 +125,4 @@ for path in (root / "tests").glob("test_*.py"):
     "import unittest\nclass Failure(unittest.TestCase):\n    def test_fail(self): self.fail('intentional')\n"
 )
 exercise("test", "FAILED (failures=1)")
+exercise("test-coverage", "FAILED (failures=1)")
