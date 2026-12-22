@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Require unique anchored edits or append for existing files. Separate
+  whole-file authorization and disable legacy native writes.
+- Stage scoped writes atomically, retain private working copies and flag
+  destructive edits for explicit review even after successful QA.
+- Classify scoped tool failures, report read-only investigations separately
+  and support conflict-aware per-file recovery. Upgrade the manifest to v5.
+
 ## v0.1.0-rc.2 — 2026-12-22
 
 Second candidate. See the [release notes](docs/release-notes.md).

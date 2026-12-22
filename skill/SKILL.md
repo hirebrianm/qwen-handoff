@@ -222,3 +222,21 @@ Copyright 2026 Brian McGowan
 SPDX-License-Identifier: Apache-2.0
 
 See LICENSE in the installed skill directory or the source repository root.
+
+## Preserve the working copy
+
+Before delegating, review existing staged, unstaged and untracked changes.
+Give exact read and edit paths for a unique short substitution. Prefer
+append for pure additions and create only absent files. Never reconstruct
+a file to resolve a refusal. Native writes are excluded even in legacy mode.
+Reserve `--allow-replace PATH` for a separately approved whole-file change
+on that exact existing edit grant in a single part. Consider disabling
+automatic repairs for it. Reconsider all grants for each new assignment.
+
+Compare the full result to the actual original, including comments and
+order. Treat destructive review flags as stops even with green checks.
+Inspect the private recovery evidence before any fresh retry. From the
+checkout, preview with `python3 -I -B /path/to/skill/scripts/edits.py BATCH FILE`
+using the absolute private batch and exact relative file. Only the operator
+may add `--apply` after review. Preserve conflicting work and the original
+batch. Recheck the diff and QA. Never pass private backups to the client.

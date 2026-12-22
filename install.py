@@ -42,8 +42,9 @@ FILES_V3 = (
 )
 # Historical names are recognized only for exact upgrade and rollback manifests.
 FILES_V1 = (*FILES_V3, "references/go.md")
-FILES = (*FILES_V3, "LICENSE")
-LAYOUTS = {1: FILES_V1, 2: (*FILES_V1, "scripts/go_compat.py"), 3: FILES_V3, 4: FILES}
+FILES_V4 = (*FILES_V3, "LICENSE")
+FILES = (*FILES_V4, "scripts/edits.py")
+LAYOUTS = {1: FILES_V1, 2: (*FILES_V1, "scripts/go_compat.py"), 3: FILES_V3, 4: FILES_V4, 5: FILES}
 
 
 def refuse(message):
@@ -172,7 +173,7 @@ def load_manifest(root):
     for sha in files.values():
         if not isinstance(sha, str) or len(sha) != 64 or any(c not in "0123456789abcdef" for c in sha):
             refuse(f"malformed hash in manifest: {path}")
-    if version_field == 4 and files["LICENSE"] != LICENSE_SHA256:
+    if version_field >= 4 and files["LICENSE"] != LICENSE_SHA256:
         refuse("unexpected license hash in manifest")
     return data
 
@@ -235,7 +236,7 @@ def write_tree(root, hashes):
     skill_version = (SOURCE / VERSION_FILE).read_text().strip()
     if not skill_version:
         refuse(f"source VERSION is empty: {SOURCE / VERSION_FILE}")
-    payload = {"version": 4, "product": PRODUCT, "skill_version": skill_version, "files": hashes}
+    payload = {"version": 5, "product": PRODUCT, "skill_version": skill_version, "files": hashes}
     handle = os.open(root / MANIFEST, os.O_WRONLY | os.O_CREAT | os.O_EXCL, FILE_MODE)
     with os.fdopen(handle, "w", encoding="utf-8") as stream:
         json.dump(payload, stream, indent=1, sort_keys=True)

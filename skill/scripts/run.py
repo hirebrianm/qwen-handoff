@@ -21,12 +21,13 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import checkout
 import config
+import edits
 import receipts
 import runtime
 import validation
 import workspace
 from retry_guard import UNAVAILABLE, OutputLimitGuard, RepetitionGuard, RetryGuard, metrics, session_file
-from scoped_search import TIMEOUT, exact_path, is_make_qa, private_component, qa_plan, root_policy
+from scoped_search import TIMEOUT, exact_path, is_make_qa, private_component, qa_plan, root_policy, tool_stats
 
 SCHEMA = {
     "type": "object",
@@ -34,7 +35,7 @@ SCHEMA = {
     "properties": {"status": {"type": "string", "enum": ["ready", "blocked"]}, "summary": {"type": "string"}},
     "required": ["status", "summary"],
 }
-TOOLS = ("read_file", "edit", "write_file")
+TOOLS = ("read_file",)
 SEARCH_TOOL = "mcp__scoped__search"
 
 
@@ -548,6 +549,13 @@ class Batch:
                 raise Stop("validation changed files outside formatter scope, preserve edits and review")
             if before != after and self.args.qa:
                 raise Stop("formatter changed developer evidence, repeat full developer QA on retained edits")
+        access = getattr(self.args, "access", None)
+        if access and access.get("recovery"):
+            folder = Path(access["recovery"])
+            if not inference and self.format_targets(cmd):
+                edits.formatted(Path.cwd(), folder, self.format_targets(cmd))
+            if edits.review(Path.cwd(), folder, access["edits"]):
+                self.state["destructive_review"] = True
         if need_inventory and proc.returncode == 0:
             raise Stop("missing startup tool inventory")
         if after is None and identity() != self.baseline:
@@ -600,6 +608,9 @@ class Batch:
         ) + COMMON
         if access is not None:
             scope += "Exact grants " + json.dumps({"read": access["reads"], "write": access["edits"]}) + "\n"
+            scope += "Whole replacement grants " + json.dumps(access.get("replace", [])) + "\n"
+            if access["edits"]:
+                prompt_text += "Create only missing files. For edits use a unique short old anchor. Append for additions. Never rebuild unrelated content. Only use operation replace with an explicit whole replacement grant. Preserve line endings.\n"
             prompt_text += "Use only advertised scoped tools for exact grants. Ask for missing context, never widen scope.\n"
         else:
             prompt_text += "Use read_file for supplied paths.\n"
@@ -675,6 +686,8 @@ class Batch:
                 selected.append("mcp__scoped__read")
             if access["edits"]:
                 selected.append("mcp__scoped__write")
+        for tool in ("edit", "write_file"):
+            cmd.extend(["--exclude-tools", tool])
         self.args.tools = selected
         for tool in selected:
             cmd.extend(["--allowed-tools", tool])
@@ -717,6 +730,7 @@ class Batch:
             finally:
                 if qa:
                     log.with_suffix(".plan").unlink(missing_ok=True)
+                self.state["tool_stats"] = tool_stats(log)
                 self.state["qwen_s"] = round(time.monotonic() - started, 3)
                 session = self.state.get("session")
                 self.state.update(context_metrics(session))
@@ -729,7 +743,8 @@ class Batch:
             or result.get("terminal_reason") != "completed"
         ):
             reason = (result or {}).get("terminal_reason", "missing completion")
-            raise Stop(f"Qwen exit {code}, {str(reason)[:80]}")
+            self.state["failure_category"] = "client"
+            raise Stop(f"Qwen exit {code}, {validation.diagnostic(str(reason))[:80]}")
         if self.result_defect:
             raise Stop("ambiguous completion record, preserve edits and review")
         report = result.get("structured_result")
@@ -749,7 +764,12 @@ class Batch:
         turns = result.get("num_turns")
         if turns is not None and (type(turns) is not int or turns <= 0):
             raise Stop("invalid completion turn count")
-        self.state.update(summary=" ".join(report["summary"].split())[:700], turns=turns, tokens=total)
+        summary = " ".join(validation.diagnostic(report["summary"]).split())
+        self.state.update(
+            summary=summary[:1980] + " [truncated]" if len(summary) > 2000 else summary,
+            turns=turns,
+            tokens=total,
+        )
         if report.get("status") != "ready":
             raise Stop("developer blocked")
         if qa:
@@ -773,6 +793,10 @@ class Batch:
                 )
             self.part(assignment, checks)
             self.state.update(passed=index)
+            if self.state.get("destructive_review"):
+                raise Stop(
+                    "large cumulative rewrite: compare private originals before independent acceptance"
+                )
         if self.args.inspect_first:
             raise Stop("unverified changes require inspection and project QA")
         self.remaining()
@@ -816,7 +840,15 @@ class Batch:
                 try:
                     failure = self.checks(checks, label, attempt)
                     if not failure:
-                        outcome = "checks_passed" if checks else "unverified"
+                        outcome = (
+                            "checks_passed"
+                            if checks
+                            else (
+                                "investigation_complete"
+                                if getattr(self.args, "read_only", False)
+                                else "unverified"
+                            )
+                        )
                 finally:
                     self.state["checks_s"] = round(time.monotonic() - checking, 3)
             except RepetitiveGeneration:
@@ -843,7 +875,12 @@ class Batch:
                 for name in self.state.get("changed_paths", [])
                 if name in getattr(self.args, "allow_edit", [])
             ]
-            text = assignment + "\nRetain edits in " + json.dumps(retained) + failure
+            text = (
+                assignment
+                + "\nUse the diagnostic first. Do not repeat a failed approach or reconstruct files. Retain edits in "
+                + json.dumps(retained)
+                + failure
+            )
 
     def format_targets(self, argv):
         if argv[0] == getattr(self.args, "formatter", None):
@@ -854,6 +891,9 @@ class Batch:
         if getattr(self.args, "formatter", None):
             files = self.args.format_file
             validation.format_paths(Path.cwd(), files)
+            access = getattr(self.args, "access", None)
+            if access and access.get("recovery"):
+                edits.review(Path.cwd(), Path(access["recovery"]), files)
             code, _ = self.supervise(
                 [self.args.formatter, *files], "format", self.folder / f"format-{label}.log"
             )
@@ -908,12 +948,18 @@ def work_directory(root):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("assignment", type=Path)
+    parser.add_argument(
+        "--allow-replace",
+        action="append",
+        default=[],
+        help="authorize whole replacement of one existing --allow-edit file",
+    )
     parser.add_argument("--read-file", action="append", default=[])
     parser.add_argument("--search-dir", action="append", default=[])
     parser.add_argument("--read-only", action="store_true")
     parser.add_argument("--validate-read-only", action="store_true")
     parser.add_argument(
-        "--legacy-tools", action="store_true", help="explicit opt-in to unrestricted RC1 native file tools"
+        "--legacy-tools", action="store_true", help="legacy unrestricted native reads and root search only"
     )
     parser.add_argument("--isolate-client", action="store_true")
     parser.add_argument("--client-settings")
@@ -1077,6 +1123,8 @@ def launch(parser, args, assignments, root, profile):
         if not raw or not raw.strip() or len(raw) > 8192:
             parser.error("provide 1-8192 bytes of curated context")
         args.context = raw.decode("utf-8")
+    if set(args.allow_replace) - set(args.allow_edit) or (args.allow_replace and args.next):
+        parser.error("--allow-replace requires matching --allow-edit in a single part")
     args.routing = runtime.routing(args.client_settings, root)
     args.access = None
     args.roots = root_policy(root, [], args.allow_broad_search)
@@ -1119,11 +1167,15 @@ def launch(parser, args, assignments, root, profile):
             exact_path(root, name)
         for name in args.allow_edit:
             exact_path(root, name, create=True)
-        args.access = dict(reads=args.read_file, edits=args.allow_edit, protect=args.protect)
+        for name in args.allow_replace:
+            exact_path(root, name)
+        args.access = dict(
+            reads=args.read_file, edits=args.allow_edit, protect=args.protect, replace=args.allow_replace
+        )
         if not (args.read_file or args.roots or args.allow_edit):
             parser.error("specify a read, search or edit grant")
     elif not args.legacy_tools and not args.format_file:
-        parser.error("specify file or search grants, or explicitly opt into unrestricted --legacy-tools")
+        parser.error("specify file or search grants, or explicitly opt into native reads with --legacy-tools")
     commands = [shlex.split(c) for c in args.check + args.final_check]
     if args.developer_format and not args.formatter:
         parser.error("developer formatting requires a formatter")
@@ -1153,6 +1205,8 @@ def launch(parser, args, assignments, root, profile):
     args.rules = workspace.policy(args.initial, args.protect, args.allow_edit)
     if args.access is not None and not args.allow_edit:
         args.rules["frozen"] = workspace.digest(args.initial)
+    if workspace.protected(dict.fromkeys(args.allow_edit), args.protect):
+        parser.error("protected edit requires separate review")
     if workspace.protected(dict.fromkeys(args.format_file), args.protect):
         parser.error("formatting protected inputs requires separate review")
     if args.inspect_first:
@@ -1202,9 +1256,20 @@ def launch(parser, args, assignments, root, profile):
             args.worker_env = runtime.worker_environment(work, folder)
         batch = Batch(args, folder)
         try:
+            if args.access and args.allow_edit:
+                journal = folder / "recovery"
+                edits.prepare(root, journal, args.allow_edit, args.checkout, batch.baseline, args.initial)
+                args.access["recovery"] = str(journal)
             return batch.run(assignments)
         except (Stop, ValueError, OSError, sp.SubprocessError, KeyboardInterrupt) as exc:
-            batch.publish("attention", phase="stopped", reason=str(exc)[:220] or "interrupted")
+            message = validation.diagnostic(str(exc))[:220] or "interrupted"
+            if isinstance(exc, edits.Refusal):
+                batch.state["failure_category"] = exc.category
+            elif "deadline" in message or "timed out" in message:
+                batch.state["failure_category"] = "timeout"
+            elif isinstance(exc, (OSError, sp.SubprocessError)):
+                batch.state["failure_category"] = "internal"
+            batch.publish("attention", phase="stopped", reason=message)
             return 1
 
 

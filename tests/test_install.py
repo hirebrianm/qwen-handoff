@@ -34,6 +34,7 @@ REAL_SOURCE_FILES = {
     "scripts/checkout.py",
     "scripts/config.py",
     "scripts/doctor.py",
+    "scripts/edits.py",
     "scripts/receipts.py",
     "scripts/retry_guard.py",
     "scripts/run.py",
@@ -281,7 +282,7 @@ class InstallTest(unittest.TestCase):
         self.assertEqual((code, err), (0, ""))
         self.assertIn("installed", out)
         manifest = self.manifest()
-        self.assertEqual(manifest["version"], 4)
+        self.assertEqual(manifest["version"], 5)
         self.assertEqual(manifest["product"], "qwen-handoff")
         self.assertEqual(manifest["skill_version"], "0.2.0-dev")
         self.assertEqual(set(manifest["files"]), REAL_SOURCE_FILES)
@@ -376,6 +377,9 @@ class InstallTest(unittest.TestCase):
     def test_third_layout_upgrade_and_rollback(self):
         self.previous_layout(3, [])
 
+    def test_rc2_layout_upgrade_and_rollback(self):
+        self.previous_layout(4, [])
+
     def previous_layout(self, version, retired):
         self.assertEqual(self.apply_install()[0], 0)
         data = self.manifest()
@@ -383,8 +387,11 @@ class InstallTest(unittest.TestCase):
         data["version"] = version
         path.write_text(json.dumps(data))
         self.assertEqual(self.run_cli(["status", "--dest", str(self.dest)])[0], 1)
-        del data["files"]["LICENSE"]
-        (self.dest / "LICENSE").unlink()
+        del data["files"]["scripts/edits.py"]
+        (self.dest / "scripts/edits.py").unlink()
+        if version < 4:
+            del data["files"]["LICENSE"]
+            (self.dest / "LICENSE").unlink()
         for name in retired:
             file = self.dest / name
             file.write_text("historical content")
@@ -399,13 +406,14 @@ class InstallTest(unittest.TestCase):
         path.write_text(json.dumps(data))
         self.assertEqual(self.run_cli(["upgrade", "--dest", str(self.dest), "--apply"])[0], 0)
         self.assertEqual(self.manifest(self.backup), data)
-        self.assertEqual(self.manifest()["version"], 4)
+        self.assertEqual(self.manifest()["version"], 5)
         self.assertEqual((self.dest / "LICENSE").read_bytes(), (REPO / "LICENSE").read_bytes())
         for name in retired:
             self.assertFalse((self.dest / name).exists())
         self.assertEqual(self.run_cli(["rollback", "--dest", str(self.dest), "--apply"])[0], 0)
         self.assertEqual(self.manifest(), data)
-        self.assertFalse((self.dest / "LICENSE").exists())
+        self.assertEqual((self.dest / "LICENSE").exists(), version == 4)
+        self.assertFalse((self.dest / "scripts/edits.py").exists())
         for name in retired:
             self.assertEqual((self.dest / name).read_text(), "historical content")
         self.assertEqual(self.run_cli(["status", "--dest", str(self.dest)])[0], 0)

@@ -19,7 +19,7 @@ from retry_guard import RetryGuard, metrics
 
 class InventoryTest(unittest.TestCase):
     def test_exact_inventory_across_modes(self):
-        names = ["read_file", "edit", "write_file", "structured_output", "mcp__scoped__search"]
+        names = ["read_file", "structured_output", "mcp__scoped__search"]
         for qa in (None, {"fast": False}, {"fast": True}):
             if qa:
                 names.append("mcp__scoped__make_qa_fast" if qa["fast"] else "mcp__scoped__make_qa")
@@ -28,6 +28,8 @@ class InventoryTest(unittest.TestCase):
                 None,
                 names[:-1],
                 names + ["tool_search"],
+                names + ["write_file"],
+                names + ["edit"],
                 names[:-1] + [names[0]],
                 names[:-1] + [{}],
             ):

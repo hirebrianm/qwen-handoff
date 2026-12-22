@@ -26,6 +26,8 @@ commands for development builds, QA builds and CI, making results easier
 to reproduce. Projects without Makefiles can approve equivalent commands
 directly.
 
+See [safe editing and recovery](docs/editing.md) before granting writes.
+
 **Second release candidate** — Version 0.1.0-rc.2. Start with a disposable
 project and read the [release notes](docs/release-notes.md) before upgrading.
 

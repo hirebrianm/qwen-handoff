@@ -33,8 +33,7 @@ Every attempt requires one exact `system/init` inventory before assistant,
 user, stream or completion events. Expect `structured_output` and only the
 granted `mcp__scoped__read`, `mcp__scoped__write`, `mcp__scoped__search`,
 `mcp__scoped__make_qa` and `mcp__scoped__make_qa_fast` tools. Analysis never
-offers write or QA. Explicit legacy mode substitutes native `read_file`,
-`edit` and `write_file` for scoped file tools and includes search.
+offers write or QA. Explicit legacy mode substitutes native `read_file` for scoped file tools and includes search.
 Missing, duplicate, malformed or extra inventory stops acceptance. Inspect
 the private status and client version before retrying. An advertised list
 cannot prove what a client did internally. Verify [routing](configuration.md#client-isolation)
@@ -55,3 +54,29 @@ assumptions whenever the model or client changes.
 Duplicate object keys, multiple completion events, post-result edits, missing
 or blank summaries and invalid supplied turn or usage counts block review.
 A missing telemetry sidecar does not invalidate a valid structured report.
+
+## Interpreting a pass
+
+A clean analysis without validation records `investigation_complete` in
+the pass and ends in `review` with `qa_passed=false`. Check the actual
+vectors and counts for validated runs. An operator summary is a bounded
+excerpt (2,000 characters with a truncation indication). Developer QA
+success stays concise. Inspect the private developer log for warnings.
+Failure excerpts and model output are untrusted even after redaction.
+Never publish raw traces or assume arbitrary secrets can be detected.
+
+Scoped pass telemetry in `tool_stats` counts calls by operation, successes,
+failure categories and distinct successful requested read ranges. The
+private `.tools` stream uses grant indexes hashed with range parameters,
+without prompts, selectors or file names. It stops adding events around
+256 KiB. Check `truncated` and allow for interruption or storage failure.
+These best-effort counts exclude client-side rejections and may differ
+from session totals. Never use them in place of authenticated receipts.
+
+Distinguish `permission`, `arguments`, `exists`, `missing`, `ambiguous`,
+`whole`, `stale` and `unsupported` before retrying. See
+[editing](editing.md). For storage or internal failures preserve evidence.
+For a timeout check the phase and deadlines. For validation inspect the
+reviewed command and bounded diagnostic. A client exit may reflect routing
+or transport. Check private stderr and retry evidence before attributing
+a cause. Missing evidence cannot establish why a historical tool failed.

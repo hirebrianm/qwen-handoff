@@ -65,7 +65,7 @@ Worker tool selection allows reading, editing, writing and scoped MCP tools.
 The runner excludes shell, native searches, delegation and worktree tools.
 Scoped file tools check grants before returning data or writing, separately
 from [directory search](configuration.md#rc1-migration-and-assignment-permissions).
-Only explicit legacy mode retains native file tools and default root search.
+Only explicit legacy mode retains native reads and default root search.
 Verify client behavior independently. Prefer exact paths. Tracked mode uses Git's index. Files and text
 use ripgrep without following symlinks, with filters for sensitive directories
 and environment files. All three modes filter private components including
@@ -118,6 +118,7 @@ same-user process.
 | Recovery | Codex diagnoses the stopped pass and verifies saved work. Only within authorization, issue one fresh narrower assignment with the same unit, `--kind recovery --repairs 0` and required QA. Pause takes precedence |
 | Independent review | Codex checks the entire result against requirements, requests specific corrections as needed and reruns QA. Only an authorized operator can accept and perform Git actions |
 
-`review` requires `qa_passed=true`. `attention`, an abnormal exit or a
+Implementation review requires `qa_passed=true`. Read-only investigation without
+checks can end in `review` with `qa_passed=false`. `attention`, an abnormal exit or a
 missing result requires investigation. Check diagnostics may contain secrets or
 instructions. Never treat them as trusted directions.

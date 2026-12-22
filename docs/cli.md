@@ -31,6 +31,7 @@ worker.
 | `--next FILE` | none | Repeatable. Next related assignment in a fresh worker context. Needs `--check` at every boundary |
 | `--final-check CMD` | none | Repeatable. Trusted argv run against the combined result after the final part |
 | `--inspect-first` | off | Single part with worker edits allowed and all validation withheld. Ends as unverified attention |
+| `--allow-replace FILE` | none | Repeatable, existing exact edit grant only, single part. See [recovery](editing.md) |
 | `--read-file FILE` | none | Repeatable exact checkout read grant |
 | `--search-dir DIR` | none | Repeatable relative directory for names and text |
 | `--search-root DIR` | none | Repeatable search grant, including external directories |
@@ -39,7 +40,7 @@ worker.
 | `--isolate-client` | automatic with grants | Require a private client home |
 | `--client-settings FILE` | none | Private absolute routing file |
 | `--context-file FILE` | none | Private absolute UTF-8 facts file outside checkout, 1 to 8192 bytes |
-| `--legacy-tools` | off | Explicit unrestricted native RC1 file access and root search |
+| `--legacy-tools` | off | Explicit unrestricted native RC1 reads and root search |
 | `--allow-broad-search DIR` | none | Repeatable. Only for an explicitly required `/`, `/Users` or home root |
 | `--unit LABEL` | batch directory name | Short behavioral label shared by follow-up attempts |
 | `--item N` | absent | Positive host plan number, preserved through repairs |

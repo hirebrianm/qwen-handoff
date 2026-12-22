@@ -10,12 +10,13 @@ import stat
 import subprocess
 import sys
 import time
-from contextlib import contextmanager
+from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import checkout
+import edits
 import receipts
 import validation
 import workspace
@@ -220,14 +221,14 @@ def search(args, repo, roots, log):
         raise ValueError("Specify tracked, files or text. Only text requires a regex.")
     directory = (repo / Path(args.get("directory", ".")).expanduser()).resolve()
     if not any(directory.is_relative_to(r) for r in roots):
-        raise ValueError("Search denied. Use an authorized directory.")
+        raise edits.Refusal("permission", "Search denied. Use an authorized directory.")
     directory = canonical_dir(directory)
     if (
         (directory in broad_roots() and directory not in roots)
         or not any(directory.is_relative_to(r) for r in roots)
         or any(private_component(part) for part in directory.parts)
     ):
-        raise ValueError("Search denied. Use an authorized directory.")
+        raise edits.Refusal("permission", "Search denied. Use an authorized directory.")
     work = protected_work(log)
     if work is not None:
         work = work.resolve()
@@ -237,9 +238,11 @@ def search(args, repo, roots, log):
         if (checkout.touches_tree(directory, work) or checkout.touches_tree(work, directory)) and not (
             directory == repo and work == repo / ".qwen" / "work"
         ):
-            raise ValueError("Search denied. The target would expose supervisor work artifacts.")
+            raise edits.Refusal(
+                "permission", "Search denied. The target would expose supervisor work artifacts."
+            )
     if directory != repo / Path(args.get("directory", ".")).expanduser():
-        raise ValueError("Search denied. Use a canonical path without links or traversal.")
+        raise edits.Refusal("permission", "Search denied. Use a canonical path without links or traversal.")
     if mode == "text":
         check_search_tree(directory)
     for attempt in (1, 2):
@@ -365,6 +368,9 @@ def make_qa(args, repo, log, plan, *, fast=False):
         files = [] if fast else plan["files"]
         before = checked_state(repo, plan)
         if files:
+            journal = log.parent / "recovery"
+            if journal.exists():
+                edits.review(repo, journal, files)
             validation.format_paths(repo, files)
             try:
                 validation.developer_command(
@@ -374,6 +380,8 @@ def make_qa(args, repo, log, plan, *, fast=False):
                 )
             finally:
                 validation.format_paths(repo, files)
+                if journal.exists():
+                    edits.formatted(repo, journal, files)
                 state = checked_state(repo, plan)
                 if set(workspace.changes(before, state)) - set(files):
                     raise ValueError("formatter wrote outside assigned files")
@@ -427,13 +435,14 @@ READ_TOOL: dict = {
 }
 WRITE_TOOL: dict = {
     "name": "write",
-    "description": "Write an approved UTF-8 file. Supply text and optionally replace one exact old string in a readable file. Without old, text replaces the entire file. Set final_newline=true to ensure a final LF.",
+    "description": "Exact path. New files: create (default without old). Existing: edit with unique nonempty old, or append for additions, including empty files. Never reconstruct a file. Only use replace with explicit supervisor permission. Preserve final newline state.",
     "inputSchema": {
         "type": "object",
         "additionalProperties": False,
         "required": ["path", "text"],
         "properties": {
             **{k: {"type": "string"} for k in ("path", "text", "old")},
+            "operation": {"type": "string", "enum": ["create", "edit", "append", "replace"]},
             "final_newline": {"type": "boolean"},
         },
     },
@@ -467,82 +476,41 @@ def exact_path(repo, name, *, create=False):
     return current
 
 
-@contextmanager
-def pinned_parent(repo, name):
-    """Traverse every parent without following links, even after grant checks."""
-    parent = os.open(repo, os.O_DIRECTORY | os.O_NOFOLLOW)
-    try:
-        for part in Path(name).parts[:-1]:
-            child = os.open(part, os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=parent)
-            os.close(parent)
-            parent = child
-        yield parent
-    finally:
-        os.close(parent)
-
-
 def file_tool(repo, policy, args, *, write=False):
     grant = "edits" if write else "reads"
     if not isinstance(args, dict) or args.get("path") not in policy[grant]:
-        raise ValueError(f"Access denied. Ask the supervisor for explicit {grant} for this file")
+        raise edits.Refusal(
+            "permission", f"Access denied. Ask the supervisor for explicit {grant} for this file"
+        )
     name = args["path"]
     if args.keys() - (WRITE_TOOL if write else READ_TOOL)["inputSchema"]["properties"].keys():
         raise ValueError("Unknown file argument")
     if write and workspace.protected({name: None}, policy["protect"]):
-        raise ValueError("Cannot edit validation inputs")
+        raise edits.Refusal("permission", "Cannot edit validation inputs")
     path = exact_path(repo, name, create=write)
-    if not write or "old" in args:
-        if name not in policy["reads"]:
-            raise ValueError("Replacement requires explicit read access")
-        with (
-            pinned_parent(repo, name) as parent,
-            os.fdopen(
-                os.open(path.name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=parent), "rb"
-            ) as stream,
-        ):
-            info = os.fstat(stream.fileno())
-            if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
-                raise ValueError("Unsafe read target")
-            data = stream.read(4 * 1024 * 1024 + 1)
-        if len(data) > 4 * 1024 * 1024 or b"\0" in data:
-            raise ValueError("Expected a UTF-8 file up to 4 MiB")
-        source = data.decode("utf-8")
-        if not write:
-            start, count = args.get("start", 1), args.get("count", 200)
-            if type(start) is not int or start < 1 or type(count) is not int or not 1 <= count <= 500:
-                raise ValueError("Use a positive start and 1-500 lines")
-            lines = source.splitlines(keepends=True)
-            block = "".join(lines[start - 1 : start - 1 + count]).encode()
-            more = len(block) > OUTPUT_LIMIT or start - 1 + count < len(lines)
-            return block[:OUTPUT_LIMIT].decode(errors="replace") + (
-                "\n[truncated, request a smaller range]" if more else ""
-            )
-    text = args.get("text")
-    if not isinstance(text, str) or "\0" in text:
-        raise ValueError("Expected text")
-    if "old" in args:
-        old = args["old"]
-        if not isinstance(old, str) or not old or source.count(old) != 1:
-            raise ValueError("Expected exactly one match")
-        text = source.replace(old, text, 1)
-    if type(args.get("final_newline", False)) is not bool:
-        raise ValueError("final_newline must be boolean")
-    if args.get("final_newline") and not text.endswith("\n"):
-        text += "\n"
-    raw = text.encode()
-    if len(raw) > 4 * 1024 * 1024:
-        raise ValueError("Write exceeds 4 MiB")
-    with pinned_parent(repo, name) as parent:
-        flags = os.O_WRONLY | os.O_NOFOLLOW | os.O_NONBLOCK
-        if not path.exists():
-            flags |= os.O_CREAT | os.O_EXCL
-        with os.fdopen(os.open(path.name, flags, 0o600, dir_fd=parent), "wb") as target:
-            info = os.fstat(target.fileno())
-            if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
-                raise ValueError("Unsafe write target")
-            target.truncate(0)
-            target.write(raw)
-    return f"Updated assigned file ({len(raw)} bytes, final LF: {raw.endswith(bytes([10]))}). Repeat applicable QA."
+    if write:
+        return edits.change(repo, policy, args)
+    with (
+        edits.pinned_parent(repo, name) as parent,
+        os.fdopen(
+            os.open(path.name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=parent), "rb"
+        ) as stream,
+    ):
+        info = os.fstat(stream.fileno())
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+            raise ValueError("Unsafe read target")
+        data = stream.read(edits.LIMIT + 1)
+    if len(data) > edits.LIMIT or b"\0" in data:
+        raise edits.Refusal("unsupported", "Expected UTF-8 up to 4 MiB")
+    start, count = args.get("start", 1), args.get("count", 200)
+    if type(start) is not int or start < 1 or type(count) is not int or not 1 <= count <= 500:
+        raise ValueError("Use a positive start and 1-500 lines")
+    lines = data.decode().splitlines(keepends=True)
+    block = "".join(lines[start - 1 : start - 1 + count]).encode()
+    more = len(block) > OUTPUT_LIMIT or start - 1 + count < len(lines)
+    return block[:OUTPUT_LIMIT].decode(errors="replace") + (
+        "\n[truncated, request a smaller range]" if more else ""
+    )
 
 
 def check_search_tree(directory):
@@ -556,6 +524,78 @@ def check_search_tree(directory):
             info = os.stat(name, dir_fd=fd, follow_symlinks=False)
             if stat.S_ISREG(info.st_mode) and info.st_nlink != 1:
                 raise ValueError("Linked file in search tree. Request a smaller directory")
+
+
+TOOL_LIMIT = 256 * 1024
+
+
+def failure_category(exc, tool):
+    if isinstance(exc, edits.Refusal):
+        return exc.category
+    if isinstance(exc, TimeoutError) or "timed out" in str(exc):
+        return "timeout"
+    if isinstance(exc, PermissionError):
+        return "permission"
+    if isinstance(exc, UnicodeError):
+        return "unsupported"
+    if isinstance(exc, FileExistsError):
+        return "exists"
+    if tool in ("make_qa", "make_qa_fast"):
+        return "validation"
+    if isinstance(exc, OSError):
+        return "storage"
+    return "arguments" if isinstance(exc, ValueError) else "internal"
+
+
+def note(log, tool, args, access, category):
+    """Only fixed enum names and a digest of a successful indexed range."""
+    if tool not in ("search", "read", "write", "make_qa", "make_qa_fast"):
+        tool = "unknown"
+    span = ""
+    if not category and tool == "read":
+        span = edits.digest(
+            json.dumps(
+                [access["reads"].index(args["path"]), args.get("start", 1), args.get("count", 200)]
+            ).encode()
+        )
+    if tool == "write" and isinstance(args, dict):
+        op = args.get("operation", "edit" if "old" in args else "create")
+        if op in ("create", "edit", "append", "replace"):
+            tool = op
+    with os.fdopen(
+        os.open(log.with_suffix(".tools"), os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW | os.O_APPEND, 0o600),
+        "ab",
+    ) as stream:
+        if os.fstat(stream.fileno()).st_size < TOOL_LIMIT:
+            stream.write(json.dumps([tool, category, span]).encode() + b"\n")
+
+
+def tool_stats(log):
+    path = log.with_suffix(".tools")
+    if not path.exists():
+        return {}
+    calls: Counter = Counter()
+    failures: Counter = Counter()
+    ranges = set()
+    clipped = path.stat().st_size >= TOOL_LIMIT
+    with path.open("rb") as stream:
+        for line in stream.read(TOOL_LIMIT + 256).splitlines():
+            try:
+                tool, category, span = json.loads(line)
+                calls[tool] += 1
+                if category:
+                    failures[category] += 1
+                if span:
+                    ranges.add(span)
+            except (ValueError, TypeError):
+                clipped = True
+    return dict(
+        calls=dict(calls),
+        failures=dict(failures),
+        succeeded=sum(calls.values()) - sum(failures.values()),
+        distinct_ranges=len(ranges),
+        truncated=clipped,
+    )
 
 
 def respond(request, repo, roots, log, qa=None, access=None):
@@ -582,6 +622,7 @@ def respond(request, repo, roots, log, qa=None, access=None):
     if method != "tools/call":
         raise ValueError("Unsupported method")
     params = request["params"]
+    category = ""
     try:
         if params["name"] == "make_qa" and qa:
             content = make_qa(params.get("arguments", {}), repo, log, qa)
@@ -592,9 +633,10 @@ def respond(request, repo, roots, log, qa=None, access=None):
         elif params["name"] == "search" and (roots or access is None):
             content = search(params.get("arguments"), repo, roots, log)
         else:
-            raise ValueError("Unknown tool")
+            raise edits.Refusal("permission", "Unknown tool")
         error = False
     except (ValueError, OSError, RuntimeError) as exc:
+        category = failure_category(exc, params.get("name"))
         content, error = (
             (
                 "File operation refused. Verify path and encoding."
@@ -603,6 +645,13 @@ def respond(request, repo, roots, log, qa=None, access=None):
             ),
             True,
         )
+    if error:
+        content = "[" + category + "] " + validation.diagnostic(content)
+    if access is not None:
+        try:
+            note(log, params.get("name"), params.get("arguments"), access, category)
+        except OSError:
+            pass  # Telemetry is not a validation receipt.
     return {"content": [{"type": "text", "text": content}], "isError": error}
 
 

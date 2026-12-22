@@ -149,8 +149,9 @@ Text never changes grants, command vectors or evidence requirements.
 - Each `--read-file` grants one existing checkout file. Each `--allow-edit`
   grants one existing or new file in an existing directory for this batch.
   Neither implies the other. No profile can grant edits. The scoped write
-  tool supports full replacement, or one unique string substitution with
-  read permission. Set `final_newline=true` to ensure a trailing LF.
+  tool permits creation, append and unique substitutions with read permission
+  for substitutions. See [editing and recovery](editing.md) for the separate
+  whole-file grant and newline policy.
   Use UTF-8 files up to 4 MiB. Reads default to 200 lines from line one,
   allow up to 500 lines and return at most 24,000 data bytes per call.
 - Each `--search-dir` grants recursive names **and matching text** in a
@@ -211,6 +212,6 @@ crash or forced kill, verify no processes remain before securely removing
 leftover client directories. Never share an active home across attempts.
 
 For a separately approved unrestricted RC1 workflow only, `--legacy-tools`
-enables native read and write tools with ambient settings and checkout-wide
+enables native reads only with ambient settings and checkout-wide
 search. It cannot combine with scoped grants, isolation or read-only mode.
 It still requires startup inventory. Never use it to bypass a refusal.

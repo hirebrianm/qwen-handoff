@@ -8,10 +8,12 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
+import edits
 import retry_guard
 import runtime
 import scoped_search as scope
 import validation
+import workspace
 
 
 class FileGrants(unittest.TestCase):
@@ -26,7 +28,11 @@ class FileGrants(unittest.TestCase):
         self.source = self.src / "one.txt"
         self.source.write_text("alpha\nbeta\n")
         (self.repo / "hidden").write_text("outside-marker")
-        self.policy = dict(reads=["src/one.txt"], edits=["out"], protect=[])
+        journal = self.base / "recovery"
+        edits.prepare(
+            self.repo, journal, ["out", "src/one.txt", "out2"], {}, [], workspace.snapshot(self.repo)
+        )
+        self.policy = dict(reads=["src/one.txt"], edits=["out", "out2"], protect=[], recovery=str(journal))
 
     def call(self, tool, ok=True, **args):
         result = scope.respond(
@@ -90,9 +96,9 @@ class FileGrants(unittest.TestCase):
         self.assertEqual(self.source.read_text(), "alpha\ntwo\n")
 
     def test_final_lf_is_explicit(self):
-        for text in ["blue", "blue\n"]:
-            self.call("write", path="out", text=text, final_newline=True)
-            self.assertEqual((self.repo / "out").read_bytes(), b"blue\n")
+        for name, text in [("out", "blue"), ("out2", "blue\n")]:
+            self.call("write", path=name, text=text, final_newline=True)
+            self.assertEqual((self.repo / name).read_bytes(), b"blue\n")
         self.call("write", False, path="out", text="blue", final_newline="yes")
 
     def test_range_and_bounds(self):

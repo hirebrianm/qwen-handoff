@@ -55,12 +55,20 @@ if Path("scenario").read_text() in ("analysis","late","overlap","cancel","duplic
         print(json.dumps(dict(type="assistant",message=dict(content=[dict(type="tool_use",name="read_file")]))))
     print(json.dumps(dict(type="result",subtype="success",is_error=False,terminal_reason="completed",structured_result=dict(status="ready",summary="reviewed"))))
     sys.exit(0)
-Path("worker.json").write_text(json.dumps(args))
-Path("worker-env.json").write_text(json.dumps(
-    {key: os.environ.get(key) for key in ("QWEN_WORK_DIR", "TMPDIR", "TMP", "TEMP",
-                                          "HANDOFF_LAUNCHER")}))
-Path("prompt").write_text(sys.stdin.read())
-Path("example.py").write_text("value = 2\\n")
+grants=json.loads(server["args"][server["args"].index("--access")+1]) if "--access" in server["args"] else {}
+if Path("scenario").read_text() in ("rewrite","denied","replacement","cumulative"):
+    pass
+elif "prompt" in grants.get("edits",[]):
+    request=dict(id=1,method="tools/call",params=dict(name="write",arguments=dict(operation="append",path="example.py",text="# fixture\\n")))
+    response=subprocess.check_output([server["command"],*server["args"]],input=json.dumps(request)+"\\n",text=True)
+    assert not json.loads(response)["result"]["isError"]
+else:
+    Path("worker.json").write_text(json.dumps(args))
+    Path("worker-env.json").write_text(json.dumps(
+        {key: os.environ.get(key) for key in ("QWEN_WORK_DIR", "TMPDIR", "TMP", "TEMP",
+                                              "HANDOFF_LAUNCHER")}))
+    Path("prompt").write_text(sys.stdin.read())
+    Path("example.py").write_text("value = 2\\n")
 status = Path("scenario").read_text()
 if status == "branch":
     subprocess.run(["git", "switch", "-q", "-c", "unexpected"], check=True)
@@ -86,6 +94,17 @@ def run_qa(tool="make_qa"):
 if status != "missing-inventory":
     names = [args[i+1] for i,value in enumerate(args) if value=="--allowed-tools"]
     print(json.dumps(dict(type="system",subtype="init",tools=names+["structured_output"])),flush=True)
+if status in ("rewrite","denied","replacement","cumulative"):
+    tasks=[dict(operation="replace",text="approved\\n")]
+    if status=="cumulative":
+        tasks=[dict(old="A"*48,text=""),dict(old="B"*48,text="")]
+    for task in tasks:
+        request=dict(id=1,method="tools/call",params=dict(name="write",arguments=dict(path="example.py",**task)))
+        response=subprocess.check_output([server["command"],*server["args"]],input=json.dumps(request)+"\\n",text=True)
+        result=json.loads(response)["result"]
+        assert result["isError"]==(status=="denied")
+    if status in ("rewrite","cumulative"):
+        run_qa()
 if status in ("fast","both"):
     run_qa("make_qa_fast")
 if status in ("qa","both"):
@@ -398,6 +417,8 @@ class RunnerTest(unittest.TestCase):
             self.assertEqual(event["event"], "review")
             self.assertTrue(event["inventory_verified"])
             self.assertEqual(event["qa_passed"], bool(commands))
+            detail = json.loads((Path(event["dir"]) / "pass-1-1.json").read_text())
+            self.assertEqual(detail["outcome"], "checks_passed" if commands else "investigation_complete")
             self.assertEqual(event["checks_passed"], int(bool(commands)))
             self.assertEqual(self.edit.read_bytes(), original)
             self.assertFalse(list(Path(event["dir"]).glob("client-*")))
@@ -452,7 +473,7 @@ class RunnerTest(unittest.TestCase):
 
     def test_native_tools_require_explicit_compatibility(self):
         err = self.invoke(*self.model, *self.check, code=2, legacy=False, compat=False)
-        self.assertIn("unrestricted --legacy-tools", err)
+        self.assertIn("native reads with --legacy-tools", err)
         self.assertFalse((self.repo / "worker.json").exists())
         self.assertIn(
             "restricted",
@@ -489,7 +510,7 @@ class RunnerTest(unittest.TestCase):
         )
         self.assertCountEqual(
             [args[i + 1] for i, a in enumerate(args) if a == "--allowed-tools"],
-            ["read_file", "edit", "write_file", "mcp__scoped__search"],
+            ["read_file", "mcp__scoped__search"],
         )
 
     def test_portable_excludes_implicit_client_tools(self):
@@ -498,6 +519,8 @@ class RunnerTest(unittest.TestCase):
         args = json.loads((self.repo / "worker.json").read_text())
         excluded = {args[i + 1] for i, arg in enumerate(args) if arg == "--exclude-tools"}
         implicit = {
+            "edit",
+            "write_file",
             "get_goal",
             "update_goal",
             "tool_search",
@@ -509,9 +532,7 @@ class RunnerTest(unittest.TestCase):
         }
         self.assertFalse(implicit - excluded, implicit - excluded)
         allowed = {args[i + 1] for i, arg in enumerate(args) if arg == "--allowed-tools"}
-        self.assertEqual(
-            allowed, {"read_file", "edit", "write_file", "mcp__scoped__search", "mcp__scoped__make_qa"}
-        )
+        self.assertEqual(allowed, {"read_file", "mcp__scoped__search", "mcp__scoped__make_qa"})
         self.assertTrue(excluded.isdisjoint(allowed | {"structured_output"}))
 
     def test_retired_flag_cannot_authorize_formatting(self):
@@ -552,7 +573,9 @@ class RunnerTest(unittest.TestCase):
         order.unlink()
         event = self.invoke(*args, "--developer-format", legacy=False, scenario="qa")
         self.assertEqual(event["event"], "review")
-        self.assertIn("assigned formatter then make qa", (self.repo / "prompt").read_text())
+        self.assertIn(
+            "assigned formatter then make qa", (Path(event["dir"]) / "assignment-1-1.md").read_text()
+        )
         self.assertEqual(order.read_text().splitlines(), ["fmt", "full", "fmt", "full"])
 
     def test_developer_format_requires_make_and_dedicated_executable(self):
@@ -587,8 +610,6 @@ class RunnerTest(unittest.TestCase):
             {args[i + 1] for i, x in enumerate(args) if x == "--allowed-tools"},
             {
                 "read_file",
-                "edit",
-                "write_file",
                 "mcp__scoped__search",
                 "mcp__scoped__make_qa",
                 "mcp__scoped__make_qa_fast",
@@ -932,6 +953,39 @@ class RunnerTest(unittest.TestCase):
         self.assertEqual(event["event"], "review")
         self.assertTrue(event["qa_passed"])
         self.assertEqual(event["checks_passed"], 1)
+
+    def test_destructive_even_with_authenticated_green_checks(self):
+        (self.repo / "Makefile").write_text("qa:\n\t@echo full >> ../order\n")
+        args = [*self.model, "--allow-edit", "example.py", "--final-check", "make qa"]
+        for scenario, options in [
+            ("rewrite", ["--allow-replace", "example.py"]),
+            ("cumulative", ["--read-file", "example.py"]),
+        ]:
+            self.edit.write_text("A" * 48 + "B" * 48 + "C" * 48 + "\n")
+            event = self.invoke(*args, *options, scenario=scenario, legacy=False, code=1)
+            self.assertTrue(event["destructive_review"])
+            self.assertEqual(event["event"], "attention")
+            self.assertIn("rewrite", event["reason"])
+            self.assertEqual(event["developer_qa_runs"], 1)
+            self.assertEqual(event["checks_passed"], 1)
+            self.assertFalse(event.get("qa_passed"))
+        self.assertEqual((self.repo.parent / "order").read_text().splitlines(), ["full"] * 4)
+
+    def test_replacement_requires_separate_grant_on_corrections(self):
+        args = [*self.model, *self.check, "--allow-edit", "example.py"]
+        for kind in ["initial", "correction", "recovery"]:
+            event = self.invoke(*args, "--kind", kind, scenario="denied", legacy=False)
+            self.assertEqual(event["tool_stats"]["failures"], {"permission": 1})
+            self.assertEqual(self.edit.read_text(), "existing work\n")
+        for more in [
+            ["--allow-replace", "scenario"],
+            ["--allow-replace", "example.py", "--next", str(self.brief), "--check", "git diff --check"],
+        ]:
+            self.assertIn("--allow-replace requires", self.invoke(*args, *more, legacy=False, code=2))
+        ok = self.invoke(*args, "--allow-replace", "example.py", legacy=False, scenario="replacement")
+        self.assertTrue(ok["qa_passed"])
+        self.assertEqual(self.edit.read_bytes(), b"approved\n")
+        self.assertIn("protected edit", self.invoke(*args, "--protect", "example.py", legacy=False, code=2))
 
     def test_noisy_check_hits_wall_clock_deadline(self):
         noisy = shlex.join(
