@@ -21,6 +21,9 @@ If omitted, the directory defaults to the current working directory. The report 
   file names and plausible Makefile targets. Manifest names are never grouped by
   language and no manifest is opened, so the report makes no claim about a
   project's language or tooling and there is no broad recursion.
+- `indicators.make.modifying` separates build, clean, install and formatting
+  targets from candidate checks such as qa, lint and fmt-check. Any of these
+  can modify files or run arbitrary code. Names never establish safety.
 - `suggestions` contains untrusted argv lists derived only from the observed
   plausible Makefile targets, marked `"trusted": false`. A checkout without a
   `Makefile` yields no commands at all. They are inputs for review, never
@@ -63,7 +66,7 @@ dependency yourself before authorizing anything.
    directory, ownership and permission rules in
    [configuration](configuration.md). Every file requires
    `"version": 1`. Unknown fields fail closed.
-5. Select the profile explicitly with `run.py BRIEF --profile NAME`. The
+5. Select the profile explicitly with [explicit grants](configuration.md#rc1-migration-and-assignment-permissions). The
    runner never discovers profiles automatically and a model is required.
 
 In a project profile, `checks` and `final_checks` are arrays of argv arrays

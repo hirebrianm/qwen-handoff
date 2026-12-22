@@ -19,7 +19,7 @@ older integration does not establish live compatibility for this build.
 | [budget.py](../skill/scripts/budget.py) | Host helper for explicit local cutoffs and monotonic launch budgets |
 | [run.py](../skill/scripts/run.py) | CLI, batch state, worker launch, streaming supervision and checks |
 | [retry_guard.py](../skill/scripts/retry_guard.py) | Session lookup, request correlation, optional metrics and three stop detectors |
-| [scoped_search.py](../skill/scripts/scoped_search.py) | Stdio MCP server for scoped searches and optional developer QA |
+| [scoped_search.py](../skill/scripts/scoped_search.py) | Stdio MCP server for scoped reads, writes, searches and optional developer QA |
 | [validation.py](../skill/scripts/validation.py), [workspace.py](../skill/scripts/workspace.py) and [receipts.py](../skill/scripts/receipts.py) | Command budgets, snapshots and per-attempt QA evidence |
 | [Codex waiting](../skill/references/codex-waiting.md) | Foreground waiting instructions |
 
@@ -56,11 +56,10 @@ harness](../tests/offline.py) stay in the source checkout.
 ## Launch and storage
 
 The default launcher is `qwen` on a trusted PATH. A configured absolute
-executable or wrapper must accept the same argv and honor the canonical
-working directory, per-checkout `QWEN_WORK_DIR` and per-batch `TMPDIR`,
-`TMP` and `TEMP`. Client settings and most environment variables remain
-available. The portable launcher drops inherited Git overrides and
-`BASH_ENV` and `ENV`. Validation has a separate, narrower environment.
+executable or wrapper must honor the [private environment](configuration.md#client-isolation)
+and working directory supplied for each attempt. The supervisor and scoped
+tools operate on the canonical checkout. The client runs outside it. Ambient
+client settings are retained only with explicit `--legacy-tools`.
 
 Only `--legacy-launcher` requests the old `qwen-project` wrapper and relies
 on it to set the worker environment. That route can select `.qwen/work`

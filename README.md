@@ -29,11 +29,10 @@ directly.
 **First release candidate** — Version 0.1.0-rc.1. Start with a disposable
 project and read the [release notes](docs/release-notes.md) before upgrading.
 
-Live trials of the preceding development build used Qwen Code 0.30.6 on
-Apple Silicon macOS. They covered Go, Python, Ruby and mixed projects,
-including Make and non-Make validation, scoped search and edits, corrections,
-cancellation and recovery. The candidate uses the same supervisor code.
-Verify your own client, model and tool inventory before relying on these controls.
+Disposable trials during development used Qwen Code 0.30.6 on Apple
+Silicon macOS. RC1 trials covered Go, Python, Ruby and mixed projects.
+RC2 trials exercised isolated analysis, restricted writes, corrections
+and full Make QA. Verify your own client, model and tool inventory before relying on these controls.
 
 Use the [consumer examples](docs/onboarding.md#consumer-make-workflow)
 to review a repeatable Make workflow or equivalent non-Make commands.
@@ -70,12 +69,12 @@ sequenceDiagram
 Codex plans the assignment, selects trusted commands and reviews the complete
 diff, including new files. Qwen implements and tests within the brief. The
 runner checks for a structured result, runs the selected checks and reports
-`review` only after successful validation. Codex independently evaluates
+implementation `review` only after successful validation. Codex independently evaluates
 behavior and decides whether to accept. Git changes require authorization.
 
 - A checkout lock discourages concurrent writers. The runner compares HEAD and
   branch after supervised processes. An active batch accepts a `STOP` file.
-- Searches default to the checkout, cap output and retry a timeout once at
+- Searches require explicit directory grants in scoped mode, cap output and retry a timeout once at
   depth one. The runner excludes the general shell tool.
 - Quiet and long-running work trigger warnings. Inactivity, corroborated
   reasoning-only retries, abandoned output-limit responses and repetitive
@@ -104,7 +103,7 @@ Use the toolkit for one independently verifiable change at a time in a trusted
 checkout. A worker can stall mid-edit or produce a plausible change that
 passes tests but misses a requirement. The supervisor preserves partial edits,
 records per-attempt evidence and returns the change with a `review` or
-`attention` outcome. Read-only assessment never launches a worker.
+`attention` outcome. Passive assessment never launches a worker.
 
 ## Quick start
 
@@ -135,6 +134,11 @@ python3 -I -B install.py install --dest "$DEST" --apply
 Details for upgrade, rollback and removal live in
 [installation](docs/installation.md).
 
+If your Codex host discovers the installed skill, start with
+**Use $qwen-handoff for this project.** Codex can assess the checkout
+and propose the smallest private configuration. Authorize inference and
+project commands separately. No repository integration files are required.
+
 ### 2. Initialize configuration
 
 Run the initializer outside any checkout. Preview is the default. `--apply`
@@ -163,7 +167,9 @@ Create `~/.config/qwen-handoff/projects/NAME.json` by hand. Replace the
 example identity with the verified assessment identity, approve only the
 commands and dependencies you need, and select a model. Use mode 0600.
 Treat suggestions as untrusted input. [Onboarding](docs/onboarding.md) walks
-through the report fields and the profile format.
+through the report fields and the profile format. Configure
+[isolated routing and permissions](docs/configuration.md#rc1-migration-and-assignment-permissions)
+before launching. Existing RC1 users should review that migration first.
 
 ### 5. Run the doctor
 
@@ -185,10 +191,14 @@ profile and model as in preflight.
 
 ```sh
 python3 -I -B "$DEST/scripts/run.py" /private/path/brief.md \
-  --profile NAME --unit behavior
+  --profile NAME --unit behavior \
+  --read-file src/parser.txt --read-file tests/cases.txt \
+  --allow-edit src/parser.txt --allow-edit tests/cases.txt
 ```
 
-Keep the foreground session open. Require `review` with `qa_passed=true` and
+For analysis only, use `--read-only --read-file src/parser.txt` with
+the profile and omit edit grants. Without explicit validation, expect
+`qa_passed=false`. For implementation, keep the foreground session open. Require `review` with `qa_passed=true` and
 inspect the full diff before accepting. The [CLI reference](docs/cli.md)
 lists every option, default and common error.
 
@@ -196,7 +206,7 @@ lists every option, default and common error.
 
 - The runner provides no OS sandbox. Review the checkout and its dependencies
   before execution because even a fixed Make target can run arbitrary
-  repository code. Search restrictions do not enforce read or edit boundaries.
+  repository code. Approve file reads, directory searches and edits independently.
 - `--inspect-first` allows edits but withholds QA and always ends as
   unverified attention.
 - Keep one writer per checkout. A directory lock is advisory. Use a `STOP`
@@ -269,7 +279,7 @@ groups.
 - [Safeguards](docs/safeguards.md) — thresholds, evidence and security priorities
 - [Architecture](docs/architecture.md) — baseline, components and contracts
 - [Operating skill](skill/SKILL.md) — delegated work in a consuming checkout
-- [Changelog](CHANGELOG.md) — changes in the first candidate
+- [Changelog](CHANGELOG.md) — candidate history
 - [Release review](docs/release.md) — acceptance checklist and archive verification
 - [AGENTS.md](AGENTS.md) — development rules for this toolkit
 

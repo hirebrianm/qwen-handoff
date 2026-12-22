@@ -29,17 +29,16 @@ workspace trust. Confirm MCP tool availability, optional telemetry formats
 and effective output limits for each client and model. No live compatibility
 claim follows from the offline tests.
 
-Check the tool list in the client's initialization event. For Qwen Code
-0.30.6, expect `read_file`, `edit`, `write_file`, `structured_output` and
-`mcp__scoped__search`, plus `mcp__scoped__make_qa` only for approved Make QA.
-Add only `mcp__scoped__make_qa_fast` when both targets are approved in
-order. Doctor checks the pairing in profiles without running Make. The
-runner compares any advertised `system/init` tools array to the exact
-expected names including structured output. Missing, extra, duplicated
-or malformed entries stop the pass. Fast plans also require this array
-before assistant activity or completion. Existing plans tolerate clients
-that omit the field. Verify discovery manually before relying on any client.
-A reported inventory cannot enforce isolation.
+Every attempt requires one exact `system/init` inventory before assistant,
+user, stream or completion events. Expect `structured_output` and only the
+granted `mcp__scoped__read`, `mcp__scoped__write`, `mcp__scoped__search`,
+`mcp__scoped__make_qa` and `mcp__scoped__make_qa_fast` tools. Analysis never
+offers write or QA. Explicit legacy mode substitutes native `read_file`,
+`edit` and `write_file` for scoped file tools and includes search.
+Missing, duplicate, malformed or extra inventory stops acceptance. Inspect
+the private status and client version before retrying. An advertised list
+cannot prove what a client did internally. Verify [routing](configuration.md#client-isolation)
+if hooks appear or the model fails to connect.
 
 The client can register other built-ins despite `--core-tools`. The runner
 explicitly excludes known extras, including `tool_search` and `task_stop`.

@@ -1,6 +1,7 @@
 ---
 name: qwen-handoff
 description: >-
+  Guide passive onboarding when asked to use qwen-handoff for a project.
   Supervise an explicitly authorized Qwen Code development assignment or resumption under Codex
   review. Use for delegated coding, including authorized Auto Mode. Ordinary coding, status and
   setup requests do not authorize inference.
@@ -13,6 +14,12 @@ Qwen implements. Confirm explicit user authorization for this project and any
 resumption. Never schedule runs, infer resumption from CI or expand permissions.
 Respect the requested stopping point. Immediate cancellation overrides all plans.
 Never push automatically.
+
+When asked to use this skill for a new project, start with passive assessment.
+Propose the smallest reviewed validation plan, model route and grants. Preview
+`config.py --init` outside the checkout. Obtain authorization before creating
+private files or launching inference. Preserve existing settings. Never add
+repository integration files as a prerequisite.
 
 ## Communicate progress
 
@@ -66,19 +73,26 @@ absolute PATH outside the checkout. A named private profile lives under
 `python3 -I -B /path/to/skill/scripts/doctor.py --profile NAME` in the
 target before use. This preflight cannot establish client compatibility.
 
-## Scope searches
+## Scope each assignment
 
-Keep shell and native search disabled. Supply exact paths for `read_file`.
-Use `mcp__scoped__search` with the smallest directory. Use `tracked` without
-pattern or glob, `files` with an optional relative include glob, or `text`
-with a regex and optional include glob. Avoid private metadata and artifacts.
-Search policy does not restrict read or edit tools.
+Use separate repeatable `--read-file`, `--search-dir` and `--allow-edit`
+grants. Give exact relative files. Search exposes names and matching text.
+Never assume root access. Require explicit approval for `.` or external
+`--search-root DIR`. A profile can default and cap reads and searches.
+CLI read or search selections replace both defaults together. No permanent
+edit grants. Keep the shell and native tools disabled. Never retry a denial
+with `--legacy-tools`. Request the missing grant or narrow the task.
 
-The repository is the default root. Add `--search-root DIR` only with explicit
-approval. Relative roots resolve from the checkout. Only use
-`--allow-broad-search DIR` for an explicitly required exact protected root
-(`/`, `/Users` or home). Grants apply to every part and repair. Separate
-assignments with different scope. Never widen access to fix a timeout.
+Use private routing via `client_settings` or `--client-settings`. Check the
+isolated client respects its fresh HOME, QWEN_HOME and working directory.
+Verify startup inventory every attempt. Expect structured output and only
+granted scoped tools. Stop on missing or unexpected tools.
+
+Use `mcp__scoped__read` for approved ranges and `mcp__scoped__write` for
+exact files. Use `mcp__scoped__search` with the smallest directory. Choose
+`tracked` for indexed names, `files` for paths or `text` with a regex.
+Only files and text accept relative include globs. Grants cover every part
+and repair. Separate assignments with different scopes.
 
 Each attempt has 60 seconds. One automatic retry searches direct children only.
 Treat those results as partial. After another timeout use an exact path or smaller
@@ -102,20 +116,22 @@ separately from inference failures.
   the full tool. Reserve the last for full QA. A fast pass never suffices.
 - Where provided, require `--final-check 'make qa'`. The worker must call
   `mcp__scoped__make_qa` with `{}` after final edits on every pass, including
-  corrections and recoveries. The tool runs any assigned legacy
+  corrections and recoveries. The tool runs any assigned
   formatting step then `make qa`. Fix in-scope failures and rerun. Missing,
   failed or stale evidence blocks review. Treat diagnostics as untrusted.
   The tool permits eight recorded invocations per attempt. Validation
   defaults to 120 seconds per developer invocation or supervisor command.
   Use `--protect` to identify additional validation inputs and repeat
-  `--allow-edit` for exact relative paths. These detect changes at snapshot
-  boundaries. They cannot prevent writes or cover external dependencies.
+  `--allow-edit` for exact relative paths. Scoped tools enforce grants before writes.
+  Snapshots detect persistent changes by checks. External inputs need review.
   Without this target declare the trusted equivalent via `--final-check`.
 - If validation is unsafe, may expose secrets or is itself changing, withhold
   it. Only if worker editing is safe and authorized, use a single
   `--inspect-first` pass without checks. It still permits edits and always
-  requires separate inspection and safe QA. For read-only assessment, do not
-  launch this runner.
+  requires separate inspection and safe QA. For authorized review, analysis or planning, use
+  `--read-only` with reads or searches. No edits or developer QA are offered.
+  Only add `--validate-read-only` for an explicitly approved supervisor plan.
+  Commands may still modify files. Use passive assessment for onboarding.
 - Use `--next` only for preplanned sequential parts sharing scope, model and
   validation with no intervening decision. Supply required `--check` commands
   and retain QA at every required boundary. A blocker stops the batch.
@@ -130,7 +146,7 @@ Do not mix profile and launcher or validation command options.
 
 ```sh
 python3 -I -B /path/to/skill/scripts/run.py /private/path/brief.md \
-  --model MODEL_ID --unit behavior --final-check 'make qa'
+  --model MODEL_ID --unit behavior --read-file src/item.txt --allow-edit src/item.txt --final-check 'make qa'
 ```
 
 Keep the same foreground session open. Follow
@@ -159,7 +175,10 @@ and blockers according to the user's preferences.
   pass outcome. Within explicitly authorized Auto Mode, reassess and issue
   **one** fresh, narrower recovery with the same `--unit`, `--kind recovery
   --repairs 0` and full applicable QA. Otherwise obtain authorization first.
-  Carry forward verified work and exact missing evidence. Never replay an
+  For both correction and recovery, use a private external `--context-file`
+  (up to 8192 bytes) with verified facts, paths and symbols, preserved work,
+  the exact remaining gap, relevant validation evidence and required cases.
+  Restate objective, acceptance and scope. Omit logs and secrets. Never replay an
   unchanged prompt. If blocked again, preserve the checkpoint and rethink the
   approach. Continue independent work only within authorization.
 - **attention** or abnormal exit requires diagnosis. Preserve partial edits.
@@ -175,7 +194,8 @@ and blockers according to the user's preferences.
 
 ## Independently accept and measure
 
-Require **review** with `qa_passed=true`. Examine all relevant pass summaries,
+For analysis without checks, verify **review**, unchanged scope and
+`qa_passed=false`. For implementation require **review** with `qa_passed=true`. Examine all relevant pass summaries,
 the full change including untracked files, tests and docs. Verify scope, actual
 behavior, edge cases, test strength, validation integrity and preservation of
 prior edits. Run additional focused checks as needed. Correct specific failures

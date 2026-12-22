@@ -255,7 +255,14 @@ time.sleep(4)
             return json.dumps(dict(session_id=self.session, **msg))
 
         setup = dict(
-            init=stream(dict(type="system", subtype="init", model="local")),
+            init=stream(
+                dict(
+                    type="system",
+                    subtype="init",
+                    tools=[*run.TOOLS, run.SEARCH_TOOL, "structured_output"],
+                    model="local",
+                )
+            ),
             assistant=stream(thinking()),
             sidecar=str(self.file),
             attempts=[("".join(records[i : i + 2]), stream(retry())) for i in (0, 2)],
@@ -584,7 +591,7 @@ from pathlib import Path
 import time
 base = Path(__file__).parent
 (base / "edited").write_text("partial")
-print({emit(dict(type="system", subtype="init", model="local"))!r})
+print({emit(dict(type="system", subtype="init", tools=[*run.TOOLS, run.SEARCH_TOOL, "structured_output"], model="local"))!r})
 print({emit(thinking())!r})
 print({emit(retry())!r})
 print({emit(thinking())!r})
@@ -706,7 +713,15 @@ class RepetitionTest(GuardFixture):
         self.assertNotIn("repetitive_generation", self.state)
 
     def test_live_worker_stops_without_persisting_output(self):
-        init = json.dumps(dict(type="system", subtype="init", session_id=self.session, model="local"))
+        init = json.dumps(
+            dict(
+                type="system",
+                subtype="init",
+                tools=[*run.TOOLS, run.SEARCH_TOOL, "structured_output"],
+                session_id=self.session,
+                model="local",
+            )
+        )
         worker = self.home / "repeat.py"
         worker.write_text(f"""
 import json,time

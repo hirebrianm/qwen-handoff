@@ -63,15 +63,13 @@ sensitive. Keep raw evidence private and separate QA from independent acceptance
 
 Worker tool selection allows reading, editing, writing and scoped MCP tools.
 The runner excludes shell, native searches, delegation and worktree tools.
-Verify effective permissions with the actual client. These filters provide
-neither OS isolation nor enforcement of allowed edit paths.
-
-Search resolves canonical directories against the repository and approved
-extra roots. Broad grants for `/`, `/Users` and home require an explicit
-exception. Prefer exact paths. Tracked mode uses Git's index. Files and text
+Scoped file tools check grants before returning data or writing, separately
+from [directory search](configuration.md#rc1-migration-and-assignment-permissions).
+Only explicit legacy mode retains native file tools and default root search.
+Verify client behavior independently. Prefer exact paths. Tracked mode uses Git's index. Files and text
 use ripgrep without following symlinks, with filters for sensitive directories
 and environment files. All three modes filter private components including
-`.git`, `.qwen`, `.codex`, `.ssh`, `.gnupg`, `.aws` and `.env*`. Searches
+`.git`, `.qwen`, `.codex`, `.ssh`, `.gnupg`, `.aws`, `.agents`, `.local`, `.config`, `.netrc`, `.npmrc` and `.env*`. Searches
 that encompass the current external work area are denied. Tracked mode
 filters complete NUL-delimited names. Other sensitive filenames can still
 appear. The search subprocess drops ambient Git and ripgrep overrides. Each

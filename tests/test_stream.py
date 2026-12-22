@@ -30,7 +30,9 @@ def retry(**kw):
 
 
 def init(model):
-    return dict(type="system", subtype="init", model=model)
+    return dict(
+        type="system", subtype="init", model=model, tools=[*run.TOOLS, run.SEARCH_TOOL, "structured_output"]
+    )
 
 
 def edit_request(name="edit"):
@@ -269,6 +271,7 @@ class MalformedEventTest(TelemetryFixture):
 
     def test_corrupt_supervised_stream_still_completes(self):
         lines = [
+            self.line(init("local")),
             "keepalive\n",
             "not json\n",
             "[1, 2, 3]\n",
@@ -298,7 +301,7 @@ class CompletionDefectTest(TelemetryFixture):
         self.assertFalse(batch.state.get("qa_passed"))
 
     def test_ambiguous_completion_records(self):
-        first = self.line(dict(type="system", subtype="init", model="local"))
+        first = self.line(init("local"))
         self.refuse(
             [first, '{"type":"result","type":"duplicate"}', self.line(completion())], "duplicate object key"
         )
@@ -306,7 +309,7 @@ class CompletionDefectTest(TelemetryFixture):
         self.refuse([first, self.line(completion()), self.line(edit_request())], "ambiguous completion")
 
     def test_incomplete_blank_or_invalid_report(self):
-        first = self.line(dict(type="system", subtype="init", model="local"))
+        first = self.line(init("local"))
         for summary in (None, 42, "", "  ", "\u00a0\t\n"):
             with self.subTest(summary=summary):
                 report = {} if summary is None else dict(status="ready", summary=summary)
@@ -315,7 +318,7 @@ class CompletionDefectTest(TelemetryFixture):
                 )
 
     def test_invalid_usage_and_turns(self):
-        first = self.line(dict(type="system", subtype="init", model="local"))
+        first = self.line(init("local"))
         for extra, reason in [
             (dict(usage="42"), "invalid completion usage"),
             (dict(usage=[]), "invalid completion usage"),

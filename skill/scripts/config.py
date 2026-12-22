@@ -25,8 +25,17 @@ MAX_FILE_BYTES = 64 * 1024
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
 IDENTITY_PATHS = ("root", "git_dir", "common_dir")
 IDENTITY_NUMBERS = ("dev", "ino", "git_dev", "git_ino")
-SHARED_FIELDS = ("model", "launcher", "artifact_root")
-PROJECT_FIELDS = ("identity", "guidance", "checks", "final_checks", "formatter")
+SHARED_FIELDS = ("model", "launcher", "artifact_root", "isolate_client", "client_settings")
+PROJECT_FIELDS = (
+    "identity",
+    "guidance",
+    "checks",
+    "final_checks",
+    "formatter",
+    "protect",
+    "read_files",
+    "search_dirs",
+)
 
 
 def _error(label, where, problem):
@@ -233,16 +242,27 @@ def _identity(node, label):
 
 
 def _optional(value, label, where):
-    return {"model": _string, "launcher": _abs_path, "artifact_root": _abs_path}[where](value, label, where)
+    if where == "isolate_client":
+        if type(value) is not bool:
+            raise _error(label, where, "must be a boolean")
+        return value
+    return {
+        "client_settings": _abs_path,
+        "model": _string,
+        "launcher": _abs_path,
+        "artifact_root": _abs_path,
+    }[where](value, label, where)
 
 
 def _validate_user(node, label):
     fields = _fields(node, label, "root")
-    _known(label, "root", fields, {"version", *SHARED_FIELDS})
+    _known(label, "root", fields, {"version", "guidance", *SHARED_FIELDS})
     if "version" not in fields:
         raise _error(label, "root", "is missing required field version")
     _version(fields["version"], label, "version")
-    profile = {"version": 1}
+    profile: dict = {"version": 1}
+    if "guidance" in fields:
+        profile["user_guidance"] = _string(fields["guidance"], label, "guidance")
     for key in SHARED_FIELDS:
         if key in fields:
             profile[key] = _optional(fields[key], label, key)
@@ -266,6 +286,22 @@ def _validate_project(node, label):
     for key in ("checks", "final_checks"):
         if key in fields:
             profile[key] = _argv_list(fields[key], label, key)
+    for key in ("protect", "read_files", "search_dirs"):
+        if key in fields:
+            values = fields[key]
+            if not isinstance(values, list):
+                raise _error(label, key, "expected a list")
+            for path in values:
+                name = _string(path, label, key)
+                if (
+                    name.startswith("/")
+                    or "\\" in name
+                    or posixpath.normpath(name) != name
+                    or ".." in name.split("/")
+                    or (name == "." and key != "search_dirs")
+                ):
+                    raise _error(label, key, "expected normalized checkout-relative paths")
+            profile[key] = values
     if "formatter" in fields:
         profile["formatter"] = _abs_path(fields["formatter"], label, "formatter")
     return profile
@@ -289,7 +325,10 @@ def load_profile(name):
         raise _error(
             label, "file", "project profile is missing; create it with version 1 and an identity object"
         )
+    isolated = profile.get("isolate_client", False)
     profile.update(_validate_project(_parse(project_data, label), label))
+    if isolated:
+        profile["isolate_client"] = True
     return profile
 
 

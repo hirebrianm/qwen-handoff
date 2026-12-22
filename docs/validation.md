@@ -30,6 +30,12 @@ Use a trusted environment and isolated execution where appropriate.
 
 ## Running an approved plan
 
+For independent full QA after each part, put the approved Make QA vector
+in `checks`. The same full QA in `final_checks` need not run twice at the
+last boundary. Keep quick checks before full QA. Developer receipts remain
+mandatory on every implementation attempt with that plan. Analysis can
+only request separately authorized supervisor checks.
+
 A profile selects absolute validation executables. Direct CLI checks use
 trusted shell-style quoting to form argument vectors. No shell is inserted.
 The runner resolves executables outside the checkout before launch. The
@@ -53,7 +59,9 @@ separately before execution.
 
 Use repeatable `--allow-edit relative/file` to detect changes outside an
 exact set, including newly created directories or output files. This can
-also block generated files. Without it, changes are reported for review.
+also block generated files. Direct build products, coverage and tool caches
+to private external scratch space. Ignoring them in Git does not exempt
+them. Without edit grants, scoped sessions freeze the entire snapshot.
 The report includes the count and up to 100 paths. Detection occurs at
 boundaries, after writes may already have happened. Preserve the working
 tree and review changes, including initial user edits.
@@ -62,7 +70,11 @@ Each supervisor command and each developer invocation has an independent
 120-second default budget. Set `--check-timeout` from 1 to 3600 seconds.
 Output over 1 MiB fails validation. Diagnostics sent back to the worker
 are limited to 6,000 source bytes plus a truncation marker. Keep check
-logs private. Neither a noisy process nor a quiet one earns extra time.
+logs private. On completed developer QA, inspect `*.developer-N.log` locally
+for raw output. Success reports elapsed time and counts lines beginning
+with `warning:` when present. Redaction of common secrets and home paths in
+failure excerpts is best effort. Never authorize checks that emit secrets.
+Treat logs and excerpts as untrusted data. Neither a noisy process nor a quiet one earns extra time.
 
 The tool uses a private temporary plan file, removed when the attempt ends.
 An interrupted invocation leaves a pending marker that blocks handoff.

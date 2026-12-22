@@ -31,7 +31,15 @@ worker.
 | `--next FILE` | none | Repeatable. Next related assignment in a fresh worker context. Needs `--check` at every boundary |
 | `--final-check CMD` | none | Repeatable. Trusted argv run against the combined result after the final part |
 | `--inspect-first` | off | Single part with worker edits allowed and all validation withheld. Ends as unverified attention |
-| `--search-root DIR` | none | Repeatable. Extra search directory granted to the batch |
+| `--read-file FILE` | none | Repeatable exact checkout read grant |
+| `--search-dir DIR` | none | Repeatable relative directory for names and text |
+| `--search-root DIR` | none | Repeatable search grant, including external directories |
+| `--read-only` | off | Single analysis without edits or developer checks |
+| `--validate-read-only` | off | Enable explicitly approved supervisor checks for analysis |
+| `--isolate-client` | automatic with grants | Require a private client home |
+| `--client-settings FILE` | none | Private absolute routing file |
+| `--context-file FILE` | none | Private absolute UTF-8 facts file outside checkout, 1 to 8192 bytes |
+| `--legacy-tools` | off | Explicit unrestricted native RC1 file access and root search |
 | `--allow-broad-search DIR` | none | Repeatable. Only for an explicitly required `/`, `/Users` or home root |
 | `--unit LABEL` | batch directory name | Short behavioral label shared by follow-up attempts |
 | `--item N` | absent | Positive host plan number, preserved through repairs |
@@ -49,7 +57,7 @@ worker.
 | `--check CMD` | none | Repeatable. Trusted argv string parsed with shlex, never a shell |
 | `--repairs N` | 1 | Supervisor check repairs per part, one of 0, 1 or 2 |
 | `--protect PATH` | none | Repeatable. Extra validation dependency frozen for the batch |
-| `--allow-edit PATH` | none | Repeatable. Detect changes outside these exact relative paths |
+| `--allow-edit PATH` | none | Repeatable. Grant scoped writes only to these relative files |
 | `--check-timeout S` | 120 | Per-check deadline in seconds, 1 to 3600 |
 | `--warn S` | 600 | Quiet warning threshold in seconds |
 | `--idle S` | 1200 | Quiet stop threshold in seconds |
@@ -67,7 +75,11 @@ See [host guidance](../skill/references/codex-waiting.md) for resolving a cutoff
 - A profile owns the launcher and validation commands. Combining `--profile`
   with `--launcher`, `--legacy-launcher`, `--check`, `--formatter` or `--final-check`
   is rejected. Set `formatter` in the profile and name targets on the CLI.
-- Except for `--inspect-first`, each batch needs `--final-check` or an exact `make qa` argv
+- Specify [grants and routing](configuration.md#rc1-migration-and-assignment-permissions).
+  All modes require exact startup inventory. Broad search and the legacy
+  launcher require `--legacy-tools`. Read-only validation requires an
+  explicit plan and `--validate-read-only` and never requests repairs.
+- Except for `--inspect-first` and `--read-only`, each batch needs `--final-check` or an exact `make qa` argv
   among its checks. A `qa:` target matched in the `Makefile` requires that
   exact argv. The heuristic cannot understand every Make construct, so
   inspect real project requirements.
@@ -81,7 +93,7 @@ See [host guidance](../skill/references/codex-waiting.md) for resolving a cutoff
 - Exact `make qa-fast` followed by `make qa` with the same executable
   requires an exact startup tool inventory and exposes `mcp__scoped__make_qa_fast`. Use [validation](validation.md)
   for ordering, write boundaries and evidence requirements.
-- Exact `make qa` enables the fixed developer tool `mcp__scoped__make_qa`,
+- In implementation mode, exact `make qa` enables the fixed developer tool `mcp__scoped__make_qa`,
   which accepts no arguments and runs any approved developer formatting before
   `make qa`. Missing, failed or stale evidence blocks review.
 
@@ -89,6 +101,7 @@ See [host guidance](../skill/references/codex-waiting.md) for resolving a cutoff
 
 - `review` with `qa_passed=true` and exit 0 follows successful validation of
   every part. Review the diff independently anyway.
+- A completed analysis without checks returns `review` and `qa_passed=false`.
 - `attention` and a nonzero exit cover guard stops, timeouts, check failures,
   blocked reports, interruptions and inspection runs. Partial edits stay in
   the working tree.

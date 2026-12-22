@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+- Separate file reads, directory searches and exact writes. Add analysis
+  without editing and explicit authorization for optional supervisor checks.
+- Isolate worker homes, require startup inventory on every pass and move
+  unrestricted native tools behind explicit `--legacy-tools`.
+- Support private routing, user and project guidance, scope defaults,
+  validation protection and concise verified context for corrections.
+- Retain private QA diagnostics, summarize warnings and avoid duplicate
+  final Make QA when already run at each boundary.
+- Separate potentially modifying target names during passive assessment.
+  See [RC1 migration](docs/configuration.md#rc1-migration-and-assignment-permissions)
+  before reusing existing launch commands.
+
 ## v0.1.0-rc.1 — 2026-12-22
 
 First release candidate. See the [release notes](docs/release-notes.md)

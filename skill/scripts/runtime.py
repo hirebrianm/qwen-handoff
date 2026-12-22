@@ -10,9 +10,13 @@ import hashlib
 import json
 import os
 import stat
+import tempfile
+from contextlib import contextmanager
 from pathlib import Path
 
 import checkout
+import config
+import retry_guard
 
 WORK_DIRS = ("assignments", "tmp", "logs", "scripts", "evidence", "screenshots")
 DEFAULT_BASE = ".local/state/qwen-handoff"
@@ -158,3 +162,65 @@ def worker_environment(work, batch):
     for key in ("TMPDIR", "TMP", "TEMP"):
         env[key] = str(tmp)
     return env
+
+
+def routing(path, root):
+    """Load an explicitly trusted, private client routing file, never ambient settings."""
+    if not path:
+        return None
+    file = Path(path)
+    if not file.is_absolute() or file.resolve() != file or checkout.touches_tree(file, root):
+        raise ValueError("client settings require a real absolute file outside the project")
+    config._check_dir(file.parent, "client settings", private=True)
+    raw = config._read_file(file, "client settings")
+    if not raw:
+        raise ValueError("missing private client settings")
+    data = config._parse(raw, "client settings")
+    for obj, allowed in [
+        (data, {"$version", "env", "security", "modelProviders", "model", "privacy"}),
+        (data.get("security", {}), {"auth"}),
+        (data.get("model", {}), {"name", "baseUrl", "maxSessionTurns"}),
+        (data.get("env", {}), {"OPENAI_API_KEY", "OPENAI_BASE_URL", "LMSTUDIO_API_KEY", "DASHSCOPE_API_KEY"}),
+        (data.get("privacy", {}), {"usageStatisticsEnabled"}),
+    ]:
+        if not isinstance(obj, dict) or obj.keys() - allowed:
+            raise ValueError("only reviewed client routing settings are supported")
+    if not isinstance(data.get("modelProviders", {}), dict) or any(
+        not isinstance(v, str) for v in data.get("env", {}).values()
+    ):
+        raise ValueError("invalid client routing")
+    return raw
+
+
+@contextmanager
+def client_home(args, folder):
+    """Give each isolated attempt a fresh home, cwd and telemetry namespace."""
+    if not getattr(args, "isolate_client", False):
+        yield
+        return
+    with tempfile.TemporaryDirectory(dir=folder, prefix="client-") as tmp:
+        home = Path(tmp)
+        qwen = home / ".qwen"
+        work = home / "work"
+        for d in (work, qwen, home / "tmp", home / "validation"):
+            d.mkdir(mode=0o700)
+        if args.routing:
+            (qwen / "settings.json").write_bytes(args.routing)
+        env = {k: args.worker_env[k] for k in ("PATH", "LANG", "LC_ALL", "TZ") if k in args.worker_env}
+        env.update(
+            HOME=tmp,
+            QWEN_HOME=str(qwen),
+            QWEN_WORK_DIR=str(work),
+            TMPDIR=str(home / "tmp"),
+            TMP=str(home / "tmp"),
+            TEMP=str(home / "tmp"),
+        )
+        token = retry_guard.SESSION_HOME.set(qwen)
+        try:
+            args.client_env = env
+            args.client_cwd = work
+            yield
+        finally:
+            retry_guard.SESSION_HOME.reset(token)
+            args.client_env = None
+            args.client_cwd = None

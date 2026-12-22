@@ -25,6 +25,36 @@ import subprocess
 import sys
 
 args = sys.argv[1:]
+server=json.loads(args[args.index("--mcp-config")+1])["mcpServers"]["scoped"]
+if "--access" in server["args"]:
+    os.chdir(server["args"][server["args"].index("--access")+2] if "--plan-file" not in server["args"] else server["args"][server["args"].index("--plan-file")+3])
+if Path("scenario").read_text() in ("analysis","late","overlap","cancel","duplicate"):
+    mode=Path("scenario").read_text()
+    home=Path(os.environ["QWEN_HOME"])
+    assert home==Path.home()/".qwen" and home.is_dir()
+    if mode=="overlap":
+        import time
+        repo=Path.cwd()
+        (repo.parent/(repo.name+".home")).write_text(str(home))
+        until=time.monotonic()+6
+        while len(list(repo.parent.glob("*.home")))<2:
+            assert time.monotonic()<until
+            time.sleep(0.02)
+    if mode=="cancel":
+        import time
+        home.parents[1].joinpath("STOP").touch()
+        time.sleep(5)
+    if mode=="duplicate":
+        print(json.dumps(dict(type="system",subtype="init",tools=["structured_output","mcp__scoped__read"])))
+
+    names=[args[i+1] for i,a in enumerate(args) if a=="--allowed-tools"]
+    assert names==["mcp__scoped__read"]
+    assert all(args[args.index(name)-1]=="--exclude-tools" for name in ("read_file","edit","write_file"))
+    print(json.dumps(dict(type="system",subtype="init",tools=names+["structured_output"])))
+    if mode=="late":
+        print(json.dumps(dict(type="assistant",message=dict(content=[dict(type="tool_use",name="read_file")]))))
+    print(json.dumps(dict(type="result",subtype="success",is_error=False,terminal_reason="completed",structured_result=dict(status="ready",summary="reviewed"))))
+    sys.exit(0)
 Path("worker.json").write_text(json.dumps(args))
 Path("worker-env.json").write_text(json.dumps(
     {key: os.environ.get(key) for key in ("QWEN_WORK_DIR", "TMPDIR", "TMP", "TEMP",
@@ -40,7 +70,7 @@ if status == "head":
 if status == "stop":
     import time
     config = json.loads(args[args.index("--mcp-config") + 1])["mcpServers"]["scoped"]
-    log = Path(config["args"][-2])
+    log = Path(config["args"][config["args"].index("--plan-file")+4]) if "--plan-file" in config["args"] else Path(config["args"][-2])
     log.with_name("STOP").touch()
     time.sleep(4)
 def run_qa(tool="make_qa"):
@@ -50,12 +80,13 @@ def run_qa(tool="make_qa"):
                                        input=json.dumps(request) + "\\n", text=True)
     if json.loads(response)["result"]["isError"]:
         sys.exit(2)
-    return Path(config["args"][-2])
+    return Path(config["args"][config["args"].index("--plan-file")+4])
 
 
-if status in ("fast","both"):
+if status != "missing-inventory":
     names = [args[i+1] for i,value in enumerate(args) if value=="--allowed-tools"]
     print(json.dumps(dict(type="system",subtype="init",tools=names+["structured_output"])),flush=True)
+if status in ("fast","both"):
     run_qa("make_qa_fast")
 if status in ("qa","both"):
     run_qa()
@@ -130,7 +161,7 @@ class RunnerTest(unittest.TestCase):
     def git(self, *args):
         subprocess.run(["git", *args], cwd=self.repo, env=self.env, check=True)
 
-    def invoke(self, *args, scenario="ready", code=0, legacy=True):
+    def invoke(self, *args, scenario="ready", code=0, legacy=True, compat=True):
         (self.repo / "scenario").write_text(scenario)
         sub = self.repo / "nested"
         sub.mkdir(exist_ok=True)
@@ -142,6 +173,21 @@ class RunnerTest(unittest.TestCase):
                 self.skill / "scripts/run.py",
                 self.brief,
                 *(["--legacy-launcher"] if legacy else []),
+                *(
+                    ["--legacy-tools"]
+                    if compat
+                    and not set(args).intersection(
+                        {
+                            "--allow-edit",
+                            "--read-file",
+                            "--read-only",
+                            "--search-dir",
+                            "--search-root",
+                            "--isolate-client",
+                        }
+                    )
+                    else []
+                ),
                 *args,
             ],
             cwd=sub,
@@ -258,6 +304,163 @@ class RunnerTest(unittest.TestCase):
             self.invoke(*args, *self.model, *self.check, code=2)
         self.assertFalse((self.repo / "worker.json").exists())
 
+    def test_full_only_omitted_inventory_is_rejected(self):
+        (self.repo / "Makefile").write_text("qa:\n\t@echo full >> ../checks\n")
+        event = self.invoke(*self.model, "--final-check", "make qa", code=1, scenario="missing-inventory")
+        self.assertIn("requires startup tool inventory", event["reason"])
+        self.assertFalse(event["inventory_verified"])
+        self.assertFalse((self.repo.parent / "checks").exists())
+
+    def test_profile_bounds_and_untrusted_guidance(self):
+        self.profile(
+            model="synthetic",
+            guidance="Project rule",
+            read_files=["example.py"],
+            search_dirs=["nested"],
+            protect=["scenario"],
+            isolate_client=True,
+        )
+        user = self.profile_dirs().parent / "user.json"
+        user.write_text(json.dumps({"version": 1, "guidance": "User rule"}))
+        user.chmod(0o600)
+        args = ["--profile", "demo", "--read-only"]
+        for more in (
+            ["--allow-edit", "example.py"],
+            ["--search-dir", "."],
+            ["--read-file", "scenario"],
+            ["--legacy-launcher"],
+            ["--search-root", "nested"],
+        ):
+            self.assertIn("error:", self.invoke(*args, *more, legacy=False, code=2))
+        self.assertFalse((self.repo / "worker.json").exists())
+        event = self.invoke(*args, legacy=False, code=1)
+        self.assertIn("read-only workspace changed", event["reason"])
+        self.assertFalse(event.get("qa_passed"))
+        self.assertFalse(list(Path(event["dir"]).glob("client-*")))
+
+    def test_concurrent_projects_use_distinct_isolated_homes(self):
+        other = self.repo.parent / "second"
+        other.mkdir()
+        test_repos.initialize(other, with_file=True)
+        for repo in (self.repo, other):
+            (repo / "scenario").write_text("overlap")
+        cmd = [
+            sys.executable,
+            "-IB",
+            self.skill / "scripts/run.py",
+            self.brief,
+            *self.model,
+            "--read-only",
+            "--read-file",
+            "scenario",
+        ]
+
+        def start(repo):
+            return subprocess.Popen(
+                cmd, cwd=repo, env=self.env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True
+            )
+
+        with start(self.repo) as first, start(other) as second:
+            for proc in (first, second):
+                out, err = proc.communicate(timeout=12)
+                self.assertEqual(proc.returncode, 0, out + err)
+                self.assertEqual(json.loads(out.splitlines()[-1])["event"], "review")
+        homes = {Path(p.read_text()) for p in self.repo.parent.glob("*.home")}
+        self.assertEqual(len(homes), 2)
+        self.assertFalse(any(home.exists() for home in homes))
+
+    def test_isolated_stop_unexpected_tool_and_explicit_recovery(self):
+        args = [*self.model, "--read-only", "--read-file", "example.py"]
+        for scenario, reason in (
+            ("cancel", "stop requested"),
+            ("late", "unexpected tool"),
+            ("duplicate", "duplicate startup"),
+        ):
+            event = self.invoke(*args, scenario=scenario, code=1, legacy=False)
+            self.assertIn(reason, event["reason"])
+            self.assertFalse(list(Path(event["dir"]).glob("client-*")))
+        event = self.invoke(*args, "--kind", "recovery", scenario="analysis", legacy=False)
+        self.assertEqual(event["event"], "review")
+        self.assertEqual(self.edit.read_text(), "existing work\n")
+
+    def test_read_only_validation_separate_and_explicit(self):
+        args = [*self.model, "--read-only", "--read-file", "example.py"]
+        for flags in (
+            self.check,
+            ["--inspect-first"],
+            ["--validate-read-only"],
+            ["--allow-edit", "example.py"],
+        ):
+            self.assertIn("error:", self.invoke(*args, *flags, legacy=False, code=2))
+        original = self.edit.read_bytes()
+        for commands in ([], ["--validate-read-only", *self.check]):
+            event = self.invoke(*args, *commands, legacy=False, scenario="analysis")
+            self.assertEqual(event["event"], "review")
+            self.assertTrue(event["inventory_verified"])
+            self.assertEqual(event["qa_passed"], bool(commands))
+            self.assertEqual(event["checks_passed"], int(bool(commands)))
+            self.assertEqual(self.edit.read_bytes(), original)
+            self.assertFalse(list(Path(event["dir"]).glob("client-*")))
+
+    def test_profile_per_part_once_and_private_diagnostics(self):
+        (self.repo / "Makefile").write_text("qa:\n\t@echo 'Warning: inspect' >&2\n\t@echo full >> ../order\n")
+        qa = [[str(self.tools / "make"), "qa"]]
+        self.profile(model="synthetic", checks=qa, final_checks=qa)
+        event = self.invoke("--profile", "demo", "--next", str(self.brief), legacy=False, scenario="qa")
+        folder = Path(event["dir"])
+        self.assertEqual((self.repo.parent / "order").read_text().splitlines(), ["full"] * 4)
+        logs = list(folder.glob("*.developer-1.log"))
+        self.assertEqual(len(logs), 2)
+        self.assertTrue(all("Warning: inspect" in log.read_text() for log in logs))
+        self.assertTrue(event["qa_passed"])
+
+    def test_context_guidance_and_repair(self):
+        check = self.tools / "probe"
+        check.write_text("#!/bin/sh\nif [ ! -f ../once ]; then : > ../once; echo gap; exit 1; fi\n")
+        check.chmod(0o700)
+        self.profile(model="synthetic", guidance="PROJECT RULE", final_checks=[[str(check)]])
+        user = self.profile_dirs().parent / "user.json"
+        user.write_text(json.dumps({"version": 1, "guidance": "USER RULE"}))
+        user.chmod(0o600)
+        context = self.home / "facts"
+        context.write_text("VERIFIED FACT")
+        context.chmod(0o600)
+        for kind in ("initial", "correction", "recovery"):
+            event = self.invoke(
+                "--kind", kind, "--profile", "demo", "--context-file", str(context), legacy=False
+            )
+            self.assertTrue(event["qa_passed"])
+            for record in Path(event["dir"]).glob("assignment-*.md"):
+                prompt = record.read_text()
+                sequence = [
+                    "General shell access is disabled",
+                    "USER RULE",
+                    "PROJECT RULE",
+                    "VERIFIED FACT",
+                    self.brief.read_text(),
+                ]
+                offsets = [prompt.index(s) for s in sequence]
+                self.assertEqual(offsets, sorted(offsets))
+                self.assertNotIn(str(context), prompt)
+            if kind == "initial":
+                self.assertEqual(event["repairs"], 1)
+                self.assertIn("gap", (Path(event["dir"]) / "assignment-1-2.md").read_text())
+        self.assertIn(
+            "outside",
+            self.invoke("--profile", "demo", "--context-file", str(self.edit), legacy=False, code=2),
+        )
+
+    def test_native_tools_require_explicit_compatibility(self):
+        err = self.invoke(*self.model, *self.check, code=2, legacy=False, compat=False)
+        self.assertIn("unrestricted --legacy-tools", err)
+        self.assertFalse((self.repo / "worker.json").exists())
+        self.assertIn(
+            "restricted",
+            self.invoke(
+                *self.model, *self.check, "--legacy-tools", "--read-file", "example.py", legacy=False, code=2
+            ),
+        )
+
     def test_generic_handoff_from_nested_directory(self):
         event = self.invoke(*self.model, *self.check, "--unit", "value")
         self.assertEqual(event["event"], "review")
@@ -354,15 +557,15 @@ class RunnerTest(unittest.TestCase):
 
     def test_developer_format_requires_make_and_dedicated_executable(self):
         args = [*self.model, *self.check, "--developer-format"]
-        self.assertIn("requires a formatter", self.invoke(*args, code=2))
+        self.assertIn("requires a formatter", self.invoke(*args, legacy=False, code=2))
         fmt = self.tools / "wrapper"
         fmt.symlink_to(self.tools / "git")
         args.extend(["--formatter", str(fmt), "--allow-edit", "example.py", "--format-file", "example.py"])
-        self.assertIn("separate", self.invoke(*args, code=2))
+        self.assertIn("separate", self.invoke(*args, legacy=False, code=2))
         fmt.unlink()
         fmt.write_text("#!/bin/sh\nexit 99\n")
         fmt.chmod(0o700)
-        self.assertIn("full make qa", self.invoke(*args, code=2))
+        self.assertIn("full make qa", self.invoke(*args, legacy=False, code=2))
         self.assertFalse((self.repo / "worker.json").exists())
 
     def test_fast_needs_later_full_and_independent_checks(self):
@@ -372,7 +575,7 @@ class RunnerTest(unittest.TestCase):
             "later make qa",
             self.invoke(*self.model, "--final-check", "make qa-fast", "--check", "make qa", code=2),
         )
-        missing = self.invoke(*self.model, *cmd, code=1)
+        missing = self.invoke(*self.model, *cmd, code=1, scenario="missing-inventory")
         self.assertIn("requires startup tool inventory", missing["reason"])
         event = self.invoke(*self.model, *cmd, scenario="fast", code=1)
         self.assertEqual(event["developer_qa_runs"], 0)
@@ -408,13 +611,13 @@ class RunnerTest(unittest.TestCase):
         )
         formatter.chmod(0o700)
         args = [*self.model, *self.check, "--formatter", str(formatter), "--format-file", "example.py"]
-        self.assertIn("explicit --allow-edit", self.invoke(*args, code=2))
+        self.assertIn("explicit --allow-edit", self.invoke(*args, legacy=False, code=2))
         for path in ("example.py", "worker.json", "worker-env.json", "prompt"):
             args.extend(["--allow-edit", path])
-        self.assertEqual(self.invoke(*args)["event"], "review")
+        self.assertEqual(self.invoke(*args, legacy=False)["event"], "review")
         self.assertEqual(self.edit.read_text(), "formatted\n")
         formatter.write_text("#!/bin/sh\necho bad > prompt\n")
-        event = self.invoke(*args, code=1)
+        event = self.invoke(*args, legacy=False, code=1)
         self.assertIn("outside formatter scope", event["reason"])
         self.assertEqual(event["checks_passed"], 0)
         self.assertIn("separate", self.invoke(*self.model, "--final-check", "make fmt", code=2))

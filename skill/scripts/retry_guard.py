@@ -5,13 +5,18 @@ import string
 import time
 import uuid
 from collections import deque
+from contextvars import ContextVar
 from datetime import datetime
 from pathlib import Path
+
+SESSION_HOME: ContextVar[Path | None] = ContextVar("session_home", default=None)
 
 
 def session_file(session, extension):
     sid = str(uuid.UUID(str(session)))
-    path = next((Path.home() / ".qwen/projects").glob(f"*/chats/{sid}.{extension}"), None)
+    path = next(
+        ((SESSION_HOME.get() or Path.home() / ".qwen") / "projects").glob(f"*/chats/{sid}.{extension}"), None
+    )
     if path is None:
         raise FileNotFoundError("session metadata unavailable")
     return path
