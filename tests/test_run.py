@@ -1,0 +1,567 @@
+"""Offline supervisor regressions. No Qwen client, model, shared home or network."""
+from contextlib import redirect_stdout
+import io
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import time
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+import uuid
+
+import run
+from retry_guard import RetryGuard, metrics
+
+
+def retry(**kw):
+    data = dict(reason="retry", discardedToolCalls=0, preserveText=False)
+    data.update(kw)
+    return dict(type="system", subtype="retry", uuid=str(uuid.uuid4()), data=data)
+
+
+def thinking():
+    return dict(type="assistant", message={"content": [{"type": "thinking", "thinking": "x"}]})
+
+
+class GuardFixture(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.home = Path(temp.name)
+        home = patch.object(Path, "home", return_value=self.home)
+        home.start()
+        self.addCleanup(home.stop)
+        self.session = str(uuid.uuid4())
+        self.state = dict(session=self.session, model="local")
+        self.guard = RetryGuard(self.state)
+        directory = self.home / ".qwen/projects/local/chats"
+        directory.mkdir(parents=True)
+        self.file = directory / (self.session + ".telemetry.json")
+
+    def write(self, *events):
+        with self.file.open("a") as f:
+            for event in events:
+                print(json.dumps(dict(sessionId=self.session, systemPayload=dict(uiEvent=event))), file=f)
+
+    def record(self, key, **kw):
+        request = dict(executionId=key, outcome="success", phase="ended", model=self.state["model"],
+                       promptId="p", **{"event.name": "request_lifecycle"})
+        response = dict(execution_id=key, prompt_id="p", status_code=200, model=self.state["model"],
+                        duration_ms=120000, output_token_count=9, thoughts_token_count=9,
+                        input_token_count=1000, **{"event.name": "qwen-code.api_response",
+                        "event.timestamp": "2000-01-01T00:00:00.000Z"})
+        response.update(kw)
+        self.write(request, response)
+
+    def send(self, msg):
+        self.guard.observe(dict(session_id=self.session, **msg))
+        return self.guard.confirmed()
+
+    def attempt(self, key, **kw):
+        self.record(key, **kw)
+        self.assertFalse(self.send(thinking()))
+        return self.send(retry())
+
+
+class GuardTest(GuardFixture):
+    def test_two_distinct_completed_attempts(self):
+        self.assertFalse(self.attempt("a", duration_ms=10000, output_token_count=100,
+                                      thoughts_token_count=100))
+        self.assertFalse(self.send(retry()))
+        self.assertFalse(self.attempt("a"))
+        self.assertTrue(self.attempt("b", duration_ms=20000, output_token_count=200,
+                                     thoughts_token_count=200,
+                                     **{"event.timestamp": "2000-01-01T00:00:22.025Z"}))
+        self.assertEqual(self.state["reasoning_only"], 2)
+        self.assertEqual(self.state["reasoning_tokens"], 300)
+        self.assertEqual(self.state["reasoning_ms"], 30000)
+        self.assertAlmostEqual(self.state["retry_gap_s"], 2.025)
+
+    def test_visible_or_tool_activity_breaks_streak(self):
+        for block in ({"type":"tool_use"}, {"type":"text", "text":"ok"}, {"type":"other"}):
+            with self.subTest(block=block):
+                self.guard = RetryGuard(self.state)
+                self.assertFalse(self.attempt(str(uuid.uuid4())))
+                self.send(thinking())
+                self.send(dict(type="assistant", message={"content":[block]}))
+                self.record(str(uuid.uuid4()))
+                self.assertFalse(self.send(retry()))
+                self.assertFalse(self.attempt(str(uuid.uuid4())))
+
+    def test_transport_continuation_and_discarded_calls(self):
+        for info in [dict(attempt=1), dict(preserveText=True), dict(discardedToolCalls=1),
+                     dict(reason="model_fallback")]:
+            self.record(str(uuid.uuid4()))
+            self.send(thinking())
+            self.assertFalse(self.send(retry(**info)))
+        self.assertNotIn("reasoning_only", self.state)
+
+    def test_missing_or_partial_metadata(self):
+        self.send(thinking())
+        self.assertFalse(self.send(retry()))
+        self.file.write_text('{"part":')
+        self.assertFalse(self.guard.confirmed())
+        self.assertEqual(metrics(self.session, "local", time.time()), {})
+        self.file.write_text("")
+        self.record("a")
+        self.assertFalse(self.guard.confirmed())
+        self.assertEqual(self.state["reasoning_only"], 1)
+        self.assertFalse(self.guard.confirmed())
+
+    def test_no_stop_during_stream_or_after_success(self):
+        self.assertFalse(self.attempt("a"))
+        self.record("b")
+        for _ in range(100):
+            self.assertFalse(self.send(dict(type="stream_event", event=dict(
+                type="content_block_delta", delta={"type":"thinking_delta","thinking":"x"}))))
+        self.assertFalse(self.send(thinking()))
+        self.assertFalse(self.send(dict(type="result", subtype="success")))
+        self.assertEqual(self.state["reasoning_only"], 1)
+
+    def test_mixed_counts_errors_and_other_models(self):
+        for kw in [dict(output_token_count=11),dict(status_code=429),dict(model="fast"),
+                   dict(thoughts_token_count=0,output_token_count=0),dict(prompt_id="other"),
+                   dict(thoughts_token_count=None),dict(duration_ms="bad")]:
+            self.assertFalse(self.attempt(str(uuid.uuid4()), **kw))
+        self.assertNotIn("reasoning_only", self.state)
+
+    def test_intervening_tool_or_api_error(self):
+        for name in ["qwen-code.tool_call", "qwen-code.api_error"]:
+            self.guard = RetryGuard(self.state)
+            self.assertFalse(self.attempt(str(uuid.uuid4())))
+            self.write({"event.name":name})
+            self.assertFalse(self.attempt(str(uuid.uuid4())))
+
+    def test_noise_and_deltas_are_not_completions(self):
+        self.record("a")
+        self.record("b")
+        orphan = dict(retry(), session_id=str(uuid.uuid4()))
+        self.guard.observe(orphan)
+        self.assertFalse(self.send(retry()))
+        self.assertFalse(self.send(retry()))
+        self.assertNotIn("reasoning_only", self.state)
+        self.send(thinking())
+        self.send(dict(type="stream_event", event=dict(
+            type="content_block_delta", delta={"type": "text_delta", "text": "done"})))
+        self.assertFalse(self.send(retry()))
+        self.assertNotIn("reasoning_only", self.state)
+
+    def test_late_telemetry_and_duplicates(self):
+        self.assertFalse(self.attempt("a"))
+        self.send(thinking())
+        signal = retry()
+        self.assertFalse(self.send(signal))
+        self.assertFalse(self.send(signal))
+        self.assertEqual(self.state["reasoning_only"], 1)
+        self.record("b")
+        self.assertTrue(self.guard.confirmed())
+
+    def test_progress_before_late_telemetry(self):
+        self.assertFalse(self.attempt("a"))
+        self.send(thinking())
+        self.assertFalse(self.send(retry()))
+        self.send(dict(type="user"))
+        self.record("b")
+        self.assertFalse(self.guard.confirmed())
+        self.assertFalse(self.attempt("c"))
+
+    def test_worker_stop_preserves_edits_and_bypasses_qa_repair(self):
+        # Emit Qwen-shaped records and stream events in order from an offline worker.
+        self.record("a")
+        self.record("b")
+        records = self.file.read_text().splitlines(True)
+        self.file.write_text("")
+        worker = self.home / "worker.py"
+        worker.write_text("""
+from pathlib import Path
+import time
+base = Path(__file__).parent
+(base/'edited').write_text('partial change')
+print(init,flush=True)
+for record, event in attempts:
+    with Path(sidecar).open('a') as out:
+        out.write(record)
+    print(assistant, flush=True)
+    print(event, flush=True)
+time.sleep(4)
+(base/'third').touch()
+""")
+        def stream(msg):
+            return json.dumps(dict(session_id=self.session, **msg))
+        setup = dict(init=stream(dict(type="system", subtype="init", model="local")),
+                     assistant=stream(thinking()), sidecar=str(self.file),
+                     attempts=[("".join(records[i:i+2]), stream(retry())) for i in (0, 2)])
+        worker.write_text("globals().update(" + repr(setup) + ")\n" + worker.read_text())
+        args = SimpleNamespace(limit=None, warn=600, idle=1200, roots=[self.home],
+                               final_check=["make qa"], check=[], model="local", inspect_first=False,
+                               repairs=2, unit="one", kind="initial")
+        popen = subprocess.Popen
+        def fake(command, **kwargs):
+            self.assertEqual(command[0], "qwen-project")
+            return popen([sys.executable, "-B", str(worker)], **kwargs)
+        with patch.object(run, "identity", return_value=("head","branch")), \
+             patch.object(run.sp, "Popen", side_effect=fake) as spawn:
+            batch = run.Batch(args, self.home)
+            with self.assertRaisesRegex(run.Stop, "reasoning_only"):
+                batch.run(["one change"])
+            self.assertEqual(spawn.call_count, 1)
+        self.assertEqual((self.home / "edited").read_text(), "partial change")
+        self.assertFalse((self.home / "third").exists())
+        record = json.loads((self.home / "pass-1-1.json").read_text())
+        self.assertEqual(record["outcome"], "reasoning_only")
+        self.assertEqual(record["api_responses"], 2)
+        self.assertEqual(record["checks_s"], 0)
+        self.assertFalse(record.get("qa_passed"))
+        self.assertEqual(record["repairs"], 0)
+
+    def test_checks_and_metrics_are_per_attempt(self):
+        args = SimpleNamespace(limit=None, warn=600, idle=1200, roots=[self.home],
+                               final_check=["make qa"], check=[], model="local", inspect_first=False,
+                               repairs=1, unit="one", kind="initial")
+        with patch.object(run, "identity", return_value=("head","branch")):
+            batch = run.Batch(args, self.home)
+        def check(cmd, phase, log, **kwargs):
+            if phase == "qwen":
+                if batch.state["attempt"] == 1:
+                    batch.state.update(reasoning_only=1, reasoning_ms=25)
+                return 0, dict(subtype="success", is_error=False, terminal_reason="completed",
+                               structured_result=dict(status="ready", summary="ready"))
+            log.write_text("example failure")
+            return (1 if batch.state["attempt"] == 1 else 0), None
+        with patch.object(batch, "supervise", side_effect=check), redirect_stdout(io.StringIO()):
+            self.assertEqual(batch.run(["change"]), 0)
+        a,b = [json.loads((self.home / f"pass-1-{n}.json").read_text()) for n in (1,2)]
+        self.assertEqual((a["outcome"], b["outcome"]), ("checks_failed","checks_passed"))
+        self.assertEqual((a["kind"],b["kind"]), ("initial","correction"))
+        self.assertNotIn("reasoning_ms", b)
+        self.assertEqual((a["reasoning_only"], b["reasoning_only"]), (1,0))
+        self.assertTrue(batch.state["qa_passed"])
+
+
+
+class OutputLimitTest(GuardFixture):
+    def setUp(self):
+        super().setUp()
+        self.guard = run.OutputLimitGuard(self.state)
+        clock = patch("retry_guard.time", monotonic=lambda: 99)
+        clock.start()
+        self.addCleanup(clock.stop)
+
+    def limit(self, key, **kw):
+        data = dict(output_token_count=32768, thoughts_token_count=8192,
+                    input_token_count=2000, max_output_tokens=32768)
+        data.update(kw)
+        self.record(key, **data)
+
+    def fail(self, key, **kw):
+        self.limit(key, **kw)
+        self.send(thinking())
+        return self.send(retry())
+
+    def test_real_limit_without_thought_equality(self):
+        self.state["model"] = "qwen4:35b"
+        for i in range(2):
+            self.record(str(i), model=self.state["model"], output_token_count=32768,
+                        thoughts_token_count=8192, input_token_count=2000)
+            self.send(dict(type="stream_event", event=dict(type="content_block_delta",
+                           delta=dict(type="thinking_delta", thinking="."))))
+            self.assertEqual(self.send(retry()), bool(i))
+        self.assertEqual(self.state["output_limit_evidence"], ["token_count"] * 2)
+        self.assertNotIn("reasoning_only", self.state)
+
+    def test_explicit_reason_overrides_inferred_limit(self):
+        self.assertFalse(self.fail("a", finish_reason="stop"))
+        self.assertFalse(self.fail("b", output_token_count=None, finish_reason="length"))
+        self.assertTrue(self.fail("c", thoughts_token_count=None, output_token_count=9000,
+                                  finish_reason="MAX_TOKENS"))
+
+    def test_visible_final_and_tool_results_clear_streak(self):
+        for msg in [dict(type="user"), dict(type="result", subtype="success",
+                    structured_result=dict(status="ready", summary="done")),
+                    dict(type="assistant", message=dict(content=[dict(type="text", text="useful")])),
+                    dict(type="assistant", message=dict(content=[dict(type="tool_use")])),
+                    dict(type="system", subtype="chat_compressed"),
+                    retry(preserveText=True), retry(attempt=1), retry(reason="model_fallback"),
+                    retry(isContinuation=True), retry(preserveText=None)]:
+            with self.subTest(kind=msg["type"]):
+                self.guard.reset()
+                self.assertFalse(self.fail(str(uuid.uuid4())))
+                self.assertFalse(self.send(msg))
+                self.assertFalse(self.fail(str(uuid.uuid4())))
+
+    def test_delivered_call_and_preserved_continuation(self):
+        for barrier in [dict(type="user", message=dict(content=[dict(type="tool_result")])),
+                        retry(preserveText=True)]:
+            self.guard.reset()
+            self.assertFalse(self.fail(str(uuid.uuid4())))
+            self.send(dict(type="stream_event", event=dict(type="content_block_start",
+                           content_block=dict(type="tool_use", name="structured_output"))))
+            self.assertFalse(self.send(barrier))
+            self.assertFalse(self.fail(str(uuid.uuid4())))
+
+    def test_model_without_verified_limit_and_unknown_thought_count(self):
+        for i in "ab":
+            self.assertFalse(self.attempt(i, output_token_count=32768, thoughts_token_count=None))
+        self.assertFalse(self.fail("c", thoughts_token_count=None))
+        self.assertTrue(self.fail("d", thoughts_token_count=None))
+
+    def test_preloaded_records_cannot_replace_two_retry_signals(self):
+        self.limit("a")
+        self.limit("b")
+        event = retry()
+        self.assertFalse(self.send(event))
+        self.assertFalse(self.send(event))
+        self.assertFalse(self.send(thinking()))
+        self.assertTrue(self.send(retry()))
+
+    def test_long_success_no_retry(self):
+        for key in "ab":
+            self.limit(key)
+            self.assertFalse(self.send(thinking()))
+            self.assertFalse(self.send(dict(type="stream_event", event=dict(
+                type="content_block_delta", delta=dict(type="text_delta", text="work")))))
+        self.assertFalse(self.send(dict(type="result", subtype="success")))
+        self.assertEqual(self.state["output_limit_streak"], 0)
+
+    def test_telemetry_boundaries(self):
+        for event in [{"event.name":"qwen-code.tool_call", "success":True},
+                      {"event.name":"qwen-code.api_error"},
+                      {"event.name":"request_lifecycle", "phase":"ended", "outcome":"cancelled"},
+                      {"event.name":"request_lifecycle", "phase":"ended", "outcome":"success"},
+                      {"event.name":"qwen-code.api_response"}]:
+            self.guard.reset()
+            self.assertFalse(self.fail(str(uuid.uuid4())))
+            self.write(event)
+            self.assertFalse(self.fail(str(uuid.uuid4())))
+
+    def test_partial_or_unrelated_data_is_not_evidence(self):
+        for kw in [dict(output_token_count=None), dict(output_token_count=32767),
+                   dict(output_token_count="32768"), dict(max_output_tokens=None),
+                   dict(prompt_id="wrong"), dict(model="fast"), dict(status_code=500),
+                   dict(finish_reason="tool_calls"), dict(max_output_tokens=65536)]:
+            self.guard.reset()
+            self.assertFalse(self.fail(str(uuid.uuid4())))
+            self.assertFalse(self.fail(str(uuid.uuid4()), **kw))
+        self.file.write_text('{"partial":')
+        self.assertFalse(self.send(retry()))
+
+    def test_discarded_buffered_calls_and_partial_text(self):
+        self.assertFalse(self.fail("a"))
+        self.limit("b")
+        for block in [dict(type="text_delta", text="partial"), dict(type="input_json_delta")]:
+            self.send(dict(type="stream_event", event=dict(type="content_block_delta",delta=block)))
+        self.assertTrue(self.send(retry(discardedToolCalls=1)))
+
+    def test_nonexecuted_or_duplicate_retries(self):
+        self.limit("a")
+        signal = retry()
+        self.assertFalse(self.send(signal))
+        self.assertFalse(self.send(signal))
+        self.assertFalse(self.fail("a"))
+        self.send(dict(type="stream_event", event=dict(type="content_block_start",
+                       content_block=dict(type="tool_use"))))
+        self.limit("b")
+        self.assertFalse(self.send(retry()))
+        self.assertFalse(self.fail("c"))
+
+    def test_other_sessions_and_children(self):
+        self.assertFalse(self.fail("a"))
+        self.limit("b")
+        for extra in [dict(session_id="unrelated"),
+                      dict(session_id=self.session, parent_tool_use_id="child")]:
+            self.guard.observe(dict(retry(), **extra))
+            self.assertFalse(self.guard.confirmed())
+        self.assertTrue(self.send(retry()))
+
+    def test_late_completion_with_stream_in_flight(self):
+        self.assertFalse(self.fail("a"))
+        self.assertFalse(self.send(retry()))
+        self.assertFalse(self.send(thinking()))
+        self.limit("b")
+        self.write({"event.name":"request_lifecycle", "phase":"started", "executionId":"c"})
+        with patch("retry_guard.time", monotonic=lambda:100):
+            self.assertTrue(self.guard.confirmed())
+
+    def test_late_cancel_and_success_take_precedence(self):
+        self.assertFalse(self.fail("a"))
+        self.assertFalse(self.send(retry()))
+        self.limit("b")
+        self.write({"event.name":"request_lifecycle", "phase":"ended", "outcome":"cancelled"})
+        with patch("retry_guard.time", monotonic=lambda:100):
+            self.assertFalse(self.guard.confirmed())
+        self.assertFalse(self.send(dict(type="result", subtype="success")))
+
+    def test_reasoning_only_at_limit_still_uses_old_guard(self):
+        self.guard = RetryGuard(self.state)
+        self.assertFalse(self.fail("a", thoughts_token_count=32768))
+        self.assertTrue(self.fail("b", thoughts_token_count=32768))
+        self.assertEqual(self.state["reasoning_tokens"], 65536)
+
+    def test_finished_turn_vetoes_exact_counts(self):
+        self.assertFalse(self.fail("a"))
+        self.limit("b")
+        self.send(dict(type="stream_event", event=dict(type="message_delta",
+                       delta=dict(stop_reason="end_turn"))))
+        self.assertFalse(self.send(retry()))
+        self.assertFalse(self.fail("c"))
+
+    def test_cancel_racing_guard_keeps_user_stop(self):
+        # Simulate STOP arriving during the metadata check.
+        with patch.object(run, "identity", return_value=("head", "branch")):
+            args = SimpleNamespace(limit=None, warn=600, idle=1200)
+            batch = run.Batch(args, self.home)
+        def race():
+            (self.home / "STOP").touch()
+            return True
+        with patch.object(run.OutputLimitGuard, "confirmed", side_effect=race):
+            cmd = [sys.executable, "-B", "-c", "import time; print('{}', flush=True); time.sleep(5)"]
+            with self.assertRaisesRegex(run.Stop, "stop requested"):
+                batch.supervise(cmd, "qwen", self.home / "stderr", inference=True)
+
+    def test_worker_cleanup_with_immediate_third_request(self):
+        # A synthetic worker streams continuously, and flushes metadata after the retry.
+        self.limit("a")
+        self.limit("b")
+        records = self.file.read_text()
+        self.file.write_text("")
+        def emit(msg):
+            return json.dumps(dict(msg, session_id=self.session))
+        worker = self.home / "fake.py"
+        worker.write_text(f"""
+from pathlib import Path
+import time
+base = Path(__file__).parent
+(base / "edited").write_text("partial")
+print({emit(dict(type="system", subtype="init", model="local"))!r})
+print({emit(thinking())!r})
+print({emit(retry())!r})
+print({emit(thinking())!r})
+print({emit(retry())!r}, flush=True)
+time.sleep(.1)
+Path({str(self.file)!r}).write_text({records!r})
+for _ in range(300):
+    print({emit(dict(type="stream_event",event=dict(type="content_block_delta",delta=dict(type="thinking_delta",thinking="."))))!r},flush=True)
+    time.sleep(.01)
+(base / "finished").touch()
+""")
+        args = SimpleNamespace(limit=None, warn=600, idle=1200, roots=[self.home],
+                               final_check=["make qa"], check=[], model="local", inspect_first=False,
+                               repairs=2, unit="one", kind="initial")
+        popen = subprocess.Popen
+        def fake(cmd, **kwargs):
+            self.assertEqual(cmd[0], "qwen-project")
+            return popen([sys.executable, "-B", str(worker)], **kwargs)
+        with patch.object(run, "identity", return_value=("head","branch")), \
+             patch.object(run.sp, "Popen", side_effect=fake) as spawn, \
+             patch("retry_guard.time", time):
+            with self.assertRaises(run.OutputLimit):
+                run.Batch(args, self.home).run(["one change"])
+        self.assertEqual(spawn.call_count, 1)
+        self.assertEqual((self.home/"edited").read_text(), "partial")
+        self.assertFalse((self.home/"finished").exists())
+        detail = json.loads((self.home / "pass-1-1.json").read_text())
+        self.assertEqual(detail["outcome"], "output_limit")
+        self.assertEqual(detail["output_limit_streak"], 2)
+        self.assertEqual(detail["checks_s"], 0)
+        self.assertEqual(detail["repairs"], 0)
+        self.assertFalse(detail.get("qa_passed"))
+
+
+
+class RepetitionTest(GuardFixture):
+    def setUp(self):
+        super().setUp()
+        self.guard = run.RepetitionGuard(self.state)
+
+    def delta(self, text, index=0, **extra):
+        msg = dict(type="stream_event", session_id=self.session,
+                   event=dict(type="content_block_delta", index=index,
+                              delta=dict(type="thinking_delta", thinking=text)))
+        msg.update(extra)
+        return self.guard.observe(msg)
+
+    def test_boundary_across_deltas(self):
+        self.assertFalse(self.delta("intro" + "." * 1024))
+        self.assertFalse(self.delta("." * 1023))
+        self.assertTrue(self.delta("."))
+        self.assertEqual(self.state["repeated_characters"], 2048)
+        self.assertEqual(self.state["repetitive_generation"], 1)
+        self.assertIsNone(self.guard.last)
+
+    def test_ascii_punctuation_only(self):
+        import string
+        for char in string.punctuation:
+            self.assertTrue(self.delta(char * 2048))
+        for char in "aZ0 \t\n…。—🙂":
+            self.assertFalse(self.delta(char * 5000))
+        self.assertFalse(self.delta(".!" * 4096))
+        self.assertFalse(self.delta("?" * 2047 + "a" + "?" * 2047))
+
+    def test_retry_block_and_message_boundaries(self):
+        for barrier in [retry(), dict(type="assistant"), dict(type="result"),
+                        dict(type="stream_event", event=dict(type="content_block_stop")),
+                        dict(type="stream_event", event=dict(type="message_start"))]:
+            self.guard.reset()
+            self.assertFalse(self.delta("*" * 2047))
+            self.assertFalse(self.guard.observe(dict(barrier, session_id=self.session)))
+            self.assertFalse(self.delta("*" * 2047))
+            self.assertFalse(self.delta("*", index=1))
+
+    def test_tool_text_replay_malformed_and_child_excluded(self):
+        run_text = "!" * 10000
+        self.assertFalse(self.delta(run_text, session_id="different"))
+        self.assertFalse(self.delta(run_text, parent_tool_use_id="child"))
+        self.assertFalse(self.delta(run_text, index=None))
+        self.assertFalse(self.delta(None))
+        for kind, key in [("input_json_delta","partial_json"), ("text_delta","text")]:
+            self.assertFalse(self.delta(run_text, event=dict(type="content_block_delta",
+                             index=0,delta={"type":kind,key:run_text})))
+        self.assertFalse(self.guard.observe(dict(type="assistant", session_id=self.session,
+                         message=dict(content=[dict(type="thinking", thinking=run_text)]))))
+        self.assertNotIn("repetitive_generation", self.state)
+
+    def test_live_worker_stops_without_persisting_output(self):
+        init = json.dumps(dict(type="system", subtype="init", session_id=self.session, model="local"))
+        worker = self.home / "repeat.py"
+        worker.write_text(f"""
+import json,time
+from pathlib import Path
+base = Path(__file__).parent
+(base/"edited").write_text("keep")
+print({init!r})
+for size in [2047, 1]:
+    print(json.dumps(dict(type='stream_event', session_id={self.session!r},
+          event=dict(type="content_block_delta", index=0,
+                     delta=dict(type="thinking_delta",thinking="~"*size)))),flush=True)
+time.sleep(4)
+(base/"finished").touch()
+""")
+        args = SimpleNamespace(limit=None, warn=600, idle=1200, roots=[self.home],
+                               final_check=["make qa"], check=[], model="local", inspect_first=False,
+                               repairs=2, unit="one", kind="initial")
+        popen = subprocess.Popen
+        def fake(cmd, **kwargs):
+            self.assertEqual(cmd[0], "qwen-project")
+            return popen([sys.executable, "-B", str(worker)], **kwargs)
+        with patch.object(run, "identity", return_value=("head","branch")), \
+             patch.object(run.sp, "Popen", side_effect=fake) as spawn:
+            with self.assertRaises(run.RepetitiveGeneration):
+                run.Batch(args, self.home).run(["one change"])
+        self.assertEqual(spawn.call_count, 1)
+        self.assertEqual((self.home/"edited").read_text(), "keep")
+        self.assertFalse((self.home/"finished").exists())
+        detail = json.loads((self.home/"pass-1-1.json").read_text())
+        self.assertEqual(detail["outcome"], "repetitive_generation")
+        self.assertEqual(detail["repeated_characters"], 2048)
+        self.assertEqual(detail["checks_s"], 0)
+        self.assertEqual(detail["repairs"], 0)
+        for path in self.home.iterdir():
+            if path.is_file() and path != worker:
+                self.assertNotIn("~", path.read_text())
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,3 @@
+interface:
+  display_name: "Qwen Handoff"
+  short_description: "Delegate batches to Qwen and review results in Codex"

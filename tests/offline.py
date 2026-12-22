@@ -1,0 +1,33 @@
+"""Run discovery with a disposable home, Git environment and tool path."""
+import os
+from pathlib import Path
+import shutil
+import sys
+import tempfile
+import unittest
+
+
+def main():
+    tests = Path(__file__).resolve().parent
+    sys.path.insert(0, str(tests.parent / "skill" / "scripts"))
+    with tempfile.TemporaryDirectory() as tmp:
+        base = Path(tmp).resolve()
+        tools = base / "bin"
+        tools.mkdir()
+        for name in ("git", "rg", "make", "gofmt"):
+            binary = shutil.which(name)
+            if not binary:
+                sys.exit(f"Offline tests require {name} on PATH")
+            (tools / name).symlink_to(Path(binary).absolute())
+        os.environ.clear()
+        os.environ.update(HOME=str(base), PATH=str(tools), TMPDIR=str(base),
+                          GIT_CONFIG_NOSYSTEM="1", GIT_ALLOW_PROTOCOL="")
+        tempfile.tempdir = str(base)
+        suite = unittest.defaultTestLoader.discover(str(tests))
+        if not suite.countTestCases():
+            sys.exit("No offline tests found")
+        return not unittest.TextTestRunner().run(suite).wasSuccessful()
+
+
+if __name__ == "__main__":
+    sys.exit(main())
