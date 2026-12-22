@@ -69,7 +69,11 @@ Search resolves canonical directories against the repository and approved
 extra roots. Broad grants for `/`, `/Users` and home require an explicit
 exception. Prefer exact paths. Tracked mode uses Git's index. Files and text
 use ripgrep without following symlinks, with filters for sensitive directories
-and environment files. Tracked filenames may still reveal metadata. Each
+and environment files. All three modes filter private components including
+`.git`, `.qwen`, `.codex`, `.ssh`, `.gnupg`, `.aws` and `.env*`. Searches
+that encompass the current external work area are denied. Tracked mode
+filters complete NUL-delimited names. Other sensitive filenames can still
+appear. The search subprocess drops ambient Git and ripgrep overrides. Each
 attempt has a 24,000-byte output budget and a 60-second timeout. Timeout events
 are logged separately. One depth-one retry returns partial results or an error.
 Never widen access as recovery.

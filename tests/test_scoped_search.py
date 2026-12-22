@@ -92,10 +92,10 @@ class SearchTest(unittest.TestCase):
     def test_retries(self):
         original = search.execute
         for mode in ["files", "tracked", "text"]:
-            def slow_once(argv, cwd):
+            def slow_once(argv, cwd, repo):
                 if runner.call_count == 1:
                     raise TimeoutError
-                return original(argv, cwd)
+                return original(argv, cwd, repo)
             with patch.object(search, "execute", side_effect=slow_once) as runner:
                 result = self.call(mode, "src", **({"pattern": "."} if mode == "text" else {}))
                 self.assertEqual(runner.call_count, 2)

@@ -6,6 +6,7 @@ import shlex
 import os
 from pathlib import Path
 import selectors
+import shutil
 import subprocess
 import sys
 import time
@@ -71,13 +72,71 @@ def root_policy(repo, extra, broad):
     return sorted(roots | exceptions)
 
 
-def execute(argv, cwd):
+TRUNCATED = "\n[truncated, narrow search]"
+PRIVATE_COMPONENTS = frozenset({".git", ".qwen", ".codex", ".ssh", ".gnupg", ".aws"})
+PRIVATE_EXCLUDES = (*sorted(PRIVATE_COMPONENTS), ".env*")
+
+
+def private_component(part):
+    """One case-insensitive private-name test shared by tracked, files and text."""
+    part = part.lower()
+    return part in PRIVATE_COMPONENTS or part.startswith(".env")
+
+
+def protected_work(log):
+    """Supervisor work directory implied by the event log layout, else None."""
+    if log.parent.parent.name != "assignments":
+        return None
+    return log.parent.parent.parent
+
+
+def subprocess_env(tool, repo):
+    """Allowlisted environment; PATH excludes relative and repository-local entries."""
+    env = validation.environment()
+    local = Path(repo).resolve()
+    entries = []
+    for entry in env.get("PATH", "").split(os.pathsep):
+        if not os.path.isabs(entry):
+            continue  # A relative entry resolves against the search cwd inside the repository.
+        resolved = Path(entry).resolve()
+        if not resolved.is_relative_to(local):
+            entries.append(str(resolved))
+    path = os.pathsep.join(entries)
+    found = shutil.which(tool, path=path)
+    if not entries or not found:
+        raise ValueError("search tool unavailable on trusted PATH")
+    if Path(found).resolve().is_relative_to(local):
+        raise ValueError("refusing a search tool that resolves inside the repository")
+    env["PATH"] = path
+    return env
+
+
+def tracked_names(result):
+    """Filter NUL-separated ls-files output; a truncated final name is never reported."""
+    truncated = result.endswith(TRUNCATED)
+    body = result[: -len(TRUNCATED)] if truncated else result
+    if body == "No matches.":
+        return result
+    names = body.split("\0")
+    if names and names[-1] == "":
+        names.pop()  # git -z terminates every name, leaving one empty trailing segment.
+    elif truncated and names:
+        names.pop()  # The final name was cut mid-byte, so it cannot be reported whole.
+    kept = [name for name in names
+            if not any(private_component(part) for part in name.split("/"))]
+    output = "\n".join(kept) or "No matches."
+    return output + TRUNCATED if truncated else output
+
+
+def execute(argv, cwd, repo):
     """Bound elapsed time and output independently of model and supervisor clocks."""
     deadline = time.monotonic() + TIMEOUT
     data = bytearray()
     # Keep the search in the supervisor's process group for STOP and interrupts.
     with subprocess.Popen(argv, cwd=cwd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                          stderr=subprocess.DEVNULL) as proc, selectors.DefaultSelector() as sel:
+                          stderr=subprocess.DEVNULL,
+                          env=subprocess_env(argv[0], repo)) as proc, \
+            selectors.DefaultSelector() as sel:
         try:
             sel.register(proc.stdout, selectors.EVENT_READ)
             while True:
@@ -89,7 +148,7 @@ def execute(argv, cwd):
                     break
                 data.extend(chunk)
                 if len(data) > OUTPUT_LIMIT:
-                    return data[:OUTPUT_LIMIT].decode(errors="replace") + "\n[truncated, narrow search]"
+                    return data[:OUTPUT_LIMIT].decode(errors="replace") + TRUNCATED
             try:
                 code = proc.wait(timeout=max(0, deadline - time.monotonic()))
             except subprocess.TimeoutExpired:
@@ -115,7 +174,8 @@ def command(repo, directory, mode, pattern, glob, shallow):
             spec = ":(top,glob)" + prefix + "*"
         else:
             spec = ":(top,literal)" + str(rel) if directory != repo else "."
-        return ["git", "-c", "core.fsmonitor=false", "ls-files", "--cached", "--", spec], repo
+        return (["git", "-c", "core.fsmonitor=false", "ls-files", "--cached",
+                 "--full-name", "-z", "--", spec], repo)
     argv = ["rg", "--no-config", "--no-follow", "--no-ignore-global", "--no-ignore-parent"]
     if shallow:
         argv += ["--max-depth", "1"]
@@ -123,7 +183,7 @@ def command(repo, directory, mode, pattern, glob, shallow):
         if glob.startswith(("/", "!", "~")) or ".." in glob.split("/") or "\\" in glob:
             raise ValueError("Use a relative include glob without parent traversal.")
         argv += ["--glob", glob]
-    for exclude in (".git", ".qwen", ".codex", ".ssh", ".env*"):
+    for exclude in PRIVATE_EXCLUDES:
         argv += ["--iglob", "!**/" + exclude, "--iglob", "!**/" + exclude + "/**"]
     if mode == "files":
         argv += ["--files"]
@@ -147,13 +207,22 @@ def search(args, repo, roots, log):
     directory = canonical_dir(directory)
     if ((directory in broad_roots() and directory not in roots)
             or not any(directory.is_relative_to(r) for r in roots)
-            or any(part.lower() in {".git", ".qwen", ".codex", ".ssh"} for part in directory.parts)):
+            or any(private_component(part) for part in directory.parts)):
         raise ValueError("Search denied. Use an authorized directory.")
+    work = protected_work(log)
+    if work is not None:
+        work = work.resolve()
+        # Supervisor work artifacts, including external portable storage, are never
+        # searched or exposed by an ancestor grant. The repository itself is exempt
+        # only when the work directory is the filtered .qwen/work location.
+        if ((directory.is_relative_to(work) or work.is_relative_to(directory))
+                and not (directory == repo and work == repo / ".qwen" / "work")):
+            raise ValueError("Search denied. The target would expose supervisor work artifacts.")
     for attempt in (1, 2):
         argv, cwd = command(repo, directory, mode, pattern, args.get("glob", ""), attempt == 2)
         started = time.monotonic()
         try:
-            result = execute(argv, cwd)
+            result = execute(argv, cwd, repo)
         except TimeoutError:
             event = dict(event="search_timeout", timestamp=datetime.now(timezone.utc).isoformat(),
                          tool=argv[0], mode=mode, directory=str(directory), attempt=attempt,
@@ -162,6 +231,8 @@ def search(args, repo, roots, log):
             with log.open("a", encoding="utf-8") as out:
                 print(json.dumps(event), file=out)
             continue
+        if mode == "tracked":
+            result = tracked_names(result)
         if attempt == 2:
             return "Partial results after timeout. Direct children only. Narrow directory if needed.\n" + result
         return result
