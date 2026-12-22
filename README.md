@@ -1,8 +1,29 @@
 # Qwen Handoff
 
-Delegate one software change to Qwen Code while Codex keeps control of the
-scope, validation plan and final review. Use a local model for implementation
-or configure another compatible Qwen Code backend.
+![Qwen Handoff — Codex delegates. Qwen codes. Codex reviews.](docs/assets/qwen-handoff-social.png)
+
+## Why I built Qwen Handoff
+
+I wanted to talk through software architecture with Codex, weigh the tradeoffs
+and agree on a design. Once we had a plan, I wanted Codex to manage the
+development cycle while using as little of my Codex allowance as possible.
+
+In my setup, Codex breaks the plan into small, testable assignments. Qwen Code
+uses a local model to write the code, run the project's checks and fix issues.
+Qwen Handoff reruns the approved checks independently. Codex then reviews the
+diff against the design and decides whether to accept the change or send it
+back for another pass.
+
+That lets me focus my time with Codex on design decisions and review. You can
+use a local model or another compatible Qwen Code backend.
+
+![GitHub Actions QA](https://github.com/hirebrianm/qwen-handoff/actions/workflows/qa.yml/badge.svg?branch=main)
+
+I recommend documenting repeatable Make targets such as `make build`,
+`make test` and `make qa`. Developers and AI workers can use the same
+commands for development builds, QA builds and CI, making results easier
+to reproduce. Projects without Makefiles can approve equivalent commands
+directly.
 
 **Status** — Public development snapshot, version 0.2.0-dev. The portable
 supervisor, preview-first installer, passive assessment, preflight doctor and
