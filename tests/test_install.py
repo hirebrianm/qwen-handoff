@@ -260,6 +260,12 @@ class InstallTest(unittest.TestCase):
         self.assertIn("not regular", err)
         self.assertFalse(self.dest.exists())
 
+    def test_install_refuses_foreign_source_owner(self):
+        with patch.object(self.install.os, "geteuid", return_value=os.geteuid() + 1), \
+                redirect_stderr(io.StringIO()) as err, self.assertRaises(SystemExit):
+            self.install.check_source()
+        self.assertIn("source file must be owned", err.getvalue())
+
     def test_install_refuses_multi_linked_source_file(self):
         os.link(self.source.root / "scripts" / "run.py",
                 self.source.root / "scripts" / "run.py.dup")
@@ -604,14 +610,22 @@ class InstallTest(unittest.TestCase):
             holder.wait(timeout=30)
 
     def test_cli_subprocess_end_to_end(self):
+        # A container checkout can belong to a different UID. Exercise the real
+        # installer from an owned temporary copy, as required for installation.
+        installer = self.base / "install.py"
+        shutil.copyfile(INSTALL_PY, installer)
+        shutil.copytree(REPO / "skill", self.base / "skill", symlinks=True,
+                        ignore=shutil.ignore_patterns("__pycache__"))
         result = subprocess.run(
-            [sys.executable, "-I", "-B", str(INSTALL_PY), "install",
+            [sys.executable, "-I", "-B", str(installer), "install",
              "--dest", str(self.dest), "--apply"],
             capture_output=True, text=True, timeout=60)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertTrue((self.dest / "SKILL.md").is_file())
+        for name in REAL_SOURCE_FILES:
+            self.assertEqual((self.dest / name).read_bytes(), (REPO / "skill" / name).read_bytes())
         result = subprocess.run(
-            [sys.executable, "-I", "-B", str(INSTALL_PY), "status",
+            [sys.executable, "-I", "-B", str(installer), "status",
              "--dest", str(self.dest)],
             capture_output=True, text=True, timeout=60)
         self.assertEqual(result.returncode, 0, result.stderr)

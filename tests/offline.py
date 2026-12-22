@@ -8,6 +8,8 @@ import unittest
 
 
 def main():
+    # Name the active test in CI even if the runner stops before the summary.
+    verbosity = 2 if os.environ.get("CI") else 1
     tests = Path(__file__).resolve().parent
     sys.path.insert(0, str(tests.parent / "skill" / "scripts"))
     # A launcher can put TMPDIR inside protected client metadata. Keep
@@ -28,7 +30,7 @@ def main():
         suite = unittest.defaultTestLoader.discover(str(tests))
         if not suite.countTestCases():
             sys.exit("No offline tests found")
-        return not unittest.TextTestRunner().run(suite).wasSuccessful()
+        return not unittest.TextTestRunner(verbosity=verbosity).run(suite).wasSuccessful()
 
 
 if __name__ == "__main__":
