@@ -26,7 +26,7 @@ commands for development builds, QA builds and CI, making results easier
 to reproduce. Projects without Makefiles can approve equivalent commands
 directly.
 
-**First release candidate** — Version 0.1.0-rc.1. Start with a disposable
+**Second release candidate** — Version 0.1.0-rc.2. Start with a disposable
 project and read the [release notes](docs/release-notes.md) before upgrading.
 
 Disposable trials during development used Qwen Code 0.30.6 on Apple

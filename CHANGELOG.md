@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## v0.1.0-rc.2 — 2026-12-22
+
+Second candidate. See the [release notes](docs/release-notes.md).
 
 - Separate file reads, directory searches and exact writes. Add analysis
   without editing and explicit authorization for optional supervisor checks.
@@ -16,8 +18,7 @@
 
 ## v0.1.0-rc.1 — 2026-12-22
 
-First release candidate. See the [release notes](docs/release-notes.md)
-for setup, compatibility and migration guidance.
+First release candidate.
 
 ### Portable supervisor
 

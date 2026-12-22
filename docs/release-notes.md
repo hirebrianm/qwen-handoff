@@ -1,12 +1,24 @@
-# Qwen Handoff v0.1.0-rc.1
+# Qwen Handoff v0.1.0-rc.2
 
-This is the first release candidate for v0.1.0. Try it in a disposable
+This is the second release candidate for v0.1.0. Try it in a disposable
 checkout before you consider replacing an existing workflow.
 
 I built Qwen Handoff so I could spend more of my time with Codex on design
 decisions and code review. Once we agree on a plan, Codex can give Qwen Code
 a small implementation task with explicit boundaries and a way to test the
 result. You can use a local model or another compatible Qwen Code backend.
+
+## Changes since RC1
+
+- Give an investigation read access without any editing tool. Authorize
+  exact files and searchable directories independently. Search grants reveal
+  matching text. Use file-only reads for the narrowest scope.
+- Launch each scoped attempt in a private client home. Check the tool
+  inventory even when the only developer command is full QA.
+- Combine global and project guidance with a compact verified correction
+  brief. Preserve successful work and check the exact remaining defect.
+- Review concise success summaries and private validation logs. Assessment
+  now separates potentially modifying targets from check suggestions.
 
 ## What a handoff looks like
 
@@ -48,16 +60,17 @@ python3 -I -B install.py install --dest "$DEST" --apply
 python3 -I -B install.py status --dest "$DEST"
 ```
 
-Expect version `0.1.0-rc.1`. Follow the README quick start to initialize
+Expect version `0.1.0-rc.2`. Follow the README quick start to initialize
 configuration outside the checkout, assess a test project and create a
 private profile. Run the preflight doctor before starting a live assignment.
 
 ## Compatibility and trust
 
-The preceding development build was exercised with Qwen Code 0.30.6 on
-Apple Silicon macOS using a local model. Disposable Go, Python, Ruby and
-mixed-language projects covered Make and explicit non-Make validation.
-The candidate retains that runtime. Other client versions, platforms and
+During RC2 development, Qwen Code 0.30.6 on Apple Silicon macOS exercised
+isolated analysis, restricted editing, Make QA and focused corrections in
+disposable checkouts. One early trial missed a final newline despite a
+passing check. A stronger byte comparison caught it. Specify required
+file endings and test them. Other client versions, platforms and
 backends need their own live checks.
 
 Tool restrictions and evidence checks do not sandbox the client. Approved
@@ -66,7 +79,14 @@ Review the actual startup inventory, executable paths, dependencies and
 project checks. Stop if the client advertises unexpected authority. A lock
 cannot prevent unrelated processes from editing files.
 
-## Upgrading from a development build
+## Upgrading from RC1 or a development build
+
+Stop assignments before upgrading. Keep private copies of the RC1 profiles.
+Existing invocations need reviewed file or search grants. Use a separate
+profile for the candidate. See the [migration guide](configuration.md#rc1-migration-and-assignment-permissions).
+Select private client routing explicitly. Unrestricted legacy tools require
+a separate opt-in. Clients omitting startup inventory now fail closed.
+Use [installation and rollback](installation.md) to rehearse the switch.
 
 Back up the skill and profiles first. The preview-first installer writes
 manifest v4 and recognizes exact v1, v2 and v3 layouts for upgrade and
