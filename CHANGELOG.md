@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Added optional progress metadata, a host deadline helper and checks before
+  retries and review using the original monotonic budget.
+
 - Bound optional fast Make feedback and full receipts to separate signed
   events. Restricted write formatting to explicitly assigned files and
   expanded validation input checks.

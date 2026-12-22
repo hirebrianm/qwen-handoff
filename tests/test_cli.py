@@ -183,6 +183,44 @@ class RunnerTest(unittest.TestCase):
             Path(run.__file__).resolve().parent, Path(__file__).resolve().parents[1] / "skill/scripts"
         )
 
+    def test_private_metadata_and_optional_total(self):
+        event = self.invoke(
+            *self.model,
+            *self.check,
+            "--item",
+            "7",
+            "--milestone",
+            "M5",
+            "--label",
+            "private label",
+            "--unit",
+            "stable",
+        )
+        self.assertNotIn("total", event)
+        self.assertEqual(event["item"], 7)
+        folder = Path(event["dir"])
+        for name in ("status.json", "pass-1-1.json"):
+            record = json.loads((folder / name).read_text())
+            self.assertEqual(
+                (record["unit"], record["milestone"], record["label"]), ("stable", "M5", "private label")
+            )
+        for name in ("worker.json", "prompt"):
+            self.assertNotIn("private label", (self.repo / name).read_text())
+        event = self.invoke(*self.model, *self.check, "--item", "2", "--total", "2")
+        self.assertEqual(event["total"], 2)
+
+    def test_metadata_validation(self):
+        for args in (
+            ["--item", "0"],
+            ["--item", "3", "--total", "2"],
+            ["--total", "1"],
+            ["--label", " "],
+            ["--label", "z" * 81],
+            ["--milestone", "M\n5"],
+        ):
+            self.invoke(*args, *self.model, *self.check, code=2)
+        self.assertFalse((self.repo / "worker.json").exists())
+
     def test_generic_handoff_from_nested_directory(self):
         event = self.invoke(*self.model, *self.check, "--unit", "value")
         self.assertEqual(event["event"], "review")

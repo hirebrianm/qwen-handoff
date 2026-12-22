@@ -14,6 +14,24 @@ resumption. Never schedule runs, infer resumption from CI or expand permissions.
 Respect the requested stopping point. Immediate cancellation overrides all plans.
 Never push automatically.
 
+## Communicate progress
+
+Codex keeps the plan and counts independent acceptances. Use a short header
+with the actual local clock and zone, current branch or short detached HEAD,
+item number, known total, milestone and useful remaining or elapsed time.
+For example, `19:42 CST | feature/example | #7/17 | M5 | 2h 18m remaining`.
+Omit unknown fields. Follow with one concrete sentence about the action,
+evidence or decision. Item seven can be in progress with six accepted.
+Report starts, substantive progress, review, correction, blockers, acceptance,
+milestones, pauses and final handoff. Respect quiet requests. Keep numbers
+stable through recovery, context restoration and authorized resumption.
+Explain a revised total once. Never infer health or invent percentages.
+
+Use `--unit` for identity and optional `--item`, `--total`, `--milestone`
+and `--label` only for status. Codex owns the deadline and private
+[checkpoint](references/codex-waiting.md). Require explicit authorization
+for overnight work or resumption. Stop immediately on cancellation.
+
 ## Prepare one testable change
 
 1. Inspect the branch, HEAD, existing edits, project guidance and pertinent code.
@@ -69,6 +87,12 @@ separately from inference failures.
   the combined result. Include formatting with exact file paths, required
   lint, build and coverage checks. The supervisor runs commands without shell
   expansion. They can execute working-tree code.
+- Prefer read-only format checks. Only use `--formatter` for approved
+  file-only wrappers with exact `--format-file` and `--allow-edit` operands.
+  Withhold it if scope is uncertain. Never use blanket formatting.
+- When separately approved, `--check 'make qa-fast'` before full QA adds
+  `mcp__scoped__make_qa_fast` with `{}`. It shares eight requests with
+  the full tool. Reserve the last for full QA. A fast pass never suffices.
 - Where provided, require `--final-check 'make qa'`. The worker must call
   `mcp__scoped__make_qa` with `{}` after final edits on every pass, including
   corrections and recoveries. The tool runs any explicitly assigned

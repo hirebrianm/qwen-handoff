@@ -262,14 +262,26 @@ class Batch:
     def __init__(self, args, folder):
         self.args, self.folder = args, folder
         self.start = time.monotonic()
-        self.deadline = self.start + args.limit if args.limit else float("inf")
+        self.deadline = getattr(args, "batch_start", self.start) + args.limit if args.limit else float("inf")
         self.long_batch_reported = False
         self.state: dict = {"dir": str(folder), "pid": os.getpid(), "attempt": 0}
+        for key in ("item", "total", "milestone", "label"):
+            value = getattr(args, key, None)
+            if value is not None:
+                self.state[key] = value
         self.baseline = identity()
         self.developer_tree: str | None = None
         self.progress = self.start
         self.last_save = 0.0
         self.result_defect = False
+
+    def remaining(self):
+        if (self.folder / "STOP").exists():
+            raise Stop("stop requested")
+        seconds = self.deadline - time.monotonic()
+        if seconds <= 0:
+            raise Stop("batch deadline")
+        return seconds
 
     def audit(self):
         if not hasattr(self.args, "checkout"):
@@ -296,6 +308,7 @@ class Batch:
             print(json.dumps(dict(self.state, event=event)), flush=True)
 
     def supervise(self, cmd, phase, log, *, inference=False, prompt=None):
+        self.remaining()
         before = self.audit()
         if (
             not inference
@@ -325,8 +338,7 @@ class Batch:
         result, buf, self.result_defect = None, b"", False
         drain_until = None
         with selectors.DefaultSelector() as watch, log.open("ab") as out:
-            if (self.folder / "STOP").exists():
-                raise Stop("stop requested")
+            self.remaining()
             env = getattr(self.args, "worker_env", None)
             if not inference:
                 env = validation.environment(env)
@@ -372,7 +384,14 @@ class Batch:
                             drain_until = now + DRAIN_S
                         elif now >= drain_until:
                             raise Stop("worker exited, stream still open")
-                    ready = watch.select(min(1 if watch.get_map() else 0.05, self.args.warn / 4))
+                    ready = watch.select(
+                        min(
+                            1 if watch.get_map() else 0.05,
+                            self.args.warn / 4,
+                            check_limit - now,
+                            self.deadline - now,
+                        )
+                    )
                     if not ready and guard and guard.confirmed():
                         raise ReasoningOnly()
                     for key, _ in ready:
@@ -458,6 +477,7 @@ class Batch:
                 raise Stop("formatter changed developer evidence, repeat full developer QA on retained edits")
         if after is None and identity() != self.baseline:
             raise Stop("Git HEAD or branch changed during batch")
+        self.remaining()
         return proc.returncode, result
 
     def develop(self, text, attempt, label):
@@ -535,7 +555,10 @@ class Batch:
             json.dumps(SCHEMA),
         ]
         if self.args.limit:
-            cmd.extend(["--max-wall-time", str(max(1, int(self.deadline - time.monotonic())))])
+            seconds = int(self.remaining())
+            if seconds < 1:
+                raise Stop("batch deadline too close to launch")
+            cmd.extend(["--max-wall-time", str(seconds)])
         cmd.extend(
             [
                 "--mcp-config",
@@ -639,6 +662,7 @@ class Batch:
             self.state.update(passed=index)
         if self.args.inspect_first:
             raise Stop("unverified changes require inspection and project QA")
+        self.remaining()
         self.publish("review", phase="finished", qa_passed=True)
         return 0
 
@@ -658,6 +682,7 @@ class Batch:
                 plan += "\nCombined QA after the final part: " + ", ".join(self.args.final_check)
         text = assignment = assignment + "\n\n" + plan
         for attempt in range(1, self.args.repairs + 2):
+            self.remaining()
             self.state.update(checks_passed=0)
             label = f"{part}-{attempt}"
             if attempt > 1:
@@ -790,6 +815,10 @@ def main():
         metavar="DIR",
         help="only if explicitly required, authorize /, /Users or home",
     )
+    parser.add_argument("--item", type=int, help="positive plan item number for private status")
+    parser.add_argument("--total", type=int, help="known plan size, requires --item")
+    parser.add_argument("--label", help="optional private status label (1-80 printable characters)")
+    parser.add_argument("--milestone", help="optional private milestone (1-80 printable characters)")
     parser.add_argument("--unit", help="short behavioral unit label shared by follow-ups")
     parser.add_argument("--kind", choices=("initial", "correction", "recovery"), default="initial")
     parser.add_argument("--profile", help="named external project profile")
@@ -824,6 +853,14 @@ def main():
     parser.add_argument("--idle", type=int, default=1200, help="quiet stop in seconds")
     parser.add_argument("--limit", type=int, help="optional batch deadline in seconds (default unlimited)")
     args = parser.parse_args()
+    args.batch_start = time.monotonic()
+    if (args.item is not None and args.item <= 0) or (
+        args.total is not None and (args.item is None or args.total < args.item)
+    ):
+        parser.error("use positive --item, with optional --total at least as large")
+    for value in (args.milestone, args.label):
+        if value is not None and (not value.strip() or not value.isprintable() or len(value) > 80):
+            parser.error("metadata must be 1-80 printable characters with nonblank content")
     os.umask(0o077)
     try:
         current = checkout.identify(Path.cwd())

@@ -176,6 +176,11 @@ An explicitly approved `make qa-fast` before `make qa` adds an optional
 developer tool. Always finish with fresh full QA. Project formatters need
 [explicit file scope](docs/validation.md).
 
+For a time-limited assignment, Codex resolves the cutoff and reserves
+review time before choosing `--limit`. Optional `--item`, `--total`,
+`--milestone` and `--label` describe progress in private records.
+See [waiting and deadlines](skill/references/codex-waiting.md).
+
 ## Develop offline
 
 Use POSIX, Git (with `init -b` and `switch`), Make and ripgrep on PATH.

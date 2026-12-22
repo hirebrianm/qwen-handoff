@@ -28,6 +28,7 @@ FILES = (
     "references/codex-waiting.md",
     "references/go.md",
     "scripts/assess.py",
+    "scripts/budget.py",
     "scripts/checkout.py",
     "scripts/config.py",
     "scripts/doctor.py",

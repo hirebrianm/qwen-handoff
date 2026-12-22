@@ -46,6 +46,30 @@ class SupervisionTest(unittest.TestCase):
                 self.batch.supervise(["synthetic"], "qwen", self.folder / "log", inference=True)
         return [(e["event"], e["elapsed_s"]) for e in map(json.loads, output.getvalue().splitlines())]
 
+    def test_expiry_before_retry_and_stop_precedence(self):
+        self.batch.deadline = self.batch.start + 20
+        self.batch.args.inspect_first = False
+        self.batch.args.kind = "initial"
+        self.batch.state.update(parts=1, part=1)
+        with (
+            patch.object(run, "time") as clock,
+            patch.object(self.batch, "develop") as launch,
+            patch.object(self.batch, "checks") as checks,
+        ):
+            clock.monotonic.return_value = self.batch.start
+
+            def expire(*args):
+                clock.monotonic.return_value += 21
+                return "failure"
+
+            checks.side_effect = expire
+            with self.assertRaisesRegex(run.Stop, "deadline"):
+                self.batch.part("test", ["check"])
+            launch.assert_called_once()
+            (self.folder / "STOP").touch()
+            with self.assertRaisesRegex(run.Stop, "stop requested"):
+                self.batch.remaining()
+
     def test_quiet_then_idle(self):
         self.assertEqual(
             self.timeline([(599, False), (600, False), (1199, False), (1200, False)], "idle limit"),

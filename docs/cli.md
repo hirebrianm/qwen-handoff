@@ -32,6 +32,9 @@ worker.
 | `--search-root DIR` | none | Repeatable. Extra search directory granted to the batch |
 | `--allow-broad-search DIR` | none | Repeatable. Only for an explicitly required `/`, `/Users` or home root |
 | `--unit LABEL` | batch directory name | Short behavioral label shared by follow-up attempts |
+| `--item N` | absent | Positive host plan number, preserved through repairs |
+| `--total N` | absent | Known plan size, requires item and cannot be smaller |
+| `--milestone TEXT`, `--label TEXT` | absent | Nonblank printable status values up to 80 characters each |
 | `--kind KIND` | `initial` | One of `initial`, `correction`, `recovery` |
 | `--profile NAME` | none | Named profile under `~/.config/qwen-handoff/projects/` |
 | `--launcher PATH` | `qwen` on PATH | Absolute normalized trusted client executable outside the checkout |
@@ -49,6 +52,11 @@ worker.
 | `--warn S` | 600 | Quiet warning threshold in seconds |
 | `--idle S` | 1200 | Quiet stop threshold in seconds |
 | `--limit S` | unlimited | Total batch deadline in seconds |
+
+These optional fields appear in status, event JSON and pass records only.
+Keep `--unit` stable across corrections and recovery. Avoid sensitive text.
+`--limit` covers preflight after argument parsing and all parts and retries.
+See [host guidance](../skill/references/codex-waiting.md) for resolving a cutoff.
 
 ### Selection rules
 
