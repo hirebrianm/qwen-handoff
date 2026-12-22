@@ -12,3 +12,11 @@ Limits per scan are 50,000 entries, 256 MiB and a 15-second cooperative
 deadline. Unsupported special files, scan errors and detected concurrent
 changes stop verification. Use a small dedicated trusted checkout for large
 projects. This comparison provides no OS isolation.
+
+The receipt helper authenticates a bounded chain of up to eight developer
+events with a fresh per-attempt HMAC key. The signature binds the approved
+plan, attempt, event order, times, result and post-check tree digest. It
+detects invalid records and cross-attempt replay. It cannot authenticate a
+hostile same-user process that can inspect the key, prove that a check is
+meaningful or detect every rollback to an earlier valid prefix. Independent
+validation and review remain required.
