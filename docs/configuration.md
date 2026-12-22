@@ -72,9 +72,25 @@ The optional `qa-fast` command must precede full `qa` with the same Make
 executable. Other build systems need no Make tool. Only the supervisor
 executes generic vectors. No profile field grants a shell.
 
-The optional `go` boolean and CLI `--go` only add guidance. Preserve safe
-`gofmt -s -w FILE...` vectors before full verification. Move output caches
-outside the workspace and replace blanket formatting with read-only
-checks. For another write formatter use a separate direct CLI plan with
-explicit files. Never modify an existing profile automatically. The
-opt-in legacy wrapper still needs independent inventory and storage checks.
+The opt-in legacy launcher still needs independent inventory and storage
+checks. Keep generated output and caches outside the workspace.
+
+### Legacy Go compatibility migration
+
+The v1 profile boolean `go` and CLI flag `--go` include the
+[Go reference](../skill/references/go.md) in each prompt. Neither authorizes
+commands or formatting. Existing profiles stay unchanged. Explicitly approved
+`gofmt -s -w FILE...` commands still run before full validation on the
+assigned files. Fast checks never run the formatter.
+
+For new plans, keep language requirements in private project guidance and
+approve the project's own validation commands. For a write formatter, use a
+direct supervisor plan with an external `--formatter` and list each target
+with both `--format-file` and `--allow-edit`. The generic formatter runs
+only under supervisor control. If formatting changes a developer-validated
+tree, repeat full developer QA on the retained edits before review.
+
+Migrate one trusted profile at a time. Compare the explicit file list,
+commands and final evidence in a disposable checkout before retiring
+legacy options. Consider deprecation only after operators have migrated.
+There is no scheduled removal.

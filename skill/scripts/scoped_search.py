@@ -14,6 +14,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import checkout
+import go_compat
 import receipts
 import validation
 import workspace
@@ -299,18 +300,16 @@ def qa_plan(repo, checks, inspect_first, *, rules=None, bound=None, timeout=120)
     fast = validation.fast_enabled(commands)
     if inspect_first or not make:
         return None
-    formats = [c for c in commands if Path(c[0]).name == "gofmt" and c[1:3] == ["-s", "-w"]]
-    if len({c[0] for c in make}) > 1 or len({c[0] for c in formats}) > 1:
+    if len({c[0] for c in make}) > 1:
         raise ValueError("Use one executable per validation tool")
     if rules is None:
         rules = workspace.policy(workspace.snapshot(repo), [], [])
     return receipts.bind(
         {
             "makefile": makefile_id(repo),
-            "files": [f for c in formats for f in c[3:]],
+            **go_compat.qa_fields(commands),
             "make": make[0][0],
             "fast": fast,
-            "gofmt": formats[0][0] if formats else None,
             "commands": commands,
             "rules": rules,
             "checkout": bound,
@@ -357,7 +356,9 @@ def make_qa(args, repo, log, plan, *, fast=False):
             validation.format_paths(repo, files)
             try:
                 validation.developer_command(
-                    [plan["gofmt"], "-s", "-w", *files], repo, plan["timeout"] - (time.monotonic() - started)
+                    go_compat.gofmt_argv(plan),
+                    repo,
+                    plan["timeout"] - (time.monotonic() - started),
                 )
             finally:
                 validation.format_paths(repo, files)

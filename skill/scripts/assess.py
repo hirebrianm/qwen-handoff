@@ -34,6 +34,8 @@ MANIFESTS = (
     ("python", ("pyproject.toml", "setup.py", "setup.cfg", "requirements.txt", "Pipfile")),
     ("generic", ("package.json", "Cargo.toml", "Gemfile", "pom.xml", "build.gradle", "composer.json")),
 )
+# Passive hints only. None of these vectors enter an executable plan.
+TEST_HINTS = (("go", ("go", "test", "./...")), ("python", ("python3", "-m", "pytest")))
 GUIDANCE = ("AGENTS.md", "CLAUDE.md", "GEMINI.md", "README.md")
 FORMATTERS = (".editorconfig", ".golangci.yml", ".golangci.yaml", "rustfmt.toml", ".clang-format")
 TEST_DIRS = ("tests", "test", "spec")
@@ -143,10 +145,7 @@ def _indicators(root, risks):
 
 def _suggestions(indicators):
     argv = [["make", target] for target in indicators["make"]["plausible"]]
-    if indicators["go"]:
-        argv.append(["go", "test", "./..."])
-    if indicators["python"]:
-        argv.append(["python3", "-m", "pytest"])
+    argv.extend(list(hint) for kind, hint in TEST_HINTS if indicators[kind])
     return {
         "trusted": False,
         "note": (

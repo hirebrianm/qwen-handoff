@@ -16,6 +16,9 @@ import stat
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import go_compat
+
 CONFIG_ROOT = ".config/qwen-handoff"
 USER_FILE = "user.json"
 PROJECTS_DIR = "projects"
@@ -24,7 +27,7 @@ NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
 IDENTITY_PATHS = ("root", "git_dir", "common_dir")
 IDENTITY_NUMBERS = ("dev", "ino", "git_dev", "git_ino")
 SHARED_FIELDS = ("model", "launcher", "artifact_root")
-PROJECT_FIELDS = ("identity", "guidance", "checks", "final_checks", "go")
+PROJECT_FIELDS = ("identity", "guidance", "checks", "final_checks", go_compat.FIELD)
 
 
 def _error(label, where, problem):
@@ -257,10 +260,10 @@ def _validate_project(node, label):
     for key in ("checks", "final_checks"):
         if key in fields:
             profile[key] = _argv_list(fields[key], label, key)
-    if "go" in fields:
-        if not isinstance(fields["go"], bool):
-            raise _error(label, "go", "must be a boolean")
-        profile["go"] = fields["go"]
+    try:
+        profile.update(go_compat.project_fields(fields))
+    except ValueError as exc:
+        raise _error(label, go_compat.FIELD, str(exc)) from None
     return profile
 
 

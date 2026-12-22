@@ -21,7 +21,12 @@ older integration does not establish live compatibility for this build.
 | [retry_guard.py](../skill/scripts/retry_guard.py) | Session lookup, request correlation, optional metrics and three stop detectors |
 | [scoped_search.py](../skill/scripts/scoped_search.py) | Stdio MCP server for scoped searches and optional developer QA |
 | [validation.py](../skill/scripts/validation.py), [workspace.py](../skill/scripts/workspace.py) and [receipts.py](../skill/scripts/receipts.py) | Command budgets, snapshots and per-attempt QA evidence |
+| [go_compat.py](../skill/scripts/go_compat.py) | Legacy Go guidance, profile validation and explicit gofmt plan translation |
 | [Go](../skill/references/go.md) and [Codex waiting](../skill/references/codex-waiting.md) | Optional prompt text and foreground waiting instructions |
+
+See the [migration notes](configuration.md#legacy-go-compatibility-migration)
+for existing Go profiles. Installation and offline QA require neither Go nor
+Node.js. Only the optional real-formatter integration test needs `gofmt`.
 
 [Installation](installation.md) copies the contents of the runtime allowlist
 under the destination. The runner starts the adjacent tool server with its

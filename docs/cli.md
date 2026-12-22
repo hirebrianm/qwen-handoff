@@ -43,7 +43,7 @@ worker.
 | `--verified-output-limit N` | none | Positive operator-verified token cap, abandoned-response detection metadata only |
 | `--formatter PATH` | none | External file-scoped formatter, CLI plans only |
 | `--format-file PATH` | none | Repeat for each existing formatter target also listed in `--allow-edit` |
-| `--go` | off | Include Go guidance in every assignment |
+| `--go` | off | Include legacy Go guidance without granting command authority. See [migration](configuration.md#legacy-go-compatibility-migration) |
 | `--check CMD` | none | Repeatable. Trusted argv string parsed with shlex, never a shell |
 | `--repairs N` | 1 | Supervisor check repairs per part, one of 0, 1 or 2 |
 | `--protect PATH` | none | Repeatable. Extra validation dependency frozen for the batch |

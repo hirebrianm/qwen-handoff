@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Isolate legacy Go support in a compatibility helper. The v1 `go`
+  boolean and `--go` remain guidance-only with no removal date while
+  projects move to private guidance and file-scoped formatter plans. The
+  installer now writes a strict version 2 manifest, and upgrade and
+  rollback still accept previous version 1 manifests.
+
 - Automate protected GitLab QA image publication, verify registry digests
   before child QA and retain a no-publication bootstrap for other refs.
 

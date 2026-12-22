@@ -20,6 +20,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import checkout
 import config
+import go_compat
 import receipts
 import runtime
 import validation
@@ -494,7 +495,7 @@ class Batch:
         if before is not None and not inference:
             files = self.format_targets(cmd)
             if files:
-                validation.format_paths(Path.cwd(), files, go=Path(cmd[0]).name == "gofmt")
+                validation.format_paths(Path.cwd(), files, go=go_compat.is_gofmt(cmd))
             if set(workspace.changes(before, after)) - set(files):
                 raise Stop("validation changed files outside formatter scope, preserve edits and review")
             if before != after and self.args.qa:
@@ -548,16 +549,14 @@ class Batch:
             self.state.pop(key, None)
         if getattr(self.args, "guidance", None):
             scope += "\nProject guidance\n" + self.args.guidance + "\n"
-        if getattr(self.args, "go", False):
-            guide = Path(__file__).resolve().parents[1] / "references" / "go.md"
-            scope += "\n" + guide.read_text(encoding="utf-8") + "\n"
+        scope += go_compat.guidance(self.args)
         if qa:
             if qa.get("fast"):
                 scope += (
                     "Optional mcp__scoped__make_qa_fast with {} runs read-only make qa-fast. "
                     "Eight requests shared. Last slot reserved for full QA. Always end with full QA.\n"
                 )
-            formatting = "assigned gofmt then " if qa["files"] else ""
+            formatting = go_compat.format_note(qa)
             scope += (
                 "REQUIRED before structured_output ready: call mcp__scoped__make_qa with {} "
                 f"after your final edits. It runs {formatting}make qa. "
@@ -745,10 +744,11 @@ class Batch:
             text = assignment + failure
 
     def format_targets(self, argv):
-        if Path(argv[0]).name == "gofmt":
-            if argv[1:3] != ["-s", "-w"] or len(argv) < 4:
-                raise Stop("gofmt requires -s -w and explicit files")
-            return argv[3:]
+        if go_compat.is_gofmt(argv):
+            try:
+                return go_compat.gofmt_files(argv)
+            except ValueError as exc:
+                raise Stop(str(exc)) from None
         if argv[0] == getattr(self.args, "formatter", None):
             return self.args.format_file
         return []
@@ -756,7 +756,7 @@ class Batch:
     def checks(self, checks, label, attempt):
         if getattr(self.args, "formatter", None):
             files = self.args.format_file
-            validation.format_paths(Path.cwd(), files, go=False)
+            validation.safe_paths(Path.cwd(), files)
             code, _ = self.supervise(
                 [self.args.formatter, *files], "format", self.folder / f"format-{label}.log"
             )
@@ -766,10 +766,8 @@ class Batch:
         for i, check in enumerate(checks, 1):
             log = self.folder / f"check-{label}-{i}.log"
             argv = shlex.split(check)
-            if Path(argv[0]).name == "gofmt":
-                if argv[1:3] != ["-s", "-w"] or len(argv) < 4:
-                    raise Stop("gofmt requires -s -w and explicit files")
-                validation.format_paths(Path.cwd(), argv[3:])
+            if go_compat.is_gofmt(argv):
+                validation.format_paths(Path.cwd(), self.format_targets(argv))
             code, _ = self.supervise(argv, f"check {i}", log)
             if code:
                 if attempt > self.args.repairs or code < 0 or code in (126, 127):
@@ -865,7 +863,7 @@ def main():
     parser.add_argument(
         "--format-file", action="append", default=[], help="exact authorized --allow-edit path to format"
     )
-    parser.add_argument("--go", action="store_true", help="include Go guidance in every assignment")
+    go_compat.register_flags(parser)
     parser.add_argument("--check", action="append", default=[], help="trusted argv, no shell")
     parser.add_argument("--repairs", type=int, default=1, choices=(0, 1, 2))
     parser.add_argument("--protect", action="append", default=[], help="extra validation dependency path")
@@ -907,7 +905,7 @@ def main():
             args.model = profile.get("model") if args.model is None else args.model
             args.launcher = profile.get("launcher")
             args.guidance = profile.get("guidance")
-            args.go = args.go or profile.get("go", False)
+            go_compat.apply_profile(args, profile)
             if not args.inspect_first:
                 args.check = list(map(shlex.join, profile.get("checks", [])))
                 args.final_check = list(map(shlex.join, profile.get("final_checks", [])))
@@ -943,12 +941,14 @@ def launch(parser, args, assignments, root, profile):
         parser.error("formatter requires explicit format files and validation")
     if args.formatter:
         args.formatter = runtime.executable(args.formatter, root=root)
-        if Path(args.formatter).name in ("make", "gmake", "gofmt") or set(args.format_file) - set(
-            args.allow_edit
+        if (
+            Path(args.formatter).name in ("make", "gmake")
+            or go_compat.is_gofmt([args.formatter])
+            or set(args.format_file) - set(args.allow_edit)
         ):
             parser.error("use a file-scoped formatter and explicit --allow-edit for every formatted file")
-        validation.format_paths(root, args.format_file, go=False)
-    for i, cmd in enumerate(commands):
+        validation.safe_paths(root, args.format_file)
+    for cmd in commands:
         located = shutil.which(cmd[0]) if "/" not in cmd[0] else cmd[0]
         if not located:
             parser.error("validation executable not found")
@@ -957,13 +957,10 @@ def launch(parser, args, assignments, root, profile):
             Path(cmd[0]).name in ("make", "gmake") and {"fmt", "format"}.intersection(cmd[1:])
         ):
             parser.error("write formatting requires a separate path-scoped formatter")
-        if Path(cmd[0]).name == "gofmt":
-            if not any(Path(c[0]).name != "gofmt" for c in commands[i + 1 :]):
-                parser.error("gofmt must precede full validation")
-            if cmd[1:3] != ["-s", "-w"] or len(cmd) < 4:
-                parser.error("gofmt requires -s -w and explicit files")
-            if args.allow_edit and set(cmd[3:]) - set(args.allow_edit):
-                parser.error("formatting paths must be in edit scope")
+    try:
+        legacy_files = go_compat.check_commands(commands, args.allow_edit)
+    except ValueError as exc:
+        parser.error(str(exc))
     n = len(args.check)
     args.check = list(map(shlex.join, commands[:n]))
     args.final_check = list(map(shlex.join, commands[n:]))
@@ -971,7 +968,7 @@ def launch(parser, args, assignments, root, profile):
     if any(Path(cmd[0]).name in ("make", "gmake") for cmd in commands):
         args.protect.extend(workspace.make_inputs(root))
     args.rules = workspace.policy(args.initial, args.protect, args.allow_edit)
-    formatting = args.format_file + [f for c in commands if Path(c[0]).name == "gofmt" for f in c[3:]]
+    formatting = args.format_file + legacy_files
     if workspace.protected(dict.fromkeys(formatting), args.protect):
         parser.error("formatting protected inputs requires separate review")
     if args.inspect_first:

@@ -33,6 +33,7 @@ REAL_SOURCE_FILES = {
     "scripts/checkout.py",
     "scripts/config.py",
     "scripts/doctor.py",
+    "scripts/go_compat.py",
     "scripts/receipts.py",
     "scripts/retry_guard.py",
     "scripts/run.py",
@@ -277,7 +278,7 @@ class InstallTest(unittest.TestCase):
         self.assertEqual((code, err), (0, ""))
         self.assertIn("installed", out)
         manifest = self.manifest()
-        self.assertEqual(manifest["version"], 1)
+        self.assertEqual(manifest["version"], 2)
         self.assertEqual(manifest["product"], "qwen-handoff")
         self.assertEqual(manifest["skill_version"], "0.2.0-dev")
         self.assertEqual(set(manifest["files"]), REAL_SOURCE_FILES)
@@ -362,6 +363,31 @@ class InstallTest(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("does not match the known tree", err)
         self.assertTrue(self.dest.exists())
+
+    def test_previous_layout_upgrade_and_rollback(self):
+        self.assertEqual(self.apply_install()[0], 0)
+        data = self.manifest()
+        path = self.dest / MANIFEST
+        helper = "scripts/go_compat.py"
+        data["version"] = 1
+        path.write_text(json.dumps(data))
+        # The old layout must not accept extra entries.
+        self.assertEqual(self.run_cli(["status", "--dest", str(self.dest)])[0], 1)
+        del data["files"][helper]
+        (self.dest / helper).unlink()
+        for bad in (2, True, 1.0, 3):
+            path.write_text(json.dumps(dict(data, version=bad)))
+            self.assertEqual(self.run_cli(["upgrade", "--dest", str(self.dest), "--apply"])[0], 1)
+            self.assertFalse(self.backup.exists())
+        path.write_text(json.dumps(data))
+        self.assertEqual(self.run_cli(["upgrade", "--dest", str(self.dest), "--apply"])[0], 0)
+        self.assertEqual(self.manifest(self.backup), data)
+        self.assertEqual(self.manifest()["version"], 2)
+        self.assertTrue((self.dest / helper).is_file())
+        self.assertEqual(self.run_cli(["rollback", "--dest", str(self.dest), "--apply"])[0], 0)
+        self.assertEqual(self.manifest(), data)
+        self.assertFalse((self.dest / helper).exists())
+        self.assertEqual(self.run_cli(["status", "--dest", str(self.dest)])[0], 0)
 
     def test_upgrade_refuses_unrecognized_tree(self):
         self.dest.mkdir(mode=0o700)
@@ -591,8 +617,7 @@ class InstallTest(unittest.TestCase):
             self.assertIn("busy", err)
             self.assertFalse(self.dest.exists())
         finally:
-            holder.stdin.close()
-            holder.wait(timeout=30)
+            holder.communicate(timeout=30)
 
     def test_cli_subprocess_end_to_end(self):
         # A container checkout can belong to a different UID. Exercise the real

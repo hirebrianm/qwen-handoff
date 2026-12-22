@@ -36,6 +36,11 @@ Use the [consumer examples](docs/onboarding.md#consumer-make-workflow)
 to review a repeatable Make workflow or equivalent non-Make commands.
 Confirm the [startup tool inventory](docs/diagnostics.md) before use.
 
+The optional v1 profile `go` boolean
+and `--go` include the Go reference in prompts and grant no command
+authority. See the [migration notes](docs/configuration.md#legacy-go-compatibility-migration)
+for moving to private project guidance and file-scoped `--formatter` plans.
+
 ## How a handoff works
 
 ```mermaid

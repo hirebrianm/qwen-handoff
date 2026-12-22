@@ -56,5 +56,8 @@ Renames are separate operations. An interruption can leave a missing
 destination, a backup or `.qwen-handoff.staging`. Inspect all three before
 proceeding. With a verified backup use rollback, including when the live
 tree is missing. An incomplete or unfamiliar tree requires manual review.
-Do not discard unexpected files. Only the current manifest layout is
-supported. Maintenance refuses changed files or unrecognized contents.
+Do not discard unexpected files. New installations write a version 2 manifest
+including the compatibility helper. This installer also recognizes the exact
+previous version 1 file list for upgrade and rollback. Use the new installer
+for maintenance until rollback completes. Both layouts reject changed files,
+missing entries and unexpected contents.
