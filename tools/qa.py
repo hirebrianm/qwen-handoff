@@ -1,5 +1,6 @@
 """Development-only dispatcher. No implicit installation or persistent QA outputs."""
 
+import ast
 import difflib
 import os
 import re
@@ -60,7 +61,9 @@ def sources():
 
 def build(syntax_only):
     for path in sources():
-        compile(path.read_bytes(), str(path), "exec")
+        source = path.read_bytes()
+        ast.parse(source, filename=str(path), feature_version=(3, 10))
+        compile(source, str(path), "exec")
     if syntax_only:
         return
     contract = runpy.run_path("install.py")
@@ -229,8 +232,8 @@ def step(target, folder, scratch):
         args = {
             "fmt": ["format"],
             "fmt-check": ["format", "--check"],
-            "lint": ["check"],
-            "security": ["check", "--select", "S"],
+            "lint": ["check", "--no-fix"],
+            "security": ["check", "--no-fix", "--select", "S"],
         }[target]
         run(folder / "ruff", *args, "--no-cache", *sources())
     elif target == "typecheck":

@@ -89,6 +89,17 @@ class FormatPathsTest(unittest.TestCase):
         self.assertIsNone(validation.format_paths(self.repo, []))
         self.assertIsNone(validation.format_paths(str(self.repo), ["main.go", "src/a.go"]))
 
+    def test_project_formatter_rejects_unobservable_and_aliased_files(self):
+        validation.format_paths(self.repo, ["notes.txt"], go=False)
+        (self.repo / "__pycache__").mkdir()
+        for name in ("__pycache__/a.go", "@args", "-option"):
+            (self.repo / name).write_text("fixture")
+        for name in ("__pycache__/a.go", "@args", "-option", "link.go", "hl1.go", "NOTES.TXT"):
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                validation.format_paths(self.repo, [name], go=False)
+        with self.assertRaises(ValueError):
+            validation.format_paths(self.repo, ["__pycache__/a.go"])
+
     def test_rejects_unsafe_names(self):
         bad = [
             "/etc/passwd.go",

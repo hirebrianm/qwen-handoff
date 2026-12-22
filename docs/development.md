@@ -1,7 +1,7 @@
 # Development checks
 
 Use `make help` for the same commands on macOS and Linux. Bare `make` is
-`make build`. It verifies ordinary single-link payload files and versions.
+`make build`. It checks Python 3.10 syntax, ordinary single-link payload files and versions.
 The installer still enforces source ownership, including on CI where the
 installer tests must create their own byte-identical source.
 

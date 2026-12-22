@@ -96,7 +96,8 @@ Prefer a read-only format check. For CLI plans a reviewed absolute
 `--formatter /opt/project/bin/format-files` receives just the ordered
 `--format-file src/item.py` values. Also specify `--allow-edit src/item.py`
 and all other assigned files. The wrapper must fix options itself, accept
-only those operands and disable discovery of extra targets. The supervisor
+only those operands and disable discovery of extra targets. Bytecode
+cache paths excluded from snapshots cannot be formatter targets. The supervisor
 runs it before validation. It checks exact names, links, boundaries and
 checkout identity. A changed developer tree requires a new full developer
 pass. For profiles use read-only checks or the existing approved

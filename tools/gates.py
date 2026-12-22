@@ -38,6 +38,16 @@ def inject(path, text, target, expected):
 
 
 inject("install.py", "print(unknown_name)\n", "lint", "F821")
+config = root / "pyproject.toml"
+original_config = config.read_text()
+config.write_text(original_config.replace("[tool.ruff]", "[tool.ruff]\nfix = true"))
+probe = root / "tests/probe.py"
+probe.write_text("import os\n")
+exercise("lint", "F401")
+if probe.read_text() != "import os\n":
+    sys.exit("lint modified a source")
+probe.unlink()
+config.write_text(original_config)
 inject("skill/scripts/doctor.py", "n: int = 'x'\n", "typecheck", "Incompatible types")
 inject("skill/VERSION", "bad", "build", "Invalid skill version")
 (root / "skill" / "extra").write_text("extra")
