@@ -4,6 +4,8 @@
 
 - Include a local `progress_line` in private status and events for numbered
   assignments, preserving the host's numbering across repairs.
+- Use eight isolated test processes on larger Macs. Add a proposed
+  [release checklist and draft notes](docs/release.md).
 
 - Load Runner and optional registry CA bundles for GitLab image resolution,
   publication and reuse. Report TLS failures by service and cause.
@@ -70,8 +72,8 @@
   fixtures from protected temporary paths supplied by external clients.
 - Established the independent skill tree and preserved 48 offline regressions
   using sanitized fixtures and a disposable test environment.
-- Made model selection explicit with `--model` or a selected profile. Moved Go instructions
-  behind `--go` and separated host waiting guidance from the generic workflow.
+- Made model selection explicit with `--model` or a selected profile. Separated
+  host waiting guidance from the generic workflow.
 - Removed consumer-specific assignment instructions and unsupported assumptions
   about the checks performed by a project's Makefile.
 - Added offline Make targets and synthetic CLI, monitoring, validation,

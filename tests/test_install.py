@@ -19,6 +19,7 @@ from unittest.mock import patch
 
 REPO = Path(__file__).resolve().parent.parent
 INSTALL_PY = REPO / "install.py"
+EXPECTED_VERSION = "0.2.0-dev"
 BACKUP = ".qwen-handoff.backup"
 STAGING = ".qwen-handoff.staging"
 MANIFEST = ".qwen-handoff.json"
@@ -112,7 +113,7 @@ class InstallTest(unittest.TestCase):
         self.assertEqual(out.strip(), "0.2.0-dev")
 
     def test_version_file_matches_manifest_payload(self):
-        self.assertEqual((REPO / "skill" / "VERSION").read_text().strip(), "0.2.0-dev")
+        self.assertEqual((REPO / "skill" / "VERSION").read_text().strip(), EXPECTED_VERSION)
 
     def test_install_requires_apply(self):
         code, out, err = self.run_cli(["install", "--dest", str(self.dest)])
@@ -651,7 +652,7 @@ class InstallTest(unittest.TestCase):
             timeout=60,
         )
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("installed 0.2.0-dev verified", result.stdout)
+        self.assertIn(f"installed {EXPECTED_VERSION} verified", result.stdout)
 
 
 if __name__ == "__main__":

@@ -12,6 +12,7 @@ has venv and pip, or use the default python3 if it is 3.11 or newer.
 PyMarkdown and coverage require that newer interpreter. The default
 environment is `~/.cache/qwen-handoff/qa-v1`. Set `QA_ENV` consistently
 to choose an unused absolute path under a private external directory.
+Keep Git, Make, ripgrep, OpenSSL and timezone data available.
 Use a new path to rebuild. Setup installs the complete pinned wheel list
 from [the lock](../tools/requirements.lock) without changing the shell.
 Review tool upgrades and the transitive pins together on both platforms.

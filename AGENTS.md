@@ -13,7 +13,7 @@ delegation or live inference.
 - Provision pinned tools with `make install-tools` on Python 3.11+ outside the checkout.
   Run `make help` for targets, `make check` for syntax, `make test` for isolated
   regressions and `make qa` for static checks and covered tests before acceptance. Use Git, Make and ripgrep
-  on PATH. Keep tests offline with temporary homes and checkouts,
+  on PATH. Use OpenSSL for disposable TLS fixtures. Keep tests offline with temporary homes and checkouts,
   synthetic workers and synthetic session records. Exercise failure paths,
   partial edits and negative cases for each behavior change.
 - When runner options, defaults or helper commands change, update `README.md`,

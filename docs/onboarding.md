@@ -121,7 +121,7 @@ commands. Protect additional scripts and configuration explicitly.
 
 ### Project guidance and commands
 
-A profile carries no language flags, boolean switches or formatter conventions.
+A profile can pin a dedicated formatter and supply inline project guidance.
 A Go project is onboarded exactly like any other project. Record the verified
 identity, read the project's own guidance (the `AGENTS.md`, `CLAUDE.md`,
 `GEMINI.md` or `README.md` files the assessment reports) and approve concrete
@@ -134,8 +134,8 @@ a checkout by language.
 
 ### Python example (`example-python.json`)
 
-This profile illustrates project-owned guidance and an explicit approved vector.
-It is not a default and authorizes nothing on its own.
+This example shows an explicitly approved command without Make. Verify
+the interpreter, arguments and tests before creating a private profile.
 
 ```json
 {

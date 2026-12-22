@@ -9,7 +9,8 @@ python3 -I -B /path/to/skill/scripts/doctor.py --model MODEL_ID --launcher /abso
 
 The doctor uses read-only Git queries. It checks the checkout identity,
 HEAD, ripgrep availability, model selection, launcher and any configured
-validation executables. It never invokes the client or validation commands.
+validation executables, including a dedicated formatter if configured.
+It never invokes the client or validation commands.
 A missing plan produces a warning. Missing prerequisites, invalid external
 configuration or identity mismatches produce a nonzero exit.
 

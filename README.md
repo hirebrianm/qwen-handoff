@@ -27,7 +27,7 @@ directly.
 
 **Status** — Public development snapshot, version 0.2.0-dev. The portable
 supervisor, preview-first installer, passive assessment, preflight doctor and
-offline suite are implemented. A controlled live test with Qwen Code 0.30.6
+offline suite are implemented. An earlier controlled test with Qwen Code 0.30.6
 on macOS exercised scoped search, editing, developer QA, independent checks
 and cancellation in disposable projects. Verify your own client and model
 before relying on these controls.
@@ -105,9 +105,10 @@ records per-attempt evidence and returns the change with a `review` or
 
 ## Quick start
 
-Use a trusted POSIX host with Python 3.10+, directory locking, `fwalk`,
+Use a trusted macOS or Linux host with Python 3.10+, directory locking, `fwalk`,
 `waitid` with `WNOWAIT`, Git supporting absolute `rev-parse` paths and ripgrep.
-Use only trusted absolute PATH entries outside the project. A live assignment
+Install timezone data for named deadlines. Use only trusted absolute PATH
+entries outside the project. A live assignment
 also needs compatible Qwen Code, an approved model and inference service,
 and trusted project tools. Start in a disposable environment. Review
 [client compatibility](docs/diagnostics.md) and the [skill](skill/SKILL.md)
@@ -266,6 +267,7 @@ groups.
 - [Architecture](docs/architecture.md) — baseline, components and contracts
 - [Operating skill](skill/SKILL.md) — delegated work in a consuming checkout
 - [Changelog](CHANGELOG.md) — development changes
+- [Release review](docs/release.md) — proposed checklist and draft notes
 - [AGENTS.md](AGENTS.md) — development rules for this toolkit
 
 ## Project status

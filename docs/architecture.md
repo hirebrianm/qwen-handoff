@@ -28,8 +28,8 @@ for existing profiles. Consumer languages and toolchains belong to each project.
 
 [Installation](installation.md) copies the contents of the runtime allowlist
 under the destination. The runner starts the adjacent tool server with its
-own interpreter in isolated mode with bytecode writing disabled. References
-resolve relative to the runner. The installer, docs and [offline test
+own interpreter in isolated mode with bytecode writing disabled. The host reads
+waiting guidance separately. The installer, docs and [offline test
 harness](../tests/offline.py) stay in the source checkout.
 
 ## One batch
