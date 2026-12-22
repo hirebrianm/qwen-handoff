@@ -10,9 +10,9 @@ can stall mid-edit or produce a plausible change that passes tests but misses a
 requirement. The supervisor preserves the working tree, records what happened
 and brings the change back for review.
 
-**Status** — Private development snapshot. The supervisor and offline suite
-are functional. Live operation depends on an existing compatible launcher and
-client setup. There is no installer or general project configuration yet.
+**Status** — Public development snapshot. The supervisor and offline suite
+are functional. The portable runner supports [trusted profiles](docs/configuration.md)
+and direct Qwen Code execution. Live compatibility remains unverified.
 
 ## How a handoff works
 
@@ -82,7 +82,7 @@ Windows lacks required POSIX facilities such as `fcntl` and process groups.
 Read [the operating skill](skill/SKILL.md) before any authorized deployment.
 Inspect the CLI without launching a worker with
 `python3 -B skill/scripts/run.py --help`. A live batch requires a Git checkout
-with a commit, Git, Python, ripgrep, a trusted external `qwen-project` launcher,
+with a commit, Git, Python, ripgrep, a trusted executable,
 compatible Qwen Code, an explicitly selected model and access to its inference
 service. Validation also needs the project's approved tools.
 
@@ -114,6 +114,6 @@ broader compatibility testing and release review are future work.
 
 ## License
 
-Private project. No license has been selected or granted for public
+No license has been selected or granted for public
 distribution. This is an independent project with no implied affiliation or
 endorsement by OpenAI or the Qwen team.

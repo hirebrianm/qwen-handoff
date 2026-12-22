@@ -179,12 +179,20 @@ def makefile_id(repo):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def is_make_qa(argv):
+    return len(argv) == 2 and Path(argv[0]).name == "make" and argv[1] == "qa"
+
+
 def qa_plan(repo, checks, inspect_first):
     commands = [shlex.split(c) for c in checks]
-    if inspect_first or ["make", "qa"] not in commands:
+    make = [c for c in commands if is_make_qa(c)]
+    if inspect_first or not make:
         return None
-    files = [f for c in commands if c[:3] == ["gofmt", "-s", "-w"] for f in c[3:]]
-    return {"makefile": makefile_id(repo), "files": files}
+    formats = [c for c in commands if Path(c[0]).name == "gofmt" and c[1:3] == ["-s", "-w"]]
+    if len({c[0] for c in make}) > 1 or len({c[0] for c in formats}) > 1:
+        raise ValueError("Use one executable per validation tool")
+    return {"makefile": makefile_id(repo), "files": [f for c in formats for f in c[3:]],
+            "make": make[0][0], "gofmt": formats[0][0] if formats else None}
 
 
 def make_qa(args, repo, log, plan):
@@ -203,8 +211,8 @@ def make_qa(args, repo, log, plan):
                     or path.resolve() != path or not path.is_relative_to(repo)
                     or not path.is_file() or any(p.startswith(".") for p in Path(name).parts)):
                 raise ValueError("Expected a regular assigned Go file inside the checkout.")
-        commands = [["gofmt", "-s", "-w", *files]] if files else []
-        commands.append(["make", "qa"])
+        commands = [[plan["gofmt"], "-s", "-w", *files]] if files else []
+        commands.append([plan["make"], "qa"])
         for cmd in commands:
             with tempfile.TemporaryFile() as out:
                 code = subprocess.run(cmd, cwd=repo, stdin=subprocess.DEVNULL,

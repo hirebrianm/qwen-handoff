@@ -8,13 +8,17 @@ from pathlib import Path
 import re
 import selectors
 import shlex
+import shutil
 import signal
 import subprocess as sp
 import sys
 import tempfile
 import time
 
-from scoped_search import root_policy, TIMEOUT, qa_plan
+import checkout
+import config
+import runtime
+from scoped_search import root_policy, TIMEOUT, qa_plan, is_make_qa
 from retry_guard import OutputLimitGuard, RepetitionGuard, RetryGuard, metrics, session_file, UNAVAILABLE
 
 SCHEMA = {
@@ -112,7 +116,7 @@ class OutputLimit(Stop):
 
 
 def git(*args):
-    return sp.check_output(["git", *args], text=True).strip()
+    return sp.check_output(["git", *args], text=True, env=checkout.git_environment(), timeout=10).strip()
 
 
 def identity():
@@ -199,7 +203,8 @@ class Batch:
         repetition = RepetitionGuard(self.state) if inference else None
         result, buf = None, b""
         with selectors.DefaultSelector() as watch, log.open("ab") as out:
-            proc = sp.Popen(cmd, start_new_session=True, stderr=out if inference else sp.STDOUT,
+            proc = sp.Popen(cmd, start_new_session=True, env=getattr(self.args, "worker_env", None),
+                            stderr=out if inference else sp.STDOUT,
                             stdin=prompt if prompt else sp.DEVNULL, stdout=sp.PIPE)
             try:
                 watch.register(proc.stdout, selectors.EVENT_READ)
@@ -298,6 +303,8 @@ class Batch:
         qa = getattr(self.args, "qa", None)
         for key in ("developer_qa_runs", "developer_qa_failures", "developer_qa_s"):
             self.state.pop(key, None)
+        if getattr(self.args, "guidance", None):
+            scope += "\nProject guidance\n" + self.args.guidance + "\n"
         if getattr(self.args, "go", False):
             guide = Path(__file__).resolve().parents[1] / "references" / "go.md"
             scope += "\n" + guide.read_text(encoding="utf-8") + "\n"
@@ -309,7 +316,7 @@ class Batch:
                       "off unchecked work. Report blocked if you cannot get a pass. "
                       "The supervisor independently reruns validation.\n")
         file.write_text(PROMPT + scope + f"\nAssignment record {file}\n\n" + text)
-        cmd = ["qwen-project", "--model", self.args.model, "--approval-mode", "default",
+        cmd = [getattr(self.args, "launcher", "qwen-project"), "--model", self.args.model, "--approval-mode", "default",
                "--output-format", "stream-json", "--include-partial-messages",
                "--json-schema", json.dumps(SCHEMA)]
         if self.args.limit:
@@ -447,7 +454,7 @@ def work_directory(root):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("assignment", type=Path)
     parser.add_argument("--next", type=Path, action="append", default=[],
                         help="next related assignment in a fresh Qwen context")
@@ -461,7 +468,11 @@ def main():
                         help="only if explicitly required, authorize /, /Users or home")
     parser.add_argument("--unit", help="short behavioral unit label shared by follow-ups")
     parser.add_argument("--kind", choices=("initial", "correction", "recovery"), default="initial")
-    parser.add_argument("--model", required=True, help="explicit Qwen Code model identifier")
+    parser.add_argument("--profile", help="named external project profile")
+    parser.add_argument("--launcher", help="absolute path to a trusted launcher (default qwen on PATH)")
+    parser.add_argument("--legacy-launcher", action="store_true",
+                        help="use the original qwen-project wrapper and its storage layout")
+    parser.add_argument("--model", help="explicit Qwen Code model identifier")
     parser.add_argument("--go", action="store_true", help="include Go guidance in every assignment")
     parser.add_argument("--check", action="append", default=[], help="trusted argv, no shell")
     parser.add_argument("--repairs", type=int, default=1, choices=(0, 1, 2))
@@ -469,24 +480,46 @@ def main():
     parser.add_argument("--idle", type=int, default=1200, help="quiet stop in seconds")
     parser.add_argument("--limit", type=int, help="optional batch deadline in seconds (default unlimited)")
     args = parser.parse_args()
-    if not args.model.strip():
-        parser.error("empty model")
+    os.umask(0o077)
+    try:
+        current = checkout.identify(Path.cwd())
+        root = Path(current["root"])
+        profile = {}
+        if args.profile is not None:
+            if args.legacy_launcher or args.launcher is not None or args.check or args.final_check:
+                parser.error("a profile owns launcher and validation commands")
+            if (Path.home().resolve() / config.CONFIG_ROOT).is_relative_to(root):
+                parser.error("configuration must be external to the checkout")
+            profile = config.load_profile(args.profile)
+            args.model = profile.get("model") if args.model is None else args.model
+            args.launcher = profile.get("launcher")
+            args.guidance = profile.get("guidance")
+            args.go = args.go or profile.get("go", False)
+            if not args.inspect_first:
+                args.check = list(map(shlex.join, profile.get("checks", [])))
+                args.final_check = list(map(shlex.join, profile.get("final_checks", [])))
+        if not args.model or not args.model.strip():
+            parser.error("specify a nonempty --model or configure a model")
+        assignments = [path.read_text(encoding="utf-8").strip()
+                       for path in [args.assignment, *args.next]]
+        with checkout.locked_checkout(root, profile.get("identity", current)) as bound:
+            os.chdir(root)
+            args.checkout = bound
+            return launch(parser, args, assignments, root, profile)
+    except (ValueError, RuntimeError, OSError) as exc:
+        parser.error(str(exc))
+
+
+def launch(parser, args, assignments, root, profile):
     if not 0 < args.warn < args.idle or (args.limit is not None and args.limit <= 0):
         parser.error("need 0 < warn < idle and a positive limit if specified")
     if any(not shlex.split(c) for c in args.check + args.final_check):
         parser.error("empty check")
     if args.next and not args.check:
         parser.error("a multi-part batch needs --check at every boundary")
-    assignments = [path.read_text().strip() for path in [args.assignment, *args.next]]
     if not all(assignments):
         parser.error("empty assignment")
-    os.umask(0o077)
-    root = Path(git("rev-parse", "--show-toplevel")).resolve()
-    os.chdir(root)
-    try:
-        args.roots = root_policy(root, args.search_root, args.allow_broad_search)
-    except (ValueError, RuntimeError, OSError) as exc:
-        parser.error(str(exc))
+    args.roots = root_policy(root, args.search_root, args.allow_broad_search)
     commands = [shlex.split(c) for c in args.check + args.final_check]
     if args.inspect_first:
         if commands or args.next:
@@ -495,15 +528,26 @@ def main():
         makefile = root / "Makefile"
         make_qa = makefile.is_file() and re.search(
             r"^qa[ \t]*:", makefile.read_text(errors="replace"), re.MULTILINE)
-        if make_qa and ["make", "qa"] not in commands:
+        if make_qa and not any(map(is_make_qa, commands)):
             parser.error("project QA required: include --final-check 'make qa'")
-        if not args.final_check and ["make", "qa"] not in commands:
+        if not args.final_check and not any(map(is_make_qa, commands)):
             parser.error("declare project QA with --final-check")
-    try:
-        args.qa = qa_plan(root, args.check + args.final_check, args.inspect_first)
-    except (ValueError, OSError) as exc:
-        parser.error(str(exc))
-    parent = work_directory(root) / "assignments"
+    args.qa = qa_plan(root, args.check + args.final_check, args.inspect_first)
+    if args.profile is not None:
+        for command in commands:
+            runtime.executable(command[0], root=root)
+    if args.legacy_launcher:
+        if args.launcher is not None:
+            parser.error("--launcher conflicts with --legacy-launcher")
+        wrapper = shutil.which("qwen-project")
+        if not wrapper:
+            parser.error("qwen-project is unavailable")
+        args.launcher = runtime.executable(wrapper, root=root)
+        work = work_directory(root)
+    else:
+        args.launcher = runtime.executable(args.launcher, root=root)
+        work = runtime.work_directory(args.checkout, profile.get("artifact_root"))
+    parent = work / "assignments"
     parent.mkdir(parents=True, exist_ok=True)
     with (parent / ".handoff.lock").open("a") as lock:
         try:
@@ -511,6 +555,8 @@ def main():
         except BlockingIOError:
             raise Stop("another handoff owns this checkout")
         folder = Path(tempfile.mkdtemp(prefix="batch-", dir=parent))
+        if not args.legacy_launcher:
+            args.worker_env = runtime.worker_environment(work, folder)
         batch = Batch(args, folder)
         try:
             return batch.run(assignments)

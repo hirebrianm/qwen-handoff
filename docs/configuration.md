@@ -35,3 +35,19 @@ artifact base outside the project and Git metadata. Symlinked components
 and writable non-sticky ancestor directories are refused. The launcher
 inherits client settings, a private `QWEN_WORK_DIR` and per-batch temporary
 storage. A custom wrapper must honor these settings.
+
+Select a profile with `run.py BRIEF --profile NAME`. The runner never
+discovers profiles automatically. An explicit `--model` wins over project
+then user defaults. A model is required. `--go` can enable guidance on a
+single invocation. A profile owns the launcher and validation plan, so
+combining it with command or launcher switches is rejected. Inspection
+withholds both kinds of checks. Without a profile, specify `--model` and
+the trusted plan on the CLI. Use `--launcher /absolute/path` for a compatible
+executable. The opt-in `--legacy-launcher` mode uses the original external
+`qwen-project` routing and may write inside a checkout with a `.qwen` directory.
+Use that option only for an already trusted legacy setup.
+
+A nonblocking advisory lock on the canonical checkout directory spans the
+batch independently of profile or artifact location. Different worktrees
+have distinct locks. Use a local filesystem supporting directory flock.
+Older supervisors cannot observe this lock. Never mix active versions.

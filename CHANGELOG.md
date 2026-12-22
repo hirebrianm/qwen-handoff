@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Added strict private v1 profiles, canonical checkout identity and directory
+  locking, direct client launch, optional wrappers and isolated work areas.
+- Kept legacy launcher routing behind an explicit switch. Isolated offline
+  fixtures from protected temporary paths supplied by external clients.
+
 - Established the independent skill tree and preserved 48 offline regressions
   using sanitized fixtures and a disposable test environment.
 - Made model selection explicit with required `--model`. Moved Go instructions

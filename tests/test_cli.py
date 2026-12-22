@@ -1,6 +1,8 @@
 """Exercise the real runner in a disposable project with a synthetic client."""
 import fcntl
+import hashlib
 import json
+import os
 from pathlib import Path
 import shlex
 import shutil
@@ -9,17 +11,22 @@ import sys
 import tempfile
 import unittest
 
+import checkout
 import run
 
 
 WORKER = """
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
 
 args = sys.argv[1:]
 Path("worker.json").write_text(json.dumps(args))
+Path("worker-env.json").write_text(json.dumps(
+    {key: os.environ.get(key) for key in ("QWEN_WORK_DIR", "TMPDIR", "TMP", "TEMP",
+                                          "HANDOFF_LAUNCHER")}))
 Path("prompt").write_text(sys.stdin.read())
 Path("example.py").write_text("value = 2\\n")
 status = Path("scenario").read_text()
@@ -63,14 +70,18 @@ class RunnerTest(unittest.TestCase):
         shutil.copytree(Path(run.__file__).resolve().parents[1], self.skill)
         tools = self.home / "bin"
         tools.mkdir()
+        self.tools = tools
         for name in ("git", "make", "gofmt", "rg"):
             (tools / name).symlink_to(Path(shutil.which(name)).absolute())
         self.env = dict(HOME=str(self.home), PATH=str(tools), TMPDIR=str(self.home),
                         GIT_CONFIG_NOSYSTEM="1", GIT_ALLOW_PROTOCOL="")
         client = tools / "qwen-project"
-        client.write_text("#!/bin/sh\nexec " + shlex.quote(sys.executable)
+        client.write_text("#!/bin/sh\nexport HANDOFF_LAUNCHER=\"$0\"\nexec "
+                          + shlex.quote(sys.executable)
                           + " -I -B -c " + shlex.quote(WORKER) + ' "$@"\n')
         client.chmod(0o700)
+        # Portable mode selects qwen on PATH; reuse the same synthetic worker.
+        (tools / "qwen").symlink_to(client)
         self.edit = self.repo / "example.py"
         self.edit.write_text("value = 1\n")
         self.git("init", "-q", "-b", "main")
@@ -84,17 +95,38 @@ class RunnerTest(unittest.TestCase):
     def git(self, *args):
         subprocess.run(["git", *args], cwd=self.repo, env=self.env, check=True)
 
-    def invoke(self, *args, scenario="ready", code=0):
+    def invoke(self, *args, scenario="ready", code=0, legacy=True):
         (self.repo / "scenario").write_text(scenario)
         sub = self.repo / "nested"
         sub.mkdir(exist_ok=True)
         process = subprocess.run(
-            [sys.executable, "-B", self.skill / "scripts/run.py", self.brief, *args],
+            [sys.executable, "-B", self.skill / "scripts/run.py", self.brief,
+             *(["--legacy-launcher"] if legacy else []), *args],
             cwd=sub, env=self.env, text=True, capture_output=True, timeout=8)
         self.assertEqual(process.returncode, code, process.stderr + process.stdout)
         if not process.stdout:
             return process.stderr
         return json.loads(process.stdout.splitlines()[-1])
+
+    def digest(self, identity):
+        return hashlib.sha256(
+            json.dumps(identity, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+    def profile_dirs(self):
+        root = self.home / ".config" / "qwen-handoff"
+        for directory in (self.home / ".config", root, root / "projects"):
+            directory.mkdir(parents=True, exist_ok=True)
+            directory.chmod(0o700)
+        return root / "projects"
+
+    def profile(self, name="demo", **fields):
+        """Write a private v1 profile for name under the synthetic HOME."""
+        data = dict(version=1, identity=checkout.identify(self.repo))
+        data.update(fields)
+        path = self.profile_dirs() / f"{name}.json"
+        path.write_text(json.dumps(data))
+        path.chmod(0o600)
+        return path
 
     def test_offline_environment(self):
         self.assertIsNone(shutil.which("qwen"))
@@ -181,3 +213,148 @@ class RunnerTest(unittest.TestCase):
                 self.assertEqual(event["repairs"], 0)
                 self.assertEqual(event["checks_passed"], 0)
                 self.assertEqual(self.edit.read_text(), "value = 2\n")
+
+    def test_portable_default_artifacts_and_model(self):
+        identity = checkout.identify(self.repo)
+        self.profile(model="profile-model",
+                     final_checks=[[str(self.tools / "git"), "diff", "--check"]])
+        event = self.invoke("--profile", "demo", legacy=False)
+        self.assertEqual(event["event"], "review")
+        self.assertTrue(event["qa_passed"])
+        work = self.home / ".local" / "state" / "qwen-handoff" / self.digest(identity)
+        folder = Path(event["dir"])
+        self.assertEqual(folder.parent, work / "assignments")
+        self.assertEqual(folder.stat().st_mode & 0o777, 0o700)
+        for name in ("assignments", "tmp", "logs", "scripts", "evidence", "screenshots"):
+            self.assertEqual((work / name).stat().st_mode & 0o777, 0o700)
+        self.assertFalse((self.home / ".qwen").exists())
+        args = json.loads((self.repo / "worker.json").read_text())
+        self.assertEqual(args[args.index("--model") + 1], "profile-model")
+        env = json.loads((self.repo / "worker-env.json").read_text())
+        self.assertEqual(env["HANDOFF_LAUNCHER"], str(self.tools / "qwen"))
+        self.assertEqual(env["QWEN_WORK_DIR"], str(work))
+        self.assertEqual(env["TMPDIR"], str(folder / "tmp"))
+        self.assertEqual(env["TMP"], str(folder / "tmp"))
+        self.assertEqual(env["TEMP"], str(folder / "tmp"))
+        self.assertEqual((folder / "tmp").stat().st_mode & 0o777, 0o700)
+        prompt = (self.repo / "prompt").read_text()
+        self.assertEqual(prompt, (folder / "assignment-1-1.md").read_text())
+        self.assertIn(self.brief.read_text(), prompt)
+
+    def test_portable_artifact_root_is_created_private(self):
+        identity = checkout.identify(self.repo)
+        root = self.home / "external artifacts"
+        self.profile(model="profile-model", artifact_root=str(root),
+                     final_checks=[[str(self.tools / "git"), "diff", "--check"]])
+        event = self.invoke("--profile", "demo", legacy=False)
+        self.assertEqual(event["event"], "review")
+        work = root / self.digest(identity)
+        self.assertEqual(Path(event["dir"]).parent, work / "assignments")
+        self.assertEqual(root.stat().st_mode & 0o777, 0o700)
+        self.assertEqual(work.stat().st_mode & 0o777, 0o700)
+        env = json.loads((self.repo / "worker-env.json").read_text())
+        self.assertEqual(env["QWEN_WORK_DIR"], str(work))
+        self.assertFalse((self.home / ".local").exists())
+
+    def test_portable_model_override_and_profile_guidance_go(self):
+        self.profile(model="profile-model", guidance="Follow the demo guidance.", go=True,
+                     final_checks=[[str(self.tools / "git"), "diff", "--check"]])
+        self.invoke("--profile", "demo", legacy=False)
+        args = json.loads((self.repo / "worker.json").read_text())
+        self.assertEqual(args[args.index("--model") + 1], "profile-model")
+        prompt = (self.repo / "prompt").read_text()
+        self.assertIn("Follow the demo guidance.", prompt)
+        self.assertIn((self.skill / "references" / "go.md").read_text(), prompt)
+        self.invoke("--profile", "demo", "--model", "cli-model", legacy=False)
+        args = json.loads((self.repo / "worker.json").read_text())
+        self.assertEqual(args[args.index("--model") + 1], "cli-model")
+
+    def test_portable_profile_launcher_override(self):
+        alt = self.home / "alt-bin"
+        alt.mkdir()
+        launcher = alt / "qwen-portal"
+        launcher.symlink_to(self.tools / "qwen-project")
+        self.profile(model="profile-model", launcher=str(launcher),
+                     final_checks=[[str(self.tools / "git"), "diff", "--check"]])
+        self.invoke("--profile", "demo", legacy=False)
+        env = json.loads((self.repo / "worker-env.json").read_text())
+        self.assertEqual(env["HANDOFF_LAUNCHER"], str(launcher))
+
+    def test_portable_qa_profile_argv_reaches_worker_and_supervisor(self):
+        (self.repo / "Makefile").write_text("qa:\n\t@echo tested >> checks\n")
+        self.profile(model="profile-model",
+                     checks=[[str(self.tools / "git"), "diff", "--check"]],
+                     final_checks=[[str(self.tools / "make"), "qa"],
+                                   ["/bin/echo", "kept  exactly"]])
+        event = self.invoke("--profile", "demo", scenario="qa", legacy=False)
+        self.assertEqual(event["event"], "review")
+        self.assertEqual(event["developer_qa_runs"], 1)
+        self.assertEqual(event["checks_passed"], 3)
+        self.assertEqual((self.repo / "checks").read_text().splitlines(), ["tested"] * 2)
+        folder = Path(event["dir"])
+        self.assertEqual((folder / "check-1-1-3.log").read_text(), "kept  exactly\n")
+        self.assertIn("mcp__scoped__make_qa", (self.repo / "prompt").read_text())
+        self.assertIn("mcp__scoped__make_qa", (self.repo / "worker.json").read_text())
+
+    def test_portable_profile_owns_launcher_and_commands(self):
+        self.profile(model="profile-model")
+        for extra in (["--launcher", str(self.tools / "qwen")], ["--check", "git status"],
+                      ["--final-check", "git status"], ["--legacy-launcher"]):
+            with self.subTest(extra=extra):
+                self.assertIn("a profile owns launcher and validation commands",
+                              self.invoke("--profile", "demo", *extra, code=2, legacy=False))
+        self.assertFalse((self.repo / "worker.json").exists())
+
+    def test_portable_refuses_missing_model_and_executables(self):
+        checks = [[str(self.tools / "git"), "diff", "--check"]]
+        self.profile(final_checks=checks)
+        self.assertIn("specify a nonempty --model",
+                      self.invoke("--profile", "demo", code=2, legacy=False))
+        self.profile(model="profile-model", launcher=str(self.home / "missing launcher"),
+                     final_checks=checks)
+        self.assertIn("executable cannot be inspected",
+                      self.invoke("--profile", "demo", code=2, legacy=False))
+        self.profile(model="profile-model", checks=[[str(self.home / "missing tool"), "qa"]],
+                     final_checks=checks)
+        self.assertIn("executable cannot be inspected",
+                      self.invoke("--profile", "demo", code=2, legacy=False))
+        self.assertFalse((self.repo / "worker.json").exists())
+
+    def test_portable_refuses_mismatched_identity_before_launch(self):
+        stale = checkout.identify(self.repo)
+        stale["ino"] += 1
+        self.profile(name="stale", identity=stale, model="profile-model",
+                     final_checks=[[str(self.tools / "git"), "diff", "--check"]])
+        self.assertIn("identity does not match",
+                      self.invoke("--profile", "stale", code=2, legacy=False))
+        self.assertFalse((self.repo / "worker.json").exists())
+
+    def test_portable_root_lock_beats_alternate_profile_and_artifact_root(self):
+        checks = [[str(self.tools / "git"), "diff", "--check"]]
+        external = self.home / "external artifacts"
+        self.profile(name="demo2", model="profile-model", artifact_root=str(external),
+                     final_checks=checks)
+        fd = os.open(self.repo, os.O_RDONLY | os.O_DIRECTORY)
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        try:
+            self.assertIn("already locked",
+                          self.invoke("--profile", "demo2", code=2, legacy=False))
+        finally:
+            os.close(fd)
+        self.assertFalse(external.exists())
+        self.assertFalse((self.repo / "worker.json").exists())
+
+    def test_portable_ignores_checkout_controlled_profile(self):
+        self.profile_dirs()
+        decoy = self.repo / ".config" / "qwen-handoff" / "projects"
+        decoy.mkdir(parents=True)
+        (decoy / "demo.json").write_text(json.dumps(
+            dict(version=1, identity=checkout.identify(self.repo), model="checkout-model",
+                 final_checks=[[str(self.tools / "git"), "diff", "--check"]])))
+        self.assertIn("project profile is missing",
+                      self.invoke("--profile", "demo", code=2, legacy=False))
+        self.profile(model="home-model",
+                     final_checks=[[str(self.tools / "git"), "diff", "--check"]])
+        self.invoke("--profile", "demo", legacy=False)
+        args = json.loads((self.repo / "worker.json").read_text())
+        self.assertEqual(args[args.index("--model") + 1], "home-model")
