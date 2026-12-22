@@ -208,7 +208,8 @@ developer tool. Always finish with fresh full QA. Project formatters need
 
 For a time-limited assignment, Codex resolves the cutoff and reserves
 review time before choosing `--limit`. Optional `--item`, `--total`,
-`--milestone` and `--label` describe progress in private records.
+`--milestone` and `--label` describe progress in private records. Supplying an item adds
+a local timestamp, branch, item and activity in `progress_line`.
 See [waiting and deadlines](skill/references/codex-waiting.md).
 
 ## Develop offline

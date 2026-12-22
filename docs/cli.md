@@ -97,6 +97,14 @@ See [host guidance](../skill/references/codex-waiting.md) for resolving a cutoff
   logs and assignment records. Create an empty `STOP` file in the batch
   directory to request a stop. Confirm termination before resuming.
 
+With `--item`, private status and JSON events include `progress_line`, for
+example `19:42 CST | feature/example | #7/17 | tests finished`. The timestamp
+uses the host timezone. The branch describes the verified launch identity,
+or `detached-` plus the short commit. A branch change stops the batch.
+The host supplies the number, optional total and optional activity label.
+The runner appends the phase. A finished worker still requires independent
+acceptance. A stopped worker needs review of its reason and retained edits.
+
 Guard stops report `reasoning_only`, `output_limit` or
 `repetitive_generation` with a reason to preserve edits and reassess. See
 [safeguards](safeguards.md) for thresholds and [diagnostics](diagnostics.md)

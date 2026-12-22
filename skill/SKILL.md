@@ -28,7 +28,13 @@ stable through recovery, context restoration and authorized resumption.
 Explain a revised total once. Never infer health or invent percentages.
 
 Use `--unit` for identity and optional `--item`, `--total`, `--milestone`
-and `--label` only for status. Codex owns the deadline and private
+and `--label` only for status. For numbered work, private `progress_line`
+shows local time, the launch branch, item and current activity. Check the
+live branch before reporting. A finished validation pass still awaits Codex
+acceptance. For open-ended work omit the total. For a bedtime handoff record
+remaining scope and whether overnight work was explicitly authorized. Stop
+at the agreed cutoff, preserve partial work and report unfinished checks.
+Codex owns the deadline and private
 [checkpoint](references/codex-waiting.md). Require explicit authorization
 for overnight work or resumption. Stop immediately on cancellation.
 

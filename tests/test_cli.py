@@ -10,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import checkout
@@ -204,10 +205,46 @@ class RunnerTest(unittest.TestCase):
             self.assertEqual(
                 (record["unit"], record["milestone"], record["label"]), ("stable", "M5", "private label")
             )
+            self.assertEqual(len(record["progress_line"].split(" | ")), 4)
+            self.assertIn("#7", record["progress_line"])
+            self.assertIn("private label", record["progress_line"])
+        final = json.loads((folder / "status.json").read_text())["progress_line"]
+        self.assertEqual(final, event["progress_line"])
         for name in ("worker.json", "prompt"):
-            self.assertNotIn("private label", (self.repo / name).read_text())
+            text = (self.repo / name).read_text()
+            self.assertNotIn("private label", text)
+            self.assertNotIn("progress_line", text)
+        fields = event["progress_line"].split(" | ")
+        self.assertEqual(len(fields), 4)
+        self.assertRegex(fields[0], r"^\d{2}:\d{2} \S+$")
+        self.assertEqual(fields[1], checkout.head(self.repo)[1])
+        self.assertEqual(fields[2], "#7")
+        self.assertEqual(fields[3], "private label finished")
         event = self.invoke(*self.model, *self.check, "--item", "2", "--total", "2")
         self.assertEqual(event["total"], 2)
+        self.assertEqual(event["progress_line"].split(" | ")[2], "#2/2")
+        self.assertNotIn("progress_line", (self.repo / "prompt").read_text())
+
+    def test_numbering_survives_a_real_check_failure_and_repair(self):
+        retry = self.tools / "retry"
+        retry.write_text("#!/bin/sh\nif [ ! -f ../checked ]; then : > ../checked; exit 1; fi\n")
+        retry.chmod(0o700)
+        event = self.invoke(
+            *self.model,
+            "--item",
+            "8",
+            "--unit",
+            "sample",
+            "--limit",
+            "60",
+            "--final-check",
+            shlex.quote(str(retry)),
+        )
+        self.assertEqual((event["event"], event["repairs"]), ("review", 1))
+        for attempt, outcome in enumerate(("checks_failed", "checks_passed"), 1):
+            record = json.loads((Path(event["dir"]) / f"pass-1-{attempt}.json").read_text())
+            self.assertEqual(record["progress_line"].split(" | ")[2], "#8")
+            self.assertEqual((record["item"], record["unit"], record["outcome"]), (8, "sample", outcome))
 
     def test_metadata_validation(self):
         for args in (
@@ -428,7 +465,8 @@ class RunnerTest(unittest.TestCase):
         ]:
             with self.subTest(scenario=scenario):
                 self.edit.write_text("existing work\n")
-                event = self.invoke(*self.model, *self.check, scenario=scenario, code=1)
+                event = self.invoke(*self.model, *self.check, "--item", "3", scenario=scenario, code=1)
+                self.assertTrue(event["progress_line"].endswith(" | #3 | stopped"))
                 self.assertEqual(event["event"], "attention")
                 self.assertIn(reason, event["reason"])
                 self.assertFalse(event.get("qa_passed"))
@@ -706,3 +744,39 @@ class RunnerTest(unittest.TestCase):
         self.assertEqual(event["checks_passed"], 0)
         self.assertEqual(event["repairs"], 0)
         self.assertEqual(self.edit.read_text(), "value = 2\n")
+
+
+class ProgressLineTest(unittest.TestCase):
+    """Deterministic rules of the pure local progress formatter."""
+
+    BASELINE = ("0123456789abcdef0123", "main")
+
+    def test_open_ended_item_without_total_or_label(self):
+        state = {"item": 3}
+        line = run.progress_line(state, self.BASELINE, datetime(2026, 12, 22, 9, 5, tzinfo=timezone.utc))
+        self.assertEqual(line, "09:05 UTC | main | #3 | starting")
+        self.assertEqual(state, {"item": 3})
+
+    def test_detached_head_names_the_commit(self):
+        state = {"item": 1, "total": 4, "phase": "qwen"}
+        line = run.progress_line(state, ("0123456789abcdef0123", "HEAD"), datetime(2026, 12, 22, 9, 5))
+        self.assertEqual(line.split(" | "), ["09:05 local", "detached-0123456789ab", "#1/4", "qwen"])
+
+    def test_zone_and_activity_follow_the_supplied_timestamp(self):
+        zone = timezone(timedelta(hours=5, minutes=30), "IST")
+        state = {"item": 2, "label": "M5 rollout", "phase": "format"}
+        line = run.progress_line(state, self.BASELINE, datetime(2026, 12, 22, 14, 35, tzinfo=zone))
+        self.assertEqual(line.split(" | "), ["14:35 IST", "main", "#2", "M5 rollout format"])
+
+    def test_stopped_phase_stays_distinct_from_finished(self):
+        now = datetime(2026, 12, 22, 23, 59, tzinfo=timezone.utc)
+        stopped = run.progress_line({"item": 5, "phase": "stopped"}, self.BASELINE, now)
+        self.assertEqual(stopped.split(" | ")[3], "stopped")
+        finished = run.progress_line({"item": 5, "phase": "finished"}, self.BASELINE, now)
+        self.assertEqual(finished.split(" | ")[3], "finished")
+
+    def test_bars_and_nonprintables_cannot_forge_columns(self):
+        state = {"item": 4, "label": "a|b\u200bc", "phase": "check\u00001"}
+        line = run.progress_line(state, ("abcdef012345", "fea|ture\tx"), datetime(2026, 12, 22, 8, 0))
+        self.assertEqual(line.split(" | "), ["08:00 local", "fea ture x", "#4", "a b c check 1"])
+        self.assertEqual(state["label"], "a|b\u200bc")

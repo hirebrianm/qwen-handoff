@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Include a local `progress_line` in private status and events for numbered
+  assignments, preserving the host's numbering across repairs.
+
 - Load Runner and optional registry CA bundles for GitLab image resolution,
   publication and reuse. Report TLS failures by service and cause.
 

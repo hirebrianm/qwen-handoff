@@ -15,6 +15,7 @@ import subprocess as sp
 import sys
 import tempfile
 import time
+from datetime import datetime
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -192,6 +193,29 @@ def identity():
     return checkout.head(Path.cwd())
 
 
+def _field(text):
+    """Collapse one private value into a printable field that cannot forge columns."""
+    cleaned = "".join(char if char.isprintable() and char != "|" else " " for char in str(text))
+    return " ".join(cleaned.split())
+
+
+def progress_line(state, baseline, now):
+    """Format the private local status line: time, zone, branch, item and activity.
+
+    Pure: it reads only its arguments, never Git or files, and never mutates state.
+    """
+    commit, branch = baseline
+    name = str(branch or "").strip()
+    if not name or name == "HEAD":
+        name = f"detached-{str(commit)[:12]}"
+    step = f"#{state['item']}"
+    if state.get("total"):
+        step = f"{step}/{state['total']}"
+    activity = _field(" ".join((str(state.get("label") or ""), str(state.get("phase") or "starting"))))
+    zone = _field(now.tzname() or "local")
+    return f"{now:%H:%M} {zone} | {_field(name)} | {step} | {activity}"
+
+
 def context_metrics(session):
     """Best effort per-request usage from this Qwen session, never cumulative tokens."""
     try:
@@ -317,6 +341,9 @@ class Batch:
     def publish(self, event=None, **fields):
         now = time.monotonic()
         self.state.update(fields, elapsed_s=int(now - self.start), idle_s=int(now - self.progress))
+        if self.state.get("item") is not None:
+            stamp = datetime.now().astimezone()
+            self.state["progress_line"] = progress_line(self.state, self.baseline, stamp)
         temp = self.folder / "status.tmp"
         temp.write_text(json.dumps(self.state) + "\n")
         temp.replace(self.folder / "status.json")
