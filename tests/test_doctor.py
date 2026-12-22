@@ -1,5 +1,6 @@
 """Offline regressions for the read-only portable preflight doctor."""
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -156,6 +157,11 @@ class DoctorTest(unittest.TestCase):
                 output = self.invoke("--model", "synthetic", "--launcher", value, code=1)
                 self.assertIn("fail: launcher must be an absolute normalized executable file "
                               "outside the checkout", output.splitlines())
+
+    def test_checkout_path_warning_is_fatal(self):
+        env = dict(self.env, PATH=os.pathsep.join(map(str, (self.tools, self.repo))))
+        output = self.invoke("--model", MODEL, env=env, code=1)
+        self.assertIn("PATH must exclude the checkout", output)
 
     def test_missing_validation_executable(self):
         self.profile(checks=[[str(self.base / "missing" / "checker"), "--fast"]])

@@ -46,7 +46,7 @@ def search_config(roots, log, qa=None):
         plan_args = ["--plan-file", str(path), hashlib.sha256(data).hexdigest()]
     return json.dumps({"mcpServers": {"scoped": {
         "command": sys.executable, "alwaysLoadTools": True,
-        "args": ["-I", str(Path(__file__).with_name("scoped_search.py").resolve()),
+        "args": ["-I", "-B", str(Path(__file__).with_name("scoped_search.py").resolve()),
                  *plan_args,
                  str(Path.cwd()), str(log), *map(str, roots)],
         "timeout": max(TIMEOUT * 2 + 10, qa["timeout"] + 40 if qa else 0) * 1000,
@@ -620,6 +620,7 @@ def main():
     try:
         current = checkout.identify(Path.cwd())
         root = Path(current["root"])
+        runtime.check_path(root)
         profile = {}
         if args.profile is not None:
             if args.legacy_launcher or args.launcher is not None or args.check or args.final_check:

@@ -125,7 +125,7 @@ class SearchTest(unittest.TestCase):
         requests = [dict(jsonrpc="2.0", id=i, method="tools/call",
                          params=dict(name="search", arguments=case)) for i, case in enumerate(cases)]
         output = subprocess.check_output(
-            [sys.executable, "-I", search.__file__, self.repo, self.log, self.repo],
+            [sys.executable, "-I", "-B", search.__file__, self.repo, self.log, self.repo],
             input="".join(json.dumps(r)+"\n" for r in requests), text=True, timeout=5)
         error, success = [json.loads(line)["result"] for line in output.splitlines()]
         self.assertTrue(error["isError"])

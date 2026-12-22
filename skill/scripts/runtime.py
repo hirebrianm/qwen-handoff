@@ -56,6 +56,16 @@ def _private_dir(path):
     return path
 
 
+def check_path(root):
+    """Avoid checkout-controlled helpers even for an absolute launcher or check."""
+    for entry in os.environ.get("PATH", "").split(os.pathsep):
+        path = Path(entry)
+        if not path.is_absolute():
+            raise ValueError("PATH entries must be absolute")
+        if path.is_relative_to(root) or path.resolve().is_relative_to(root):
+            raise ValueError("PATH must exclude the checkout and its subdirectories")
+
+
 def _path_launcher():
     entries = os.environ.get("PATH", "").split(os.pathsep)
     for entry in entries:

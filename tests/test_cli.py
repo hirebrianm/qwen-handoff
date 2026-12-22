@@ -89,7 +89,8 @@ class RunnerTest(unittest.TestCase):
         self.brief = self.home / "brief"
         self.brief.write_text("Update the value in example.py.")
         self.skill = self.home / "relocated skill"
-        shutil.copytree(Path(run.__file__).resolve().parents[1], self.skill)
+        shutil.copytree(Path(run.__file__).resolve().parents[1], self.skill,
+                        ignore=shutil.ignore_patterns("__pycache__"))
         tools = self.home / "bin"
         tools.mkdir()
         self.tools = tools
@@ -122,7 +123,7 @@ class RunnerTest(unittest.TestCase):
         sub = self.repo / "nested"
         sub.mkdir(exist_ok=True)
         process = subprocess.run(
-            [sys.executable, "-B", self.skill / "scripts/run.py", self.brief,
+            [sys.executable, "-I", "-B", self.skill / "scripts/run.py", self.brief,
              *(["--legacy-launcher"] if legacy else []), *args],
             cwd=sub, env=self.env, text=True, capture_output=True, timeout=8)
         self.assertEqual(process.returncode, code, process.stderr + process.stdout)
@@ -312,11 +313,24 @@ class RunnerTest(unittest.TestCase):
         self.assertEqual(event["event"], "review")
         self.assertEqual(event["developer_qa_runs"], 1)
         self.assertEqual(event["checks_passed"], 3)
+        self.assertFalse((self.skill / "scripts/__pycache__").exists())
         self.assertEqual((self.repo / "checks").read_text().splitlines(), ["tested"] * 2)
         folder = Path(event["dir"])
         self.assertEqual((folder / "check-1-1-3.log").read_text(), "kept  exactly\n")
         self.assertIn("mcp__scoped__make_qa", (self.repo / "prompt").read_text())
         self.assertIn("mcp__scoped__make_qa", (self.repo / "worker.json").read_text())
+
+    def test_checkout_on_path_refused_even_with_absolute_plan(self):
+        self.profile(model="synthetic", launcher=str(self.tools / "qwen"),
+                     final_checks=[[str(self.tools / "git"), "diff", "--check"]])
+        alias = self.home / "alias"
+        alias.symlink_to(self.repo)
+        for entry in (self.repo, alias / "bin"):
+            with self.subTest(entry=entry):
+                self.env["PATH"] = os.pathsep.join(map(str, (self.tools, entry)))
+                self.assertIn("PATH must exclude the checkout",
+                              self.invoke("--profile", "demo", legacy=False, code=2))
+        self.assertFalse((self.repo / "worker.json").exists())
 
     def test_portable_profile_owns_launcher_and_commands(self):
         self.profile(model="profile-model")

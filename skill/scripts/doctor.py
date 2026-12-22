@@ -37,7 +37,8 @@ def preflight(profile=None, model=None, launcher=None):
     """Yield (status, message) diagnostics for the checkout under the cwd."""
     try:
         identity = checkout.identify(Path.cwd())
-    except ValueError as exc:
+        runtime.check_path(Path(identity["root"]))
+    except (ValueError, OSError, RuntimeError) as exc:
         yield "fail", f"not a trusted Git checkout: {exc}"
         return
     root = Path(identity["root"])
