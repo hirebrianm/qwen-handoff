@@ -175,8 +175,8 @@ lists every option, default and common error.
 ## Develop offline
 
 Use a POSIX environment with Python 3.10+, Git (with `init -b` and `switch`),
-Make, ripgrep (`rg`) and `gofmt` on PATH. Python uses only the standard
-library. The full suite exercises real formatting against temporary Go files.
+Make and ripgrep (`rg`) on PATH. Normal tests simulate the optional formatter.
+Run `make test-integration-go` separately with real `gofmt` on PATH.
 It needs no model, credentials, Qwen installation or network connection.
 
 From the checkout root, run `make qa`. To select a Python interpreter, use

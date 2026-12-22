@@ -19,6 +19,6 @@ qa:
   stage: test
   before_script:
     - apt-get update
-    - DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends git make python3 ripgrep golang-go
+    - DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends git make python3 ripgrep
   script:
     - make qa

@@ -219,6 +219,15 @@ class DeveloperQATest(unittest.TestCase):
         self.assertEqual(target.read_text(), "package demo\n")
         self.assertEqual(other.read_text(), "package  demo\n")
 
+    def test_failed_formatter_never_runs_make(self):
+        target = self.repo / "one.go"
+        target.write_text("broken")
+        self.file.write_text("qa:\n\t@echo ran > marker\n")
+        self.plan = search.qa_plan(self.repo, ["gofmt -s -w one.go", "make qa"], False)
+        self.assertTrue(self.invoke()["isError"])
+        self.assertFalse((self.repo / "marker").exists())
+        self.assertEqual(target.read_text(), "broken")
+
     def test_only_actual_edit_requests_invalidate_last_pass(self):
         import run
         for name in ("edit", "write_file", "read_file", "mcp__scoped__make_qa"):

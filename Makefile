@@ -1,8 +1,9 @@
 PYTHON ?= python3
 
-.PHONY: help check test qa
+.PHONY: help check test qa test-integration-go
 
 help:
+	@echo 'make test-integration-go   Exercise optional real gofmt compatibility'
 	@echo 'make check   Compile Python sources in memory'
 	@echo 'make test    Run isolated offline regression tests'
 	@echo 'make qa      Run both checks'
@@ -15,3 +16,6 @@ test:
 	$(PYTHON) -I -B tests/offline.py
 
 qa: check test
+
+test-integration-go:
+	$(PYTHON) -I -B tests/offline.py --integration-go

@@ -11,8 +11,8 @@ delegation or live inference.
   development tests outside it. Use Python 3.10+ and the standard library.
   Obtain approval for new dependencies.
 - Run `make help` for targets, `make check` for syntax, `make test` for isolated
-  regressions and `make qa` for both before acceptance. Use Git, Make, ripgrep
-  and gofmt on PATH. Keep tests offline with temporary homes and checkouts,
+  regressions and `make qa` for both before acceptance. Use Git, Make and ripgrep
+  on PATH. Only `make test-integration-go` requires gofmt. Keep tests offline with temporary homes and checkouts,
   synthetic workers and synthetic session records. Exercise failure paths,
   partial edits and negative cases for each behavior change.
 - When runner options, defaults or helper commands change, update `README.md`,
