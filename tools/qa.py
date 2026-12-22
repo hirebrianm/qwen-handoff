@@ -68,7 +68,16 @@ def build(syntax_only):
     contract = runpy.run_path("install.py")
     names = contract["FILES"]
     payload = Path("skill")
-    found = set()
+    license_file = ROOT / "LICENSE"
+    if (
+        license_file.is_symlink()
+        or not license_file.is_file()
+        or license_file.stat().st_nlink != 1
+        or contract["digest"](license_file) != contract["LICENSE_SHA256"]
+        or (payload / "LICENSE").exists()
+    ):
+        sys.exit("Invalid Apache License 2.0 payload")
+    found = {"LICENSE"}
     for path in payload.rglob("*"):
         if path.is_symlink() or payload.is_symlink():
             sys.exit(f"Unsafe payload path {path}")

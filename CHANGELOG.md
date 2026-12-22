@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- License Qwen Handoff under Apache-2.0. Include the official license
+  in source archives and verified installations.
+
 - Correct the unpublished development label from `0.2.0-dev` to `0.1.0-dev`.
 
 - Include a local `progress_line` in private status and events for numbered
@@ -17,7 +20,7 @@
   to private guidance, reviewed commands and file-only formatters. Profiles
   can pin a formatter. Only explicit `--developer-format` extends it to
   developer full QA. Assessment reports now use `indicators.manifests`.
-  New installs use manifest v3 and recognize exact v1 and v2 layouts for
+  New installs use manifest v4 and recognize exact v1, v2 and v3 layouts for
   upgrade and rollback.
 
 - Run compatible GitLab pushes in one interruptible job with a reviewed

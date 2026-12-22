@@ -21,7 +21,8 @@ PRODUCT = "qwen-handoff"
 MANIFEST, BACKUP = ".qwen-handoff.json", ".qwen-handoff.backup"
 STAGING, VERSION_FILE = ".qwen-handoff.staging", "VERSION"
 DIR_MODE, FILE_MODE, MAX_SIZE = 0o700, 0o600, 8 * 1024 * 1024
-FILES = (
+LICENSE_SHA256 = "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+FILES_V3 = (
     "SKILL.md",
     "VERSION",
     "agents/openai.yaml",
@@ -40,8 +41,9 @@ FILES = (
     "scripts/workspace.py",
 )
 # Historical names are recognized only for exact upgrade and rollback manifests.
-FILES_V1 = (*FILES, "references/go.md")
-LAYOUTS = {1: FILES_V1, 2: (*FILES_V1, "scripts/go_compat.py"), 3: FILES}
+FILES_V1 = (*FILES_V3, "references/go.md")
+FILES = (*FILES_V3, "LICENSE")
+LAYOUTS = {1: FILES_V1, 2: (*FILES_V1, "scripts/go_compat.py"), 3: FILES_V3, 4: FILES}
 
 
 def refuse(message):
@@ -59,12 +61,17 @@ def digest(path):
     return hashlib.sha256(data).hexdigest()
 
 
+def source_file(name):
+    """The single canonical license lives next to the installer."""
+    return SOURCE.parent / name if name == "LICENSE" else SOURCE / name
+
+
 def check_source():
     if SOURCE.is_symlink() or not SOURCE.is_dir():
         refuse(f"source tree missing or unsafe: {SOURCE}")
     hashes = {}
     for name in FILES:
-        path = SOURCE / name
+        path = source_file(name)
         if path.parent.is_symlink():
             refuse(f"symlinked source directory refused: {path.parent}")
         try:
@@ -78,6 +85,8 @@ def check_source():
         if info.st_size > MAX_SIZE:
             refuse(f"file exceeds size limit: {path}")
         hashes[name] = digest(path)
+    if hashes["LICENSE"] != LICENSE_SHA256:
+        refuse("unexpected Apache License 2.0 text")
     return hashes
 
 
@@ -163,6 +172,8 @@ def load_manifest(root):
     for sha in files.values():
         if not isinstance(sha, str) or len(sha) != 64 or any(c not in "0123456789abcdef" for c in sha):
             refuse(f"malformed hash in manifest: {path}")
+    if version_field == 4 and files["LICENSE"] != LICENSE_SHA256:
+        refuse("unexpected license hash in manifest")
     return data
 
 
@@ -219,12 +230,12 @@ def write_tree(root, hashes):
     for name in FILES:
         target = root / name
         target.parent.mkdir(parents=True, mode=DIR_MODE, exist_ok=True)
-        shutil.copyfile(SOURCE / name, target)
+        shutil.copyfile(source_file(name), target)
         os.chmod(target, FILE_MODE)
     skill_version = (SOURCE / VERSION_FILE).read_text().strip()
     if not skill_version:
         refuse(f"source VERSION is empty: {SOURCE / VERSION_FILE}")
-    payload = {"version": 3, "product": PRODUCT, "skill_version": skill_version, "files": hashes}
+    payload = {"version": 4, "product": PRODUCT, "skill_version": skill_version, "files": hashes}
     handle = os.open(root / MANIFEST, os.O_WRONLY | os.O_CREAT | os.O_EXCL, FILE_MODE)
     with os.fdopen(handle, "w", encoding="utf-8") as stream:
         json.dump(payload, stream, indent=1, sort_keys=True)

@@ -24,6 +24,7 @@ BACKUP = ".qwen-handoff.backup"
 STAGING = ".qwen-handoff.staging"
 MANIFEST = ".qwen-handoff.json"
 REAL_SOURCE_FILES = {
+    "LICENSE",
     "SKILL.md",
     "VERSION",
     "agents/openai.yaml",
@@ -56,6 +57,9 @@ class FakeSource:
     def __init__(self, root, version="0.2.0-dev"):
         self.root = root
         for name in sorted(REAL_SOURCE_FILES):
+            if name == "LICENSE":
+                shutil.copyfile(REPO / name, self.root.parent / name)
+                continue
             path = self.root / name
             path.parent.mkdir(parents=True, exist_ok=True)
             if name == "VERSION":
@@ -277,7 +281,7 @@ class InstallTest(unittest.TestCase):
         self.assertEqual((code, err), (0, ""))
         self.assertIn("installed", out)
         manifest = self.manifest()
-        self.assertEqual(manifest["version"], 3)
+        self.assertEqual(manifest["version"], 4)
         self.assertEqual(manifest["product"], "qwen-handoff")
         self.assertEqual(manifest["skill_version"], "0.2.0-dev")
         self.assertEqual(set(manifest["files"]), REAL_SOURCE_FILES)
@@ -369,6 +373,9 @@ class InstallTest(unittest.TestCase):
     def test_second_layout_upgrade_and_rollback(self):
         self.previous_layout(2, ["references/go.md", "scripts/go_compat.py"])
 
+    def test_third_layout_upgrade_and_rollback(self):
+        self.previous_layout(3, [])
+
     def previous_layout(self, version, retired):
         self.assertEqual(self.apply_install()[0], 0)
         data = self.manifest()
@@ -376,23 +383,29 @@ class InstallTest(unittest.TestCase):
         data["version"] = version
         path.write_text(json.dumps(data))
         self.assertEqual(self.run_cli(["status", "--dest", str(self.dest)])[0], 1)
+        del data["files"]["LICENSE"]
+        (self.dest / "LICENSE").unlink()
         for name in retired:
             file = self.dest / name
             file.write_text("historical content")
             file.chmod(0o600)
             data["files"][name] = self.install.digest(file)
-        for bad in (3 - version, True, 1.0, 3, 4):
+        for bad in (True, 1.0, 1, 2, 3, 4, 5):
+            if type(bad) is int and bad == version:
+                continue
             path.write_text(json.dumps(dict(data, version=bad)))
             self.assertEqual(self.run_cli(["upgrade", "--dest", str(self.dest), "--apply"])[0], 1)
             self.assertFalse(self.backup.exists())
         path.write_text(json.dumps(data))
         self.assertEqual(self.run_cli(["upgrade", "--dest", str(self.dest), "--apply"])[0], 0)
         self.assertEqual(self.manifest(self.backup), data)
-        self.assertEqual(self.manifest()["version"], 3)
+        self.assertEqual(self.manifest()["version"], 4)
+        self.assertEqual((self.dest / "LICENSE").read_bytes(), (REPO / "LICENSE").read_bytes())
         for name in retired:
             self.assertFalse((self.dest / name).exists())
         self.assertEqual(self.run_cli(["rollback", "--dest", str(self.dest), "--apply"])[0], 0)
         self.assertEqual(self.manifest(), data)
+        self.assertFalse((self.dest / "LICENSE").exists())
         for name in retired:
             self.assertEqual((self.dest / name).read_text(), "historical content")
         self.assertEqual(self.run_cli(["status", "--dest", str(self.dest)])[0], 0)
@@ -417,6 +430,25 @@ class InstallTest(unittest.TestCase):
         self.assertIn("installed 0.2.0-dev verified", self.run_cli(["status", "--dest", str(self.dest)])[1])
         self.assertEqual(profile.read_bytes(), saved)
         self.assertEqual(stat.S_IMODE(profile.stat().st_mode), 0o600)
+
+    def test_license_missing_or_modified_refuses_installation(self):
+        license_file = self.source.root.parent / "LICENSE"
+        license_file.unlink()
+        self.assertEqual(self.apply_install()[0], 1)
+        license_file.write_bytes(b"partial license")
+        self.assertEqual(self.apply_install()[0], 1)
+        self.assertFalse(self.dest.exists())
+
+    def test_license_tampering_blocks_removal_even_with_updated_hash(self):
+        self.assertEqual(self.apply_install()[0], 0)
+        license_file = self.dest / "LICENSE"
+        license_file.write_text("replacement")
+        self.assertEqual(self.run_cli(["status", "--dest", str(self.dest)])[0], 1)
+        manifest = self.manifest()
+        manifest["files"]["LICENSE"] = self.install.digest(license_file)
+        (self.dest / MANIFEST).write_text(json.dumps(manifest))
+        self.assertEqual(self.run_cli(["uninstall", "--dest", str(self.dest), "--apply"])[0], 1)
+        self.assertTrue(self.dest.exists())
 
     def test_upgrade_refuses_unrecognized_tree(self):
         self.dest.mkdir(mode=0o700)
@@ -653,6 +685,7 @@ class InstallTest(unittest.TestCase):
         # installer from an owned temporary copy, as required for installation.
         installer = self.base / "install.py"
         shutil.copyfile(INSTALL_PY, installer)
+        shutil.copyfile(REPO / "LICENSE", self.base / "LICENSE")
         shutil.copytree(
             REPO / "skill", self.base / "skill", symlinks=True, ignore=shutil.ignore_patterns("__pycache__")
         )
@@ -665,7 +698,8 @@ class InstallTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertTrue((self.dest / "SKILL.md").is_file())
         for name in REAL_SOURCE_FILES:
-            self.assertEqual((self.dest / name).read_bytes(), (REPO / "skill" / name).read_bytes())
+            source = REPO if name == "LICENSE" else REPO / "skill"
+            self.assertEqual((self.dest / name).read_bytes(), (source / name).read_bytes())
         result = subprocess.run(
             [sys.executable, "-I", "-B", str(installer), "status", "--dest", str(self.dest)],
             capture_output=True,

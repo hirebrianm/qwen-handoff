@@ -135,6 +135,7 @@ if probe.read_text() != "import os\n":
 probe.unlink()
 config.write_text(original_config)
 inject("skill/scripts/doctor.py", "n: int = 'x'\n", "typecheck", "Incompatible types")
+inject("LICENSE", "truncated", "build", "Invalid Apache License 2.0 payload")
 inject("skill/VERSION", "bad", "build", "Invalid skill version")
 (root / "skill" / "extra").write_text("extra")
 exercise("build", "Installer payload mismatch")

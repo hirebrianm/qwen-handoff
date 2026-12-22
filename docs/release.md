@@ -2,8 +2,10 @@
 
 The proposed first candidate is v0.1.0-rc.1, followed by v0.1.0 as the
 first public release if approved. The checkout remains a development snapshot.
-Publication, distribution terms and operational migration require
-separate owner decisions.
+Publication and operational migration require separate owner decisions.
+The project uses the [Apache License 2.0](../LICENSE) (SPDX `Apache-2.0`).
+
+Copyright 2026 Brian McGowan
 
 ## Draft release notes
 
@@ -23,8 +25,8 @@ where the developer QA tool applies, followed by independent validation.
   explicit file approvals and opt in separately for developer formatting.
   Assessment consumers should read `indicators.manifests` in place of
   `go`, `python` and `generic`.
-- The [installer](installation.md) writes manifest v3 and recognizes exact
-  v1 and v2 trees for upgrade and rollback. The earlier `0.2.0-dev` label
+- The [installer](installation.md) writes manifest v4 and recognizes exact
+  v1, v2 and v3 trees for upgrade and rollback. The earlier `0.2.0-dev` label
   was never released. Use the normal verified upgrade procedure even
   though the corrected number is lower. Preserve the original profiles.
 - GitLab uses digest-pinned QA with separate protected maintenance.
@@ -39,7 +41,7 @@ where the developer QA tool applies, followed by independent validation.
 ## Proposed owner checklist
 
 1. Review the full diff, project identity, [changelog](../CHANGELOG.md),
-   distribution rights and version proposal. Keep private profiles, TLS
+   attributions and version proposal. Keep private profiles, TLS
    files, settings, archives and operator records outside the repository.
 2. If the candidate is approved, prepare a separate version change. Set
    `skill/VERSION` to `0.1.0-rc.1`. Update the version sentences in
@@ -66,6 +68,20 @@ where the developer QA tool applies, followed by independent validation.
    the digest, checks and exact commit for the owner's publication review.
    An archive lacks Git history. Run Git-dependent checks in the clean clone.
 
+## License and attribution checks
+
+Check that `LICENSE` at the archive root and in a fresh installation matches
+the [official text](https://www.apache.org/licenses/LICENSE-2.0.txt) byte for
+byte. Compare the installed file using `cmp LICENSE "$DEST/LICENSE"`.
+Verify the README and installed skill attribution and SPDX identifier.
+
+The current source and skill payload do not bundle the external client,
+models, development wheels or container images. No upstream NOTICE file
+was identified for inclusion. Review any newly bundled material before
+release. Preserve applicable attribution and notices under
+[section 4 of the license](https://www.apache.org/licenses/LICENSE-2.0).
+If a dependency is redistributed, check its own terms.
+
 ## Reproducible source archive proposal
 
 Use the same Git version, full reviewed commit and prefix in two clean
@@ -86,6 +102,7 @@ GIT_ATTR_NOSYSTEM=1 git -c core.attributesFile=/dev/null -c tar.umask=0022 archi
   --format=tar --prefix="$name/" "$commit" > "$out/$name.tar"
 (cd "$out" && shasum -a 256 "$name.tar" > "$name.tar.sha256")
 tar -tf "$out/$name.tar"
+tar -xOf "$out/$name.tar" "$name/LICENSE" | cmp LICENSE -
 printf '%s\n' "$out"
 ```
 

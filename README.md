@@ -18,6 +18,7 @@ That lets me focus my time with Codex on design decisions and review. You can
 use a local model or another compatible Qwen Code backend.
 
 ![GitHub Actions QA](https://github.com/hirebrianm/qwen-handoff/actions/workflows/qa.yml/badge.svg?branch=main)
+[![Apache 2.0 license](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
 
 I recommend documenting repeatable Make targets such as `make build`,
 `make test` and `make qa`. Developers and AI workers can use the same
@@ -273,6 +274,14 @@ groups.
 ## Project status
 
 GitLab is authoritative. GitHub is the public mirror. Broader compatibility
-tests and release review are pending. No license has been selected or granted
-for public distribution. This independent project has no affiliation with or
-endorsement from OpenAI or the Qwen team.
+tests and release review are pending. This independent project has no
+affiliation with or endorsement from OpenAI or the Qwen team.
+
+## License
+
+Copyright 2026 Brian McGowan
+
+Qwen Handoff is licensed under the [Apache License 2.0](LICENSE).
+The installer includes the license with the skill.
+
+SPDX-License-Identifier: Apache-2.0

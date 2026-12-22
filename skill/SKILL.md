@@ -194,3 +194,11 @@ missing evidence and overlapping times. Separate measured reasoning from
 estimated residual output, which can include tools. Never infer savings or
 budget exhaustion without evidence. Keep source, prompts, secrets, transcripts
 and reasoning text out of metrics and Git.
+
+## License
+
+Copyright 2026 Brian McGowan
+
+SPDX-License-Identifier: Apache-2.0
+
+See LICENSE in the installed skill directory or the source repository root.
