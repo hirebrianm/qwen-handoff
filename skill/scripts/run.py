@@ -286,7 +286,8 @@ class Batch:
     def audit(self):
         if not hasattr(self.args, "checkout"):
             return None
-        if checkout.identify(Path.cwd()) != self.args.checkout or identity() != self.baseline:
+        bound, revision = checkout.observe(Path.cwd())
+        if bound != self.args.checkout or revision != self.baseline:
             raise Stop("Git HEAD or branch changed during batch")
         current = workspace.snapshot(Path.cwd())
         changed = workspace.changes(self.args.initial, current)

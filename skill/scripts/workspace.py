@@ -49,6 +49,7 @@ PROTECTED_ROOT = (
     "pnpm-lock.yaml",
     "requirements.txt",
     "Dockerfile.qa",
+    "Dockerfile.qa.dockerignore",
     ".gitlab-ci.yml",
     ".github/workflows/qa.yml",
 )

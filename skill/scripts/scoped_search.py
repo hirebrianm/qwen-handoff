@@ -322,9 +322,10 @@ def qa_plan(repo, checks, inspect_first, *, rules=None, bound=None, timeout=120)
 
 def checked_state(repo, plan):
     if plan["checkout"]:
-        if checkout.identify(repo) != plan["checkout"]:
+        bound, revision = checkout.observe(repo)
+        if bound != plan["checkout"]:
             raise ValueError("checkout changed during validation")
-        if list(checkout.head(repo)) != plan["git"]:
+        if list(revision) != plan["git"]:
             raise ValueError("Git HEAD or branch changed during validation")
     state = workspace.snapshot(repo)
     workspace.verify(state, plan["rules"])

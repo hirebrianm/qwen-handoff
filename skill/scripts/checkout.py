@@ -93,11 +93,21 @@ def _rev_parse(cwd, *flags, count=None):
 
 
 def head(root):
-    return (_rev_parse(root, "HEAD")[0], _rev_parse(root, "--abbrev-ref", "HEAD", count=1)[0])
+    commit, branch = _rev_parse(root, "HEAD", "--abbrev-ref", "HEAD", count=2)
+    return commit, branch
 
 
 def identify(path):
     """Return the canonical identity dict for the checkout containing ``path``."""
+    return _observe(path, False)[0]
+
+
+def observe(path):
+    """Read identity and both HEAD fields in the same Git process."""
+    return _observe(path, True)
+
+
+def _observe(path, require_head):
     try:
         path = os.fspath(path)
     except TypeError:
@@ -107,12 +117,20 @@ def identify(path):
     if not os.path.isdir(path):
         raise ValueError(f"not a directory: {path}")
     root = os.path.realpath(path)
-    inside, bare = _rev_parse(root, "--is-inside-work-tree", "--is-bare-repository")
+    flags = [
+        "--is-inside-work-tree",
+        "--is-bare-repository",
+        "--show-toplevel",
+        "--git-dir",
+        "--git-common-dir",
+    ]
+    if require_head:
+        flags.extend(("HEAD", "--abbrev-ref", "HEAD"))
+    inside, bare, top, git_dir, common, *revision = _rev_parse(root, *flags, count=7 if require_head else 5)
     if bare == "true":
         raise ValueError("bare repository has no checkout root")
     if inside != "true":
         raise ValueError("path is not inside a work tree")
-    top, git_dir, common = _rev_parse(root, "--show-toplevel", "--git-dir", "--git-common-dir")
     for value in (top, git_dir, common):
         if not value.startswith("/") or os.path.normpath(value) != value:
             raise ValueError(f"git returned a non-canonical path: {value}")
@@ -130,7 +148,7 @@ def identify(path):
         "ino": top_info.st_ino,
         "git_dev": git_info.st_dev,
         "git_ino": git_info.st_ino,
-    }
+    }, tuple(revision)
 
 
 @contextlib.contextmanager

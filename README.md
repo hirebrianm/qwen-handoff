@@ -211,7 +211,7 @@ make qa
 See [development](docs/development.md) for environment selection, coverage
 limits and diagnostics. Ordinary QA is offline and uses a simulated formatter.
 
-GitLab CI and GitHub Actions are configured for the same offline suite.
+GitLab CI and GitHub Actions use the [same offline QA contract](docs/ci.md).
 The offline suite has been exercised on macOS and in an Ubuntu 24.04
 container. Check the CI result for the specific commit you intend to use.
 Native Windows lacks required POSIX facilities such as `fcntl` and process

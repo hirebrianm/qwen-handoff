@@ -86,6 +86,14 @@ class CheckoutTest(unittest.TestCase):
             with self.subTest(path=path), self.assertRaises(ValueError):
                 checkout.identify(path)
 
+    def test_combined_observation_matches_independent_queries(self):
+        expected = (checkout.identify(self.repo), checkout.head(self.repo))
+        self.assertEqual(checkout.observe(self.repo), expected)
+        self.git("switch", "-q", "--detach")
+        bound, revision = checkout.observe(self.repo)
+        self.assertEqual(bound, expected[0])
+        self.assertEqual(revision, (expected[1][0], "HEAD"))
+
     def test_bare_repository_is_refused(self):
         bare = self.base / "bare.git"
         subprocess.run(["git", "init", "-q", "--bare", str(bare)], check=True)

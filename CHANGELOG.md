@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Added a digest-selectable GitLab image with bootstrap fallback, updated
+  GitHub checkout to v7 and combined repeated Git identity queries.
+
 - Added optional progress metadata, a host deadline helper and checks before
   retries and review using the original monotonic budget.
 
