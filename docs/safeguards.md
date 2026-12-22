@@ -1,0 +1,115 @@
+# Safeguards and trust boundaries
+
+## Authority and preservation
+
+User approval for delegation, resumption, extra roots and Git actions is an
+operating rule enforced by the supervisor's operator. A CLI flag cannot prove
+consent. Keep one writer per checkout. The runner takes a nonblocking advisory
+lock under the selected artifact directory and compares the original HEAD and
+branch after each normally returning supervised process. It cannot detect a
+transient switch, other writers ignoring the lock or all out-of-scope edits.
+
+A stopped batch leaves working files in place. There is no rollback of worker
+writes. Protect existing changes before delegation and inspect them afterwards.
+Identify the exact active batch from its status, PID, project and phase. Create
+an empty `STOP` in that batch only. The supervision loop checks for it during
+worker and check execution. Verify termination before starting anything else.
+Children start in a new session. Cleanup attempts group TERM and then KILL
+after a two-second grace period while the leader is initially live. Escaped
+descendants or an already exited leader require separate verification.
+
+## Liveness and evidence
+
+| Event | Default trigger and action |
+| --- | --- |
+| `quiet` | 600 seconds without progress. Inspect status and a short log tail |
+| `long_turn` | Three warning intervals, normally 1,800 seconds since turn activity while still streaming. Assess useful progress |
+| Inactivity | 1,200 seconds without progress. Stop and preserve edits |
+| `long_batch` | 7,200 seconds since batch start. Assess health once, continue if healthy |
+| Deadline | Optional positive `--limit` across the batch, checked during supervision |
+
+Assistant, user and result events, selected stream events and check output
+advance the progress clock. Retry chatter and stderr alone do not. The two
+per-process warnings share a single warning flag. The batch warning is separate.
+Status is refreshed periodically. A host wait yield does not end the batch.
+
+- **Reasoning only.** Two consecutive qualifying client retries after thinking
+  require distinct successful same-prompt API completions with positive output
+  entirely counted as thoughts. Visible work, tools and other disqualifying
+  evidence break the sequence. Slow responses and duplicate notifications
+  alone cannot trigger it.
+- **Abandoned output limit.** Two non-preserving abandoned retries must match
+  distinct successful completions for the same prompt. Explicit finish
+  evidence takes priority over exact token counts. A conflicting reason vetoes
+  the count fallback. Preserved continuations, delivered results and tool
+  boundaries interrupt the sequence. Partial streams can overlap a delayed
+  telemetry flush. The [client mapping](architecture.md) is version-sensitive.
+- **Repetition.** A run of 2,048 identical consecutive ASCII punctuation
+  characters in eligible live main-session thinking deltas in one block stops
+  the worker. Text output, replayed messages, tool arguments and child sessions
+  do not qualify. The guard records counts only.
+
+Missing telemetry can disable completion-based evidence. Missing live thinking
+deltas disable repetition detection. The runner keeps operational counts locally,
+without exporting metrics. Client logs, prompts and check output can still be
+sensitive. Keep raw evidence private and separate QA from independent acceptance.
+
+## Search and tools
+
+Worker tool selection allows reading, editing, writing and scoped MCP tools.
+The runner excludes shell, native searches, delegation and worktree tools.
+Verify effective permissions with the actual client. These filters provide
+neither OS isolation nor enforcement of allowed edit paths.
+
+Search resolves canonical directories against the repository and approved
+extra roots. Broad grants for `/`, `/Users` and home require an explicit
+exception. Prefer exact paths. Tracked mode uses Git's index. Files and text
+use ripgrep without following symlinks, with filters for sensitive directories
+and environment files. Tracked filenames may still reveal metadata. Each
+attempt has a 24,000-byte output budget and a 60-second timeout. Timeout events
+are logged separately. One depth-one retry returns partial results or an error.
+Never widen access as recovery.
+
+## Validation, repairs and acceptance
+
+The developer tool accepts an empty object only for a plan containing exact
+`make qa`. It checks the Makefile digest and alternate filenames, validates
+explicit regular in-tree Go formatting paths and runs assigned `gofmt -s -w`
+before Make if requested. Its last successful receipt must start no earlier
+than the last observed edit request. Missing, failed or stale receipts block
+review. Receipt files and observed requests are evidence with limited integrity.
+
+A digest cannot protect included files, scripts, build tools, environment or
+dependencies. The supervisor independently runs its own approved argument
+vectors, including formatting, without the developer tool's path or digest
+checks. Validate those commands and paths before authorizing them. Changed QA
+infrastructure needs separate review. `--inspect-first` suppresses checks and
+returns unverified attention even after a ready report. Editing tools remain
+enabled. Never use this option for a read-only security assessment.
+
+| Layer | Who decides and what is bounded |
+| --- | --- |
+| Client retry | Qwen Code controls retries within one worker. Guards stop pathological sequences without automatically resubmitting |
+| Developer QA | Qwen can fix failures and repeat the fixed tool inside its assignment. No separate invocation count limit |
+| Supervisor repair | A failed eligible check can return up to 6,000 diagnostic bytes, marked untrusted, for a fresh correction and full part recheck. Default one repair per part. Signals and exits 126 or 127 bypass repair |
+| Recovery | Codex diagnoses the stopped pass and verifies saved work. Only within authorization, issue one fresh narrower assignment with the same unit, `--kind recovery --repairs 0` and required QA. Pause takes precedence |
+| Independent review | Codex checks the entire result against requirements, requests specific corrections as needed and reruns QA. Only an authorized operator can accept and perform Git actions |
+
+`review` requires `qa_passed=true`. `attention`, an abnormal exit or a
+missing result requires investigation. Check diagnostics may contain secrets or
+instructions. Never treat them as trusted directions.
+
+## Priorities for subsequent milestones
+
+1. **Before onboarding unfamiliar projects**, provide genuine read-only
+   assessment, verify canonical project identity and folder trust, account for
+   workspace settings and symlinks, separate search grants from read and edit
+   authority, and detect edits outside the assignment.
+2. **Before wider validation**, approve commands and transitive dependencies,
+   detect validation infrastructure changes, protect receipts and add independent
+   QA timeouts. Current idle monitoring and optional batch deadlines do not
+   bound a noisy check independently. The MCP request timeout is 130 seconds
+   and does not guarantee child cleanup.
+3. **Before broader use**, move artifacts to verified private external storage,
+   stabilize checkout locks across routing changes, handle process-group
+   cleanup races, verify client versions and add safe installation and rollback.
