@@ -26,3 +26,12 @@ root and per-worktree Git directory. Branches and detached HEAD states can
 change between assignments. Linked worktrees need separate profiles. Moving
 or replacing a checkout requires reassessment. Device or inode reuse is
 possible, so this check does not authenticate repository contents.
+
+Portable runtime helpers select an explicit absolute launcher or look for
+`qwen` on PATH. Use trusted absolute PATH entries outside the checkout.
+The default artifact base is `~/.local/state/qwen-handoff/`. Each checkout
+gets a directory named by a SHA-256 digest of its identity. Use a private
+artifact base outside the project and Git metadata. Symlinked components
+and writable non-sticky ancestor directories are refused. The launcher
+inherits client settings, a private `QWEN_WORK_DIR` and per-batch temporary
+storage. A custom wrapper must honor these settings.

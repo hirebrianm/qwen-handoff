@@ -1,0 +1,147 @@
+"""Portable worker-launch support: launcher resolution, private work areas, safe environments.
+
+``executable`` validates the configured ``qwen`` launcher or finds one on PATH
+without running it. ``work_directory`` maps a checkout identity onto a private
+per-checkout artifact area outside the checkout and its Git directories.
+``worker_environment`` returns a sanitized copy of the environment for one batch.
+"""
+import hashlib
+import json
+import os
+from pathlib import Path
+import stat
+
+WORK_DIRS = ("assignments", "tmp", "logs", "scripts", "evidence", "screenshots")
+DEFAULT_BASE = ".local/state/qwen-handoff"
+
+
+def _lstat(path):
+    try:
+        return os.lstat(path)
+    except FileNotFoundError:
+        return None
+
+
+def _safe_components(path):
+    """Reject symlinked components and group or other writable non-sticky ancestors."""
+    for part in [*reversed(Path(path).parents), Path(path)]:
+        info = _lstat(part)
+        if info is None:
+            continue
+        if stat.S_ISLNK(info.st_mode):
+            raise ValueError(f"refusing symlinked path component: {part}")
+        if (stat.S_ISDIR(info.st_mode) and info.st_mode & 0o022
+                and not info.st_mode & stat.S_ISVTX):
+            raise ValueError(f"refusing group or other writable ancestor: {part}")
+
+
+def _private_dir(path):
+    """Create missing components 0700; existing directories are verified, never chmodded."""
+    path = Path(path)
+    _safe_components(path)
+    missing = []
+    current = path
+    while _lstat(current) is None:
+        missing.append(current)
+        current = current.parent
+    for part in reversed(missing):
+        try:
+            os.mkdir(part, 0o700)
+        except OSError as exc:
+            raise ValueError(f"cannot create work directory {part}: {exc.strerror or exc}") from None
+    info = _lstat(path)
+    if (info is None or not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid()
+            or info.st_mode & 0o077):
+        raise ValueError(f"must be a directory owned 0700 by the current user: {path}")
+    return path
+
+
+def _path_launcher():
+    entries = os.environ.get("PATH", "").split(os.pathsep)
+    for entry in entries:
+        if not entry.startswith("/"):
+            raise ValueError(f"PATH entries must be absolute: {entry}")
+    for entry in entries:
+        candidate = os.path.join(entry, "qwen")
+        if os.path.lexists(candidate):
+            return candidate
+    raise ValueError("qwen launcher not found on PATH")
+
+
+def executable(configured=None, *, root):
+    """Return an absolute path to the qwen launcher; never run it.
+
+    A configured value must be an absolute normalized path. Without one, ``qwen``
+    (never ``qwen-project``) is selected from absolute PATH entries. Symlinks are
+    resolved for validation but the original path is preserved for launching.
+    """
+    if configured is None:
+        configured = _path_launcher()
+    try:
+        path = os.fspath(configured)
+    except TypeError:
+        raise ValueError("configured executable must be a string or path-like") from None
+    if not isinstance(path, str) or not path.startswith("/") or "\0" in path:
+        raise ValueError("configured executable must be an absolute path")
+    if path.startswith("//") or os.path.normpath(path) != path:
+        raise ValueError("executable path must be normalized")
+    if Path(path).resolve().is_relative_to(root) or Path(path).is_relative_to(root):
+        raise ValueError(f"executable is inside the current checkout: {path}")
+    try:
+        info = os.stat(path)
+    except OSError as exc:
+        raise ValueError(f"executable cannot be inspected: {exc.strerror or exc}") from None
+    if not stat.S_ISREG(info.st_mode) or not os.access(path, os.X_OK):
+        raise ValueError(f"executable must be a regular executable file: {path}")
+    return path
+
+
+def work_directory(identity, artifact_root=None):
+    """Return the prepared private work directory for one checkout identity.
+
+    The per-checkout directory is named by the sha256 of the sorted canonical
+    identity JSON under the base, isolating checkouts without name routing.
+    """
+    try:
+        protected = [identity[key] for key in ("root", "git_dir", "common_dir")]
+    except (TypeError, KeyError):
+        raise ValueError("identity must be the dict returned by checkout.identify") from None
+    for value in protected:
+        if not isinstance(value, str) or not value.startswith("/"):
+            raise ValueError("identity paths must be absolute strings")
+    if artifact_root is None:
+        base = Path.home().resolve() / DEFAULT_BASE
+    else:
+        base = Path(os.fspath(artifact_root))
+        if not base.is_absolute():
+            raise ValueError("artifact_root must be an absolute path")
+        base = Path(os.path.normpath(base))
+    for value in protected:
+        if base.is_relative_to(value) or Path(value).is_relative_to(base):
+            raise ValueError("artifact root overlaps the checkout or its Git directories")
+    _private_dir(base)
+    digest = hashlib.sha256(
+        json.dumps(identity, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    work = _private_dir(base / digest)
+    for name in WORK_DIRS:
+        _private_dir(work / name)
+    return work
+
+
+def worker_environment(work, batch):
+    """Return a sanitized COPY of the environment for one worker batch.
+
+    Inherited ``GIT_*`` overrides and shell startup variables are dropped; the
+    global environment is never mutated.
+    """
+    env = {key: value for key, value in os.environ.items()
+           if not key.startswith("GIT_") and key not in ("BASH_ENV", "ENV")}
+    env["QWEN_WORK_DIR"] = str(work)
+    try:
+        batch = Path(os.fspath(batch))
+    except TypeError:
+        raise ValueError("batch must be a string or path-like") from None
+    tmp = _private_dir(batch / "tmp")
+    for key in ("TMPDIR", "TMP", "TEMP"):
+        env[key] = str(tmp)
+    return env
