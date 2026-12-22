@@ -62,3 +62,19 @@ A nonblocking advisory lock on the canonical checkout directory spans the
 batch independently of profile or artifact location. Different worktrees
 have distinct locks. Use a local filesystem supporting directory flock.
 Older supervisors cannot observe this lock. Never mix active versions.
+
+## Validation compatibility
+
+Version 1 stays valid. A project owns its build and read-only checks.
+Choose [reviewed vectors](onboarding.md#consumer-make-workflow) with
+absolute programs outside the checkout. Approve Make targets separately.
+The optional `qa-fast` command must precede full `qa` with the same Make
+executable. Other build systems need no Make tool. Only the supervisor
+executes generic vectors. No profile field grants a shell.
+
+The optional `go` boolean and CLI `--go` only add guidance. Preserve safe
+`gofmt -s -w FILE...` vectors before full verification. Move output caches
+outside the workspace and replace blanket formatting with read-only
+checks. For another write formatter use a separate direct CLI plan with
+explicit files. Never modify an existing profile automatically. The
+opt-in legacy wrapper still needs independent inventory and storage checks.

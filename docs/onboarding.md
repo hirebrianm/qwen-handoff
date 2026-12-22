@@ -66,7 +66,55 @@ whose first element must be an absolute normalized path. Placeholders below
 stand in for values you must read from your own assessment report and
 verified tool locations. Keep secrets out of profiles and guidance.
 
-### Go example (`example-go.json`)
+### Consumer Make workflow
+
+Use repeatable targets for setup, build, quick checks and complete QA.
+Make the default build useful and list the targets in help. Humans and
+agents can then repeat the same build during onboarding, development,
+QA builds, CI and independent review. Keep setup explicit and separate.
+Write build products and caches outside the checkout. Give each failed
+check a nonzero exit and a short diagnostic naming the failing input.
+For a small Python consumer, one possible reviewed Makefile is below.
+
+```makefile
+.DEFAULT_GOAL := build
+.PHONY: help build qa-fast qa
+help:
+	@echo 'build  qa-fast  qa'
+build:
+	python3 -I -B -c 'import pathlib; p=pathlib.Path("app.py"); compile(p.read_bytes(), str(p), "exec")'
+qa-fast: build
+	ruff check --no-cache app.py tests
+qa: qa-fast
+	python3 -B -m unittest discover -s tests
+```
+
+Use the verified identity and model as in the Python profile below.
+For that reviewed consumer, replace the validation fields with these
+approved vectors. Omit the quick vector if only full QA is approved.
+
+```json
+{
+  "checks": [["/example/bin/make", "qa-fast"]],
+  "final_checks": [["/example/bin/make", "qa"]]
+}
+```
+
+In a consumer without Make, approve the equivalent vectors directly.
+Only the supervisor runs these. Replace examples with the actual project
+commands. Protect additional scripts and configuration explicitly.
+
+```json
+{
+  "checks": [
+    ["/example/bin/python3", "-I", "-B", "-c", "import pathlib; p=pathlib.Path('app.py'); compile(p.read_bytes(), str(p), 'exec')"],
+    ["/example/bin/ruff", "check", "--no-cache", "app.py", "tests"]
+  ],
+  "final_checks": [["/example/bin/python3", "-B", "-m", "unittest", "discover", "-s", "tests"]]
+}
+```
+
+### Optional Go example (`example-go.json`)
 
 ```json
 {
@@ -102,7 +150,7 @@ verified tool locations. Keep secrets out of profiles and guidance.
     "git_ino": 123
   },
   "model": "<APPROVED_MODEL_NAME>",
-  "final_checks": [["/example/bin/python3", "-m", "unittest", "discover", "-s", "tests"]]
+  "final_checks": [["/example/bin/python3", "-B", "-m", "unittest", "discover", "-s", "tests"]]
 }
 ```
 

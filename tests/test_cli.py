@@ -52,6 +52,8 @@ def run_qa(tool="make_qa"):
 
 
 if status in ("fast","both"):
+    names = [args[i+1] for i,value in enumerate(args) if value=="--allowed-tools"]
+    print(json.dumps(dict(type="system",subtype="init",tools=names+["structured_output"])),flush=True)
     run_qa("make_qa_fast")
 if status in ("qa","both"):
     run_qa()
@@ -287,6 +289,8 @@ class RunnerTest(unittest.TestCase):
             "later make qa",
             self.invoke(*self.model, "--final-check", "make qa-fast", "--check", "make qa", code=2),
         )
+        missing = self.invoke(*self.model, *cmd, code=1)
+        self.assertIn("requires startup tool inventory", missing["reason"])
         event = self.invoke(*self.model, *cmd, scenario="fast", code=1)
         self.assertEqual(event["developer_qa_runs"], 0)
         self.assertEqual(event["checks_passed"], 0)

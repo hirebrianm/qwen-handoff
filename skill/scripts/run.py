@@ -100,6 +100,22 @@ class Stop(Exception):
     pass
 
 
+def check_inventory(names, qa):
+    """Verify the client's advertised names without trusting approval flags."""
+    expected = {*TOOLS, SEARCH_TOOL, "structured_output"}
+    if qa:
+        expected.add("mcp__scoped__make_qa")
+        if qa.get("fast"):
+            expected.add("mcp__scoped__make_qa_fast")
+    if (
+        not isinstance(names, list)
+        or len(names) != len(expected)
+        or not all(isinstance(name, str) for name in names)
+        or set(names) != expected
+    ):
+        raise Stop("startup tool inventory mismatch, verify client and approved tools")
+
+
 def requests_edit(msg: dict) -> bool:
     if msg.get("type") != "assistant":
         return False
@@ -338,6 +354,8 @@ class Batch:
         repetition = RepetitionGuard(self.state) if inference else None
         result, buf, self.result_defect = None, b"", False
         drain_until = None
+        qa = getattr(self.args, "qa", None)
+        need_inventory = bool(inference and qa and qa.get("fast"))
         with selectors.DefaultSelector() as watch, log.open("ab") as out:
             self.remaining()
             env = getattr(self.args, "worker_env", None)
@@ -421,7 +439,12 @@ class Batch:
                                 continue
                             kind = msg.get("type")
                             if kind == "system" and msg.get("subtype") == "init":
+                                if "tools" in msg or need_inventory:
+                                    check_inventory(msg.get("tools"), qa)
+                                    need_inventory = False
                                 self.state.update(model=msg.get("model"), session=msg.get("session_id"))
+                            if need_inventory and kind in ("assistant", "result"):
+                                raise Stop("fast plan requires startup tool inventory")
                             if kind == "result":
                                 if result is not None:
                                     # A second completion record is ambiguous.

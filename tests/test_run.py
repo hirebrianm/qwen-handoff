@@ -17,6 +17,24 @@ import run
 from retry_guard import RetryGuard, metrics
 
 
+class InventoryTest(unittest.TestCase):
+    def test_exact_inventory_across_modes(self):
+        names = ["read_file", "edit", "write_file", "structured_output", "mcp__scoped__search"]
+        for qa in (None, {"fast": False}, {"fast": True}):
+            if qa:
+                names.append("mcp__scoped__make_qa_fast" if qa["fast"] else "mcp__scoped__make_qa")
+            run.check_inventory(names, qa)
+            for invalid in (
+                None,
+                names[:-1],
+                names + ["tool_search"],
+                names[:-1] + [names[0]],
+                names[:-1] + [{}],
+            ):
+                with self.assertRaisesRegex(run.Stop, "inventory"):
+                    run.check_inventory(invalid, qa)
+
+
 def retry(**kw):
     data = dict(reason="retry", discardedToolCalls=0, preserveText=False)
     data.update(kw)

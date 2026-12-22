@@ -78,7 +78,7 @@ See [host guidance](../skill/references/codex-waiting.md) for resolving a cutoff
 - `--check-timeout` must be 1 to 3600 seconds. Thresholds need
   `0 < warn < idle` and a specified `--limit` must be positive.
 - Exact `make qa-fast` followed by `make qa` with the same executable
-  also exposes `mcp__scoped__make_qa_fast`. Use [validation](validation.md)
+  requires an exact startup tool inventory and exposes `mcp__scoped__make_qa_fast`. Use [validation](validation.md)
   for ordering, write boundaries and evidence requirements.
 - Exact `make qa` enables the fixed developer tool `mcp__scoped__make_qa`,
   which accepts no arguments and runs the assigned formatting step before

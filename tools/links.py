@@ -58,11 +58,7 @@ def prose(text):
         elif match := re.match(r" {0,3}(`{3,}|~{3,})", line):
             fence = match[1]
         elif not line.startswith(("    ", "\t")):
-            yield (
-                re.sub(r"(`+)(.+?)\1", r"\2", line)
-                if line.startswith("#")
-                else re.sub(r"(`+).*?\1", "", line)
-            )
+            yield line
 
 
 def anchors(lines):
@@ -84,7 +80,7 @@ def anchors(lines):
 
 
 def destinations(line):
-    if ref := re.match(r"^ {0,3}\[[^]]+\]:\s*(<[^>]+>|\S+)", line):
+    for ref in re.finditer(r"^ {0,3}\[[^]]+\]:\s*(<[^>]+>|\S+)", line, re.M):
         yield ref[1].strip("<>")
     for match in re.finditer(r"(?<!\\)\[[^\]]*\]\(", line):
         rest = line[match.end() :].lstrip()
@@ -111,19 +107,19 @@ def check(files, docs):
     available = files | {parent for path in files for parent in path.parents}
     errors = []
     for source, lines in content.items():
-        for line in lines:
-            for url in destinations(line):
-                parts = urlsplit(url)
-                if parts.scheme in {"http", "https", "mailto", "tel"} or url.startswith("//"):
-                    continue
-                path = unquote(parts.path)
-                fragment = unquote(parts.fragment)
-                target = Path(posixpath.normpath(str(source.parent / path))) if path else source
-                if (
-                    parts.scheme
-                    or target not in available
-                    or (fragment and fragment not in headings.get(target, set()))
-                ):
-                    errors.append(f"{source}: unresolved local link {url!r}")
+        markdown = re.sub(r"(`+).*?\1", "", "\n".join(lines), flags=re.S)
+        for url in destinations(markdown):
+            parts = urlsplit(url)
+            if parts.scheme in {"http", "https", "mailto", "tel"} or url.startswith("//"):
+                continue
+            path = unquote(parts.path)
+            fragment = unquote(parts.fragment)
+            target = Path(posixpath.normpath(str(source.parent / path))) if path else source
+            if (
+                parts.scheme
+                or target not in available
+                or (fragment and fragment not in headings.get(target, set()))
+            ):
+                errors.append(f"{source}: unresolved local link {url!r}")
     if errors:
         sys.exit("\n".join(errors[:20]))

@@ -31,6 +31,15 @@ claim follows from the offline tests.
 Check the tool list in the client's initialization event. For Qwen Code
 0.30.6, expect `read_file`, `edit`, `write_file`, `structured_output` and
 `mcp__scoped__search`, plus `mcp__scoped__make_qa` only for approved Make QA.
+Add only `mcp__scoped__make_qa_fast` when both targets are approved in
+order. Doctor checks the pairing in profiles without running Make. The
+runner compares any advertised `system/init` tools array to the exact
+expected names including structured output. Missing, extra, duplicated
+or malformed entries stop the pass. Fast plans also require this array
+before assistant activity or completion. Existing plans tolerate clients
+that omit the field. Verify discovery manually before relying on any client.
+A reported inventory cannot enforce isolation.
+
 The client can register other built-ins despite `--core-tools`. The runner
 explicitly excludes known extras, including `tool_search` and `task_stop`.
 Recheck the list after client or settings changes. Stop and investigate

@@ -31,7 +31,7 @@ operator verification. Never signal a stale PID from an old status file.
 | `long_turn` | Three warning intervals, normally 1,800 seconds since turn activity while still streaming. Assess useful progress |
 | Inactivity | 1,200 seconds without progress. Stop and preserve edits |
 | `long_batch` | 7,200 seconds since batch start. Assess health once, continue if healthy |
-| Deadline | Optional positive `--limit` across the batch, checked during supervision |
+| Deadline | Optional positive `--limit` across preflight, parts, checks and retries, checked again before review |
 
 Assistant, user and result events, selected stream events and check output
 advance the progress clock. Retry chatter and stderr alone do not. The two
@@ -94,9 +94,17 @@ named paths during snapshot comparisons. Detection cannot prevent a write.
 If infrastructure changes, preserve edits, review the changed dependencies
 and authorize a fresh plan before executing checks.
 
-Both validation paths verify explicit Go formatting scope. An approved
+Checks should leave the workspace unchanged. Path-scoped external
+formatting is supervisor-only. The legacy gofmt path remains scoped in
+both validation paths. Linked files, alternate spellings, hard links and
+writes beyond declared targets block verification. Review the tool and
+its inputs before permitting writes.
+
+An approved
 `make qa` enables the fixed developer tool. It accepts only an empty object,
-runs assigned formatting first and records per-attempt evidence. Missing,
+runs assigned gofmt first and records per-attempt evidence. An approved
+earlier `make qa-fast` adds one fixed read-only tool. Both share the same
+eight requests, with the last reserved for full QA. Missing,
 interrupted, failed, invalid or stale evidence blocks review. The supervisor
 reruns the approved plan independently. Default execution budgets are 120
 seconds per developer invocation or supervisor command and 1 MiB per command.

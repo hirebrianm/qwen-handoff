@@ -194,15 +194,20 @@ def markdown(target, folder, scratch):
             copy = scratch / path
             copy.parent.mkdir(parents=True, exist_ok=True)
             copy.write_bytes(path.read_bytes())
-    run(
-        folder / "pymarkdown",
-        "--strict-config",
-        "-c",
-        ROOT / ".pymarkdown.json",
-        "fix" if preview else "scan",
-        *["./" + str(path) for path in docs],
-        cwd=scratch if preview else ROOT,
-    )
+    try:
+        run(
+            folder / "pymarkdown",
+            "--strict-config",
+            "-c",
+            ROOT / ".pymarkdown.json",
+            "fix" if preview else "scan",
+            *["./" + str(path) for path in docs],
+            cwd=scratch if preview else ROOT,
+        )
+    except subprocess.CalledProcessError as exc:
+        # The pinned PyMarkdown reports FIXED_AT_LEAST_ONE_FILE as 3.
+        if not preview or exc.returncode != 3:
+            raise
     if preview:
         for path in docs:
             sys.stdout.writelines(

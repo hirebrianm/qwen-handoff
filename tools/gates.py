@@ -62,11 +62,18 @@ exercise("docs-links", success=True)
 for url in ("unknown.md", "space%20here.md#missing", "../links.md", ".local/private.md"):
     case.write_text(f"[bad]({url})")
     exercise("docs-links", "unresolved local link")
+case.write_text("[multi\nline](broken.md)")
+exercise("docs-links", "unresolved local link")
 case.write_text("# A\n\n" + "word " * 30 + "end\n")
 exercise("docs-lint", "MD013")
 case.write_text("# A\n\n```text\n" + "word " * 30 + "end\n```\n")
 doc.unlink()
 exercise("docs-lint", success=True)
+case.write_text("# X\n\ntext     \n")
+original = case.read_bytes()
+exercise("docs-fix-preview", "--- links.md", success=True)
+if case.read_bytes() != original:
+    sys.exit("preview modified a source")
 case.write_text("# X  \n")
 exercise("whitespace-check", "trailing whitespace")
 for path in (root / "tests").glob("test_*.py"):

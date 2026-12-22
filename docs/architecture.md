@@ -16,6 +16,7 @@ older integration does not establish live compatibility for this build.
 | [assess.py](../skill/scripts/assess.py) and [doctor.py](../skill/scripts/doctor.py) | Passive project observations and read-only preflight |
 | [config.py](../skill/scripts/config.py) | Opt-in initialization and strict external profile loading |
 | [checkout.py](../skill/scripts/checkout.py) and [runtime.py](../skill/scripts/runtime.py) | Identity, locks, executable checks, storage and environment |
+| [budget.py](../skill/scripts/budget.py) | Host helper for explicit local cutoffs and monotonic launch budgets |
 | [run.py](../skill/scripts/run.py) | CLI, batch state, worker launch, streaming supervision and checks |
 | [retry_guard.py](../skill/scripts/retry_guard.py) | Session lookup, request correlation, optional metrics and three stop detectors |
 | [scoped_search.py](../skill/scripts/scoped_search.py) | Stdio MCP server for scoped searches and optional developer QA |
@@ -39,7 +40,9 @@ harness](../tests/offline.py) stay in the source checkout.
    `QWEN_WORK_DIR/assignments/`. A second lock covers artifact routing.
 3. Each part starts a fresh client with a private brief on stdin. Each
    attempt has a distinct log and, where enabled, a short-lived developer
-   QA plan. The client starts the MCP server. General shell tools are
+   QA plan. Only approved Make operations are offered. The fast tool
+   issues a distinct signed event and cannot satisfy full evidence.
+   Optional progress fields stay in private reporting. The client starts the MCP server. General shell tools are
    excluded. The host must verify effective permissions.
 4. The supervisor checks completion and required [evidence](validation.md),
    runs per-part checks and runs combined checks on the last part.

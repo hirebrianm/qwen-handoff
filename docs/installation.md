@@ -6,6 +6,12 @@ Python 3.10+, POSIX directory locking, fwalk and waitid with WNOWAIT, Git
 supporting absolute rev-parse paths, and ripgrep. Use [doctor](diagnostics.md)
 for model, client and project checks. The installer does not fetch anything.
 
+Run `make build` in the development checkout to verify payload paths
+and version consistency without installing. The runtime and installer
+use only Python's standard library. Install system timezone data for
+named-zone deadline calculations. Ruff, mypy, PyMarkdown and coverage
+stay in the separate development environment. No Go tools are required.
+
 Choose a real, existing private parent directory owned by your account.
 Use the exact leaf `qwen-handoff` and an absolute path without symlinks.
 For adoption, the parent would be your Codex skills directory. Never point

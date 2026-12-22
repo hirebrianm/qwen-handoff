@@ -11,6 +11,10 @@ on macOS exercised scoped search, editing, developer QA, independent checks
 and cancellation in disposable projects. Verify your own client and model
 before relying on these controls.
 
+Use the [consumer examples](docs/onboarding.md#consumer-make-workflow)
+to review a repeatable Make workflow or equivalent non-Make commands.
+Confirm the [startup tool inventory](docs/diagnostics.md) before use.
+
 ## How a handoff works
 
 ```mermaid

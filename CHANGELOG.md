@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Check advertised startup tools and require a complete inventory for the
+  new fast plan. Document consumer Make and non-Make validation workflows.
+
 - Added a digest-selectable GitLab image with bootstrap fallback, updated
   GitHub checkout to v7 and combined repeated Git identity queries.
 
