@@ -19,7 +19,7 @@ TOOL = {
         "Search an authorized directory, relative to the repository or absolute. "
         "Use tracked for git ls-files, files for rg --files including new files, "
         "or text with a ripgrep regex. Pick the smallest directory. "
-        "Optional glob filters files in files/text mode (e.g. *.go). "
+        "Optional glob filters files in files/text mode (e.g. *.txt). "
         "Results may be partial. Read exact files using read_file."
     ),
     "annotations": {"readOnlyHint": True},
