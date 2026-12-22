@@ -1,7 +1,10 @@
 """Offline regressions for external profile loading and validation. Run with python3 -B."""
+import io
 import json
 import os
 import shutil
+import stat
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 import tempfile
 import unittest
@@ -325,6 +328,121 @@ class ProfileTest(unittest.TestCase):
         profile = config.load_profile("demo")
         self.assertEqual(profile["launcher"], "/nonexistent/launcher")
         self.assertEqual(profile["artifact_root"], "/nonexistent/artifacts")
+
+
+class InitTest(unittest.TestCase):
+    """CLI regressions for --init [--apply]; every run uses a synthetic home."""
+
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.home = Path(temp.name).resolve()
+        patcher = patch.object(Path, "home", return_value=self.home)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def run_init(self, *flags):
+        out, err = io.StringIO(), io.StringIO()
+        try:
+            with redirect_stdout(out), redirect_stderr(err):
+                code = config.main(list(flags))
+        except SystemExit as exc:
+            return exc.code, out.getvalue(), err.getvalue()
+        return code, out.getvalue(), err.getvalue()
+
+    def tree(self):
+        config = self.home / ".config" / "qwen-handoff"
+        return config, config / "projects", config / "user.json"
+
+    def test_preview_changes_nothing(self):
+        code, out, err = self.run_init("--init")
+        self.assertEqual((code, err), (0, ""))
+        for line in ("would create .config as a 0700 directory",
+                     "would create .config/qwen-handoff as a 0700 directory",
+                     "would create .config/qwen-handoff/projects as a 0700 directory",
+                     'would create .config/qwen-handoff/user.json as a 0600 file '
+                     'containing {"version": 1}'):
+            self.assertIn(line, out)
+        for path in (*self.tree()[:2], self.home / ".config"):
+            self.assertFalse(path.exists())
+
+    def test_apply_creates_private_tree(self):
+        code, out, err = self.run_init("--init", "--apply")
+        self.assertEqual((code, err), (0, ""))
+        self.assertIn("created", out)
+        config, projects, user = self.tree()
+        for path in (self.home / ".config", config, projects):
+            self.assertTrue(path.is_dir())
+            self.assertEqual(stat.S_IMODE(os.lstat(path).st_mode), 0o700)
+        self.assertEqual(json.loads(user.read_text(encoding="utf-8")), {"version": 1})
+        self.assertEqual(stat.S_IMODE(os.lstat(user).st_mode), 0o600)
+
+    def test_idempotent_and_preserves_user_bytes(self):
+        self.run_init("--init", "--apply")
+        user = self.tree()[2]
+        payload = b'{"version": 1, "model": "shared-model"}\n'
+        user.write_bytes(payload)
+        for _ in range(2):
+            code, out, _ = self.run_init("--init", "--apply")
+            self.assertEqual(code, 0)
+            self.assertEqual(out.strip(), "config tree is present and valid; nothing to do")
+        self.assertEqual(user.read_bytes(), payload)
+
+    def test_partial_tree_creates_only_missing_parts(self):
+        self.run_init("--init", "--apply")
+        shutil.rmtree(self.tree()[1])
+        code, out, _ = self.run_init("--init", "--apply")
+        self.assertEqual(code, 0)
+        self.assertIn("created .config/qwen-handoff/projects as a 0700 directory", out)
+        self.assertNotIn("user.json", out)
+        self.assertTrue(self.tree()[1].is_dir())
+
+    def test_invalid_user_settings_refused(self):
+        self.run_init("--init", "--apply")
+        user = self.tree()[2]
+        user.write_text(json.dumps({"version": 2}), encoding="utf-8")
+        code, out, err = self.run_init("--init", "--apply")
+        self.assertEqual((code, out), (1, ""))
+        self.assertIn("version", err)
+        self.assertEqual(json.loads(user.read_text(encoding="utf-8")), {"version": 2})
+
+    def test_symlinked_user_settings_refused(self):
+        self.run_init("--init", "--apply")
+        user = self.tree()[2]
+        real = self.home / "real.json"
+        real.write_text('{"version": 1}', encoding="utf-8")
+        real.chmod(0o600)
+        user.unlink()
+        os.symlink(real, user)
+        code, _, err = self.run_init("--init", "--apply")
+        self.assertEqual(code, 1)
+        self.assertIn("symlink", err)
+        self.assertTrue(real.exists())
+
+    def test_public_directory_refused(self):
+        self.run_init("--init", "--apply")
+        self.tree()[0].chmod(0o755)
+        code, out, err = self.run_init("--init", "--apply")
+        self.assertEqual((code, out), (1, ""))
+        self.assertIn("group or other", err)
+
+    def test_apply_without_init_rejected(self):
+        code, out, err = self.run_init("--apply")
+        self.assertEqual((code, out), (2, ""))
+        self.assertIn("--init is required", err)
+
+    def test_no_flags_rejected(self):
+        code, out, err = self.run_init()
+        self.assertEqual((code, out), (2, ""))
+        self.assertIn("usage:", err)
+
+    def test_only_init_and_apply_flags_exist(self):
+        for flags in (["--init", "--profile", "demo"], ["--init", "--root", str(self.home)],
+                      ["--init", "--config", str(self.home)]):
+            with self.subTest(flags=flags):
+                code, _, err = self.run_init(*flags)
+                self.assertEqual(code, 2)
+                self.assertIn("unrecognized arguments", err)
 
 
 if __name__ == "__main__":

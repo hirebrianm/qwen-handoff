@@ -3,13 +3,16 @@
 Reads optional ``user.json`` defaults and a required ``projects/<name>.json``
 from ``Path.home()/".config/qwen-handoff"`` and merges them. Validation stays
 strict and local; settings existence, command execution and identity matching
-are checked later by the supervisor. Nothing here is created automatically.
+are checked later by the supervisor. Nothing is created automatically; the
+opt-in ``--init [--apply]`` CLI only prepares the private tree on request.
 """
+import argparse
 import json
 import os
 import posixpath
 import re
 import stat
+import sys
 from pathlib import Path
 
 CONFIG_ROOT = ".config/qwen-handoff"
@@ -270,3 +273,81 @@ def load_profile(name):
                      "project profile is missing; create it with version 1 and an identity object")
     profile.update(_validate_project(_parse(project_data, label), label))
     return profile
+
+
+INIT_USER = b'{"version": 1}\n'
+
+
+def _absent(path):
+    try:
+        os.lstat(path)
+    except FileNotFoundError:
+        return True
+    return False
+
+
+def init_config(apply):
+    """Validate the home config tree and return plan lines, creating the
+    missing private directories and user.json only when ``apply`` is set.
+    Existing files are never rewritten, so valid user settings keep bytes."""
+    home = Path.home().resolve()
+    config = home / CONFIG_ROOT
+    plan = []
+    for path, label, private in ((home / ".config", ".config", False),
+                                 (config, CONFIG_ROOT, True),
+                                 (config / PROJECTS_DIR, f"{CONFIG_ROOT}/{PROJECTS_DIR}", True)):
+        if _absent(path):
+            plan.append((path, label, 0o700))
+        else:
+            _check_dir(path, label, private)
+    user = config / USER_FILE
+    data = _read_file(user, USER_FILE)
+    if data is None:
+        plan.append((user, f"{CONFIG_ROOT}/{USER_FILE}", 0o600))
+    else:
+        _validate_user(_parse(data, USER_FILE), USER_FILE)
+    if not plan:
+        return ["config tree is present and valid; nothing to do"]
+    verb = "created" if apply else "would create"
+    lines = [f"{verb} {label} as a {mode:04o} {'directory' if mode == 0o700 else 'file'}"
+             + ("" if mode == 0o700 else f" containing {INIT_USER.decode().strip()}")
+             for _, label, mode in plan]
+    if apply:
+        for path, _, mode in plan:
+            if mode == 0o700:
+                path.mkdir(mode)
+                _check_dir(path, path.name, private=True)
+            else:
+                fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, mode)
+                try:
+                    os.fchmod(fd, mode)
+                    if os.write(fd, INIT_USER) != len(INIT_USER):
+                        raise ValueError("incomplete user.json initialization")
+                finally:
+                    os.close(fd)
+    return lines
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser.add_argument("--init", action="store_true",
+                        help="validate and prepare the private config tree")
+    parser.add_argument("--apply", action="store_true",
+                        help="with --init, create missing directories and user.json")
+    args = parser.parse_args(argv)
+    if not args.init:
+        parser.error("--init is required; --apply alone does nothing")
+    try:
+        for line in init_config(args.apply):
+            print(line)
+    except ValueError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    except OSError as exc:
+        print(f"error: cannot write the config tree: {exc.strerror or exc}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

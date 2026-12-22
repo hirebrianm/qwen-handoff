@@ -8,6 +8,17 @@ limited to 64 KiB. Specify integer `"version": 1` in every file. Unknown
 fields, duplicate keys and unsupported versions fail closed. Migrate by
 reviewing a new version explicitly. The reader never rewrites files.
 
+To prepare the tree, run `python3 -I -B /path/to/skill/scripts/config.py --init`
+outside any checkout and add `--apply` to write. Preview is the default and
+validates existing `.config`, `qwen-handoff` and
+`projects/` directories and any existing `user.json`, refusing symlinks,
+unsafe permissions and invalid settings, then lists what it would create.
+`--apply` creates only the missing pieces, with directories at 0700 and a minimal
+`user.json` containing `{"version": 1}` at 0600, created exclusively and
+never overwritten. Valid existing user settings keep their exact bytes. The
+command accepts no other flags, never adopts projects and never reads the
+current directory.
+
 Optional `user.json` supplies defaults for `model`, `launcher` and
 `artifact_root`. A selected `projects/NAME.json` overrides those values.
 Names use up to 64 ASCII letters, digits, underscores or hyphens, starting
