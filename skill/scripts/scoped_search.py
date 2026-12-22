@@ -99,13 +99,13 @@ def subprocess_env(tool, repo):
         if not os.path.isabs(entry):
             continue  # A relative entry resolves against the search cwd inside the repository.
         resolved = Path(entry).resolve()
-        if not resolved.is_relative_to(local):
+        if not checkout.touches_tree(entry, local):
             entries.append(str(resolved))
     path = os.pathsep.join(entries)
     found = shutil.which(tool, path=path)
     if not entries or not found:
         raise ValueError("search tool unavailable on trusted PATH")
-    if Path(found).resolve().is_relative_to(local):
+    if checkout.touches_tree(found, local):
         raise ValueError("refusing a search tool that resolves inside the repository")
     env["PATH"] = path
     return env
@@ -215,7 +215,7 @@ def search(args, repo, roots, log):
         # Supervisor work artifacts, including external portable storage, are never
         # searched or exposed by an ancestor grant. The repository itself is exempt
         # only when the work directory is the filtered .qwen/work location.
-        if ((directory.is_relative_to(work) or work.is_relative_to(directory))
+        if ((checkout.touches_tree(directory, work) or checkout.touches_tree(work, directory))
                 and not (directory == repo and work == repo / ".qwen" / "work")):
             raise ValueError("Search denied. The target would expose supervisor work artifacts.")
     for attempt in (1, 2):

@@ -44,6 +44,21 @@ class RuntimeTest(unittest.TestCase):
 
     # -- executable ---------------------------------------------------------
 
+    def test_alias_cannot_supply_executables_or_artifact_paths(self):
+        alias = self.repo.with_name(self.repo.name.upper())
+        if not alias.exists():
+            alias.symlink_to(self.repo)
+        self.assertTrue(alias.samefile(self.repo))
+        self.write_launcher(self.repo / "bin" / "worker")
+        with self.assertRaisesRegex(ValueError, "inside the current checkout"):
+            self.executable(alias / "bin" / "worker")
+        with self.assertRaisesRegex(ValueError, "overlaps"):
+            runtime.work_directory(self.identity, alias / "not-yet-created")
+        self.assertFalse((self.repo / "not-yet-created").exists())
+        with mock.patch.dict(os.environ, PATH=self.full_path(alias / "bin")):
+            with self.assertRaisesRegex(ValueError, "PATH must exclude"):
+                runtime.check_path(self.repo)
+
     def test_executable_rejects_malformed_configured(self):
         for value in (42, "", "qwen", "bin/qwen", "/bin/\0qwen", b"/bin/qwen"):
             with self.subTest(value=value):

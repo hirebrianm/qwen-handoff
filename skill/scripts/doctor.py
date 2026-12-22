@@ -52,10 +52,10 @@ def preflight(profile=None, model=None, launcher=None):
             yield "fail", "a profile owns launcher and validation commands; drop --launcher"
             return
         try:
-            if (Path.home().resolve() / config.CONFIG_ROOT).is_relative_to(root):
+            if checkout.touches_tree(Path.home().resolve() / config.CONFIG_ROOT, root):
                 raise ValueError("configuration must be external to the checkout")
             loaded = config.load_profile(profile)
-        except ValueError as exc:
+        except (ValueError, OSError, RuntimeError) as exc:
             yield "fail", f"external profile rejected: {exc}"
             return
         if loaded.get("identity") != identity:
@@ -68,7 +68,7 @@ def preflight(profile=None, model=None, launcher=None):
     try:
         runtime.executable(launcher if launcher is not None else loaded.get("launcher"), root=root)
         yield "ok", "launcher resolves"
-    except ValueError:
+    except (ValueError, OSError, RuntimeError):
         yield "fail", "launcher must be an absolute normalized executable file outside the checkout"
     commands = [*loaded.get("checks", []), *loaded.get("final_checks", [])]
     if not commands:
@@ -77,7 +77,7 @@ def preflight(profile=None, model=None, launcher=None):
     for number, command in enumerate(commands, 1):
         try:
             runtime.executable(command[0], root=root)
-        except ValueError:
+        except (ValueError, OSError, RuntimeError):
             yield ("fail", f"validation command {number} is not an executable file "
                            "outside the checkout")
             break

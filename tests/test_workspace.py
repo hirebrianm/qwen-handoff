@@ -142,6 +142,15 @@ class WorkspaceTest(unittest.TestCase):
         self.assertEqual(workspace.changes(before, after),
                          ["edit", "gone", "new"])
 
+    def test_protection_freezes_case_and_unicode_variants(self):
+        state = {"MAKEFILE": "1", "repo/RULES.MK": "2", "GO.MOD": "3",
+                 "cafe\u0301.py": "4", "other.py": "5"}
+        rules = workspace.policy(state, ["Café.py"], [])
+        for name in list(state)[:4]:
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, "infrastructure"):
+                workspace.verify(dict(state, **{name: "changed"}), rules)
+        workspace.verify(dict(state, **{"other.py": "changed"}), rules)
+
     def test_protected_filters_and_tracks_changes(self):
         state = {"Makefile": "1", "sub/Makefile": "2", "rules.mk": "3",
                  "sub/a.mak": "4", "GNUmakefile": "5", "makefile": "6",

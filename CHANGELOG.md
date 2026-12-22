@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Checked directory identity for aliases of restricted paths and protected
+  validation inputs across case and canonical Unicode spelling variants.
+
 - Added the portable 0.2.0-dev supervisor with strict private v1 profiles,
   canonical checkout identity and directory locking, direct client launch,
   optional wrappers and isolated per-checkout work areas.

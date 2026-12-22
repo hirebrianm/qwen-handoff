@@ -199,6 +199,19 @@ class SearchPrivacyTest(unittest.TestCase):
         roots = search.root_policy(self.repo, [self.base], [])
         self.assertIn("src/ok.go", self.call(directory=str(self.base), roots=roots, log=plain))
 
+    def test_work_area_rejects_alternate_spelling(self):
+        work = self.base / "private"
+        (work / "logs").mkdir(parents=True)
+        alias = self.base / "PRIVATE"
+        if not alias.exists():
+            alias.symlink_to(work)
+        self.assertTrue(alias.samefile(work))
+        log = work / "assignments" / "batch-2" / "search-events.jsonl"
+        with patch.object(search, "execute") as execute:
+            with self.assertRaisesRegex(ValueError, "supervisor work"):
+                self.call(directory=alias / "logs", roots=[self.base], log=log)
+            execute.assert_not_called()
+
     def test_nested_work_area_exempts_repository(self):
         nested = self.repo / ".qwen" / "work"
         log = nested / "assignments" / "batch-3" / "search-events.jsonl"

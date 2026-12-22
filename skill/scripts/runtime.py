@@ -11,6 +11,8 @@ import os
 from pathlib import Path
 import stat
 
+import checkout
+
 WORK_DIRS = ("assignments", "tmp", "logs", "scripts", "evidence", "screenshots")
 DEFAULT_BASE = ".local/state/qwen-handoff"
 
@@ -62,7 +64,7 @@ def check_path(root):
         path = Path(entry)
         if not path.is_absolute():
             raise ValueError("PATH entries must be absolute")
-        if path.is_relative_to(root) or path.resolve().is_relative_to(root):
+        if checkout.touches_tree(path, root):
             raise ValueError("PATH must exclude the checkout and its subdirectories")
 
 
@@ -95,7 +97,7 @@ def executable(configured=None, *, root):
         raise ValueError("configured executable must be an absolute path")
     if path.startswith("//") or os.path.normpath(path) != path:
         raise ValueError("executable path must be normalized")
-    if Path(path).resolve().is_relative_to(root) or Path(path).is_relative_to(root):
+    if checkout.touches_tree(path, root):
         raise ValueError(f"executable is inside the current checkout: {path}")
     try:
         info = os.stat(path)
@@ -127,7 +129,7 @@ def work_directory(identity, artifact_root=None):
             raise ValueError("artifact_root must be an absolute path")
         base = Path(os.path.normpath(base))
     for value in protected:
-        if base.is_relative_to(value) or Path(value).is_relative_to(base):
+        if checkout.touches_tree(base, value) or checkout.touches_tree(value, base):
             raise ValueError("artifact root overlaps the checkout or its Git directories")
     _private_dir(base)
     digest = hashlib.sha256(

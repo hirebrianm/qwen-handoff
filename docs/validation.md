@@ -44,8 +44,10 @@ Other approved validation commands are supervisor-only.
 The runner checks the branch, HEAD and identity and freezes Makefiles,
 `.mk` and `.mak` inputs, submodule metadata and selected root manifests
 and workspace settings. Add `--protect relative/file` for each additional
-script, include or configuration input. This is not transitive dependency
-discovery. Reassess any infrastructure change separately before execution.
+script, include or configuration input. Protection also covers case and
+canonical Unicode spelling variants, even on case-sensitive systems. Review
+transitive dependencies manually. Reassess any infrastructure change
+separately before execution.
 `--inspect-first` permits edits but skips validation and never approves them.
 
 Use repeatable `--allow-edit relative/file` to detect changes outside an

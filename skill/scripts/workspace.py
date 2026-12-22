@@ -18,6 +18,7 @@ import json
 import os
 import stat
 import time
+import unicodedata
 
 MAX_ENTRIES = 50000
 MAX_TOTAL_BYTES = 256 * 1024 * 1024
@@ -53,11 +54,19 @@ def protected(state, extra=()):
     ``go.sum``, ``package.json`` and ``.qwen/settings.json``, plus the exact
     additional relative paths given in ``extra``.
     """
-    extra = set(extra)
-    return {rel: ident for rel, ident in state.items()
-            if rel in extra or rel in PROTECTED_ROOT
-            or os.path.basename(rel) in PROTECTED_NAMES
-            or os.path.basename(rel).endswith(PROTECTED_SUFFIXES)}
+    # Freeze all spelling variants conservatively, without widening edit scope.
+    def key(name):
+        return unicodedata.normalize("NFC", name).casefold()
+
+    exact = {key(name) for name in (*extra, *PROTECTED_ROOT)}
+    names = {key(name) for name in PROTECTED_NAMES}
+    result = {}
+    for rel, ident in state.items():
+        normalized = key(rel)
+        if (normalized in exact or os.path.basename(normalized) in names
+                or normalized.endswith(PROTECTED_SUFFIXES)):
+            result[rel] = ident
+    return result
 
 
 def _walk_error(error):

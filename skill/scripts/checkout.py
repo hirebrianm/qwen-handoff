@@ -27,6 +27,29 @@ def git_environment():
     return env
 
 
+def touches_tree(path, root):
+    """Deny paths within a protected tree, including aliases and missing leaves.
+
+    resolve() can retain alternate case or Unicode spellings on macOS.
+    Check existing ancestor identities as well. Never use this to grant access.
+    """
+    path, root = Path(path), Path(root)
+    if path.is_relative_to(root):
+        return True
+    try:
+        target = root.stat()
+    except FileNotFoundError:
+        return False
+    for candidate in {path, path.resolve()}:
+        for entry in (candidate, *candidate.parents):
+            try:
+                if os.path.samestat(entry.stat(), target):
+                    return True
+            except (FileNotFoundError, NotADirectoryError):
+                continue
+    return False
+
+
 def trusted_git(directory):
     """Reject local tools before asking Git for the repository root."""
     if any(not os.path.isabs(d) for d in os.environ.get("PATH", "").split(os.pathsep)):
@@ -38,7 +61,7 @@ def trusted_git(directory):
     for root in (start, *start.parents):
         if root != start and not os.path.lexists(root / ".git"):
             continue
-        if Path(git).resolve().is_relative_to(root) or Path(git).is_relative_to(root):
+        if touches_tree(git, root):
             raise ValueError("git resolves inside the checkout")
     return git
 

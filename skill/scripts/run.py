@@ -625,7 +625,7 @@ def main():
         if args.profile is not None:
             if args.legacy_launcher or args.launcher is not None or args.check or args.final_check:
                 parser.error("a profile owns launcher and validation commands")
-            if (Path.home().resolve() / config.CONFIG_ROOT).is_relative_to(root):
+            if checkout.touches_tree(Path.home().resolve() / config.CONFIG_ROOT, root):
                 parser.error("configuration must be external to the checkout")
             profile = config.load_profile(args.profile)
             args.model = profile.get("model") if args.model is None else args.model
