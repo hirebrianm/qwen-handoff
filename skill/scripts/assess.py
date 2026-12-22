@@ -12,7 +12,10 @@ bounded to root-level names plus one level of CI workflow file names, and
 ``indicators.manifests`` is a flat inventory of root manifest file names:
 entries are never grouped by language and their contents are never read.
 Suggested argv vectors are derived only from observed plausible Makefile
-targets. No language tool is inferred. A checkout without a
+targets; targets whose names imply modification (``fmt``, ``format``,
+``build``, ``clean``, ``install``) are inventoried under
+``indicators.make.modifying`` and never proposed. No language tool is
+inferred. A checkout without a
 Makefile yields no suggestions at all. A Makefile is parsed only when it is a
 regular non-symlink file within the byte limit; symlinks, FIFOs and oversized
 files are refused, never followed.
@@ -31,7 +34,20 @@ import checkout
 
 MAX_MAKE_BYTES = 64 * 1024
 MAX_WORKFLOWS = 50
-PLAUSIBLE_TARGETS = ("test", "tests", "qa", "check", "checks", "lint", "fmt", "format", "build", "vet")
+PLAUSIBLE_TARGETS = (
+    "test",
+    "tests",
+    "qa",
+    "qa-fast",
+    "check",
+    "checks",
+    "lint",
+    "fmt-check",
+    "vet",
+)
+# Names implying the target may modify the checkout or its environment:
+# inventoried under indicators.make.modifying, never proposed as argv.
+MODIFYING_TARGETS = ("fmt", "format", "build", "clean", "install")
 TARGET = re.compile(r"(?m)^([A-Za-z0-9][A-Za-z0-9_.-]*):(?!=)")
 INCLUDED = re.compile(r"(?m)^[ \t]*-?include\b")
 # Flat root-level filename inventory. No entry implies a language, a consumer
@@ -112,7 +128,7 @@ def _workflows(directory, risks):
 def _indicators(root, risks):
     indicators: dict = {
         "ci": {"files": [], "workflows": []},
-        "make": {"present": False, "targets": [], "plausible": []},
+        "make": {"present": False, "targets": [], "plausible": [], "modifying": []},
     }
     indicators["manifests"] = []
     for name in MANIFESTS:
@@ -149,6 +165,7 @@ def _indicators(root, risks):
             targets = [match.group(1) for match in TARGET.finditer(text)]
             indicators["make"]["targets"] = targets
             indicators["make"]["plausible"] = [t for t in dict.fromkeys(targets) if t in PLAUSIBLE_TARGETS]
+            indicators["make"]["modifying"] = [t for t in dict.fromkeys(targets) if t in MODIFYING_TARGETS]
             if INCLUDED.search(text):
                 risks.append(
                     "Makefile includes other makefiles; transitive make dependencies were not assessed"
@@ -163,8 +180,11 @@ def _suggestions(indicators):
         "note": (
             "Untrusted argv hints for supervisor review, derived only from "
             "the observed plausible Makefile targets. Never an executable "
-            "approval. A checkout without a Makefile yields no vectors. "
-            "Verify every tool and dependency before authorizing a command."
+            "approval. Target names do not imply safety, and this inventory "
+            "is shallow: it lists root-level target names only and never "
+            "inspects recipes or transitive effects. A checkout without a "
+            "Makefile yields no vectors. Verify every tool and dependency "
+            "before authorizing a command."
         ),
         "argv": argv,
     }

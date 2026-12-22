@@ -136,6 +136,58 @@ class AssessTest(unittest.TestCase):
                 self.assertNotIn("pytest", json.dumps(report))
                 self.assertFalse((repo / "EXECUTED").exists())
 
+    def test_modifying_targets_are_inventoried_never_proposed(self):
+        """Potentially modifying targets stay indicators, never argv."""
+        repo = self.make_repo("modifying")
+        (repo / "Makefile").write_text(
+            "test:\n\t@: > PLAUSIBLE-RAN\n"
+            "qa-fast:\n\t@: > QAFAST-RAN\n"
+            "fmt-check:\n\t@: > FMTCHECK-RAN\n"
+            "fmt:\n\t@: > FMT-RAN\n"
+            "format:\n\t@: > FORMAT-RAN\n"
+            "build:\n\t@: > BUILD-RAN\n"
+            "clean:\n\t@: > CLEAN-RAN\n"
+            "install:\n\t@: > INSTALL-RAN\n"
+        )
+        before = self.snapshot(repo)
+        report = self.report(str(repo))
+        make = report["indicators"]["make"]
+        for target in ("test", "qa-fast", "fmt-check", "fmt", "format", "build", "clean", "install"):
+            self.assertIn(target, make["targets"])
+        self.assertEqual(make["plausible"], ["test", "qa-fast", "fmt-check"])
+        self.assertEqual(make["modifying"], ["fmt", "format", "build", "clean", "install"])
+        suggestions = report["suggestions"]
+        self.assertIs(suggestions["trusted"], False)
+        argv = suggestions["argv"]
+        self.assertIn(["make", "qa-fast"], argv)
+        self.assertIn(["make", "fmt-check"], argv)
+        for forbidden in ("fmt", "format", "build", "clean", "install"):
+            self.assertNotIn(["make", forbidden], argv)
+        self.assertFalse(any(vector[1] in make["modifying"] for vector in argv))
+        self.assertIn("safety", suggestions["note"])
+        self.assertIn("shallow", suggestions["note"])
+        self.assert_unchanged(repo, before)
+        for marker in (
+            "PLAUSIBLE-RAN",
+            "QAFAST-RAN",
+            "FMTCHECK-RAN",
+            "FMT-RAN",
+            "FORMAT-RAN",
+            "BUILD-RAN",
+            "CLEAN-RAN",
+            "INSTALL-RAN",
+        ):
+            self.assertFalse((repo / marker).exists())
+
+        only_modifying = self.make_repo("only-modifying")
+        (only_modifying / "Makefile").write_text("clean:\n\t@echo clean\ninstall:\n\t@echo install\n")
+        report = self.report(str(only_modifying))
+        make = report["indicators"]["make"]
+        self.assertEqual(make["plausible"], [])
+        self.assertEqual(make["modifying"], ["clean", "install"])
+        self.assertEqual(report["suggestions"]["argv"], [])
+        self.assertIs(report["suggestions"]["trusted"], False)
+
     def test_symlinked_manifest_is_refused_not_followed(self):
         repo = self.make_repo("manifest-symlink")
         (repo / "real.txt").write_text("module example.invalid\n")
