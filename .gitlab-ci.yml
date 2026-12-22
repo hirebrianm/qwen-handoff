@@ -1,0 +1,23 @@
+# Offline QA only: no live inference, secrets, deployment, caching or uploads.
+workflow:
+  rules:
+    # Merge request pipelines run on the MR source.
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    # Manual pipelines started from the web UI.
+    - if: '$CI_PIPELINE_SOURCE == "web"'
+    # Branch push pipelines are skipped when an open MR would duplicate them.
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS'
+      when: never
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH'
+
+default:
+  image: ubuntu:24.04
+
+qa:
+  timeout: 10m
+  stage: test
+  before_script:
+    - apt-get update
+    - apt-get install -y --no-install-recommends git make python3 ripgrep golang-go
+  script:
+    - make qa
