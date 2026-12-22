@@ -1,0 +1,29 @@
+# Portable preflight
+
+Run the doctor in a trusted Git checkout. Use the trusted skill location.
+
+```sh
+python3 -I -B /path/to/skill/scripts/doctor.py --profile example
+python3 -I -B /path/to/skill/scripts/doctor.py --model MODEL_ID --launcher /absolute/path/to/client
+```
+
+The doctor uses read-only Git queries. It checks the checkout identity,
+HEAD, ripgrep availability, model selection, launcher and any configured
+validation executables. It never invokes the client or validation commands.
+A missing plan produces a warning. Missing prerequisites, invalid external
+configuration or identity mismatches produce a nonzero exit.
+
+If a profile fails, verify its version, private permissions and current
+[checkout identity](onboarding.md). A profile owns its launcher. Omit
+`--launcher` when selecting a profile. Resolve paths outside the project
+and check execute permissions. A successful preflight cannot establish
+the safety of commands, tool permissions or effective workspace settings.
+
+## Manual client checks
+
+Before live use in a disposable trusted project, verify the configured client
+accepts a plain prompt on stdin, emits newline-delimited `stream-json` with
+partial deltas, returns structured results and honors tool exclusions and
+workspace trust. Confirm MCP tool availability, optional telemetry formats
+and effective output limits for each client and model. No live compatibility
+claim follows from the offline tests.
