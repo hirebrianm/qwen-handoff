@@ -11,9 +11,11 @@ import contextlib
 import fcntl
 import os
 import subprocess as sp
+import shutil
+from pathlib import Path
 
 TIMEOUT = 10
-_REV_PARSE = ("git", "--no-optional-locks", "-c", "core.fsmonitor=false",
+_REV_PARSE = ("--no-optional-locks", "-c", "core.fsmonitor=false",
               "rev-parse", "--path-format=absolute")
 
 
@@ -25,9 +27,25 @@ def git_environment():
     return env
 
 
+def trusted_git(directory):
+    """Reject local tools before asking Git for the repository root."""
+    if any(not os.path.isabs(d) for d in os.environ.get("PATH", "").split(os.pathsep)):
+        raise ValueError("PATH must contain only absolute entries")
+    git = shutil.which("git")
+    if not git:
+        raise ValueError("git not found on PATH")
+    start = Path(directory).resolve()
+    for root in (start, *start.parents):
+        if root != start and not os.path.lexists(root / ".git"):
+            continue
+        if Path(git).resolve().is_relative_to(root) or Path(git).is_relative_to(root):
+            raise ValueError("git resolves inside the checkout")
+    return git
+
+
 def _rev_parse(cwd, *flags):
     try:
-        proc = sp.run([*_REV_PARSE, *flags], cwd=cwd, env=git_environment(), text=True,
+        proc = sp.run([trusted_git(cwd), *_REV_PARSE, *flags], cwd=cwd, env=git_environment(), text=True,
                       capture_output=True, timeout=TIMEOUT, check=False)
     except sp.TimeoutExpired:
         raise ValueError("git rev-parse timed out") from None

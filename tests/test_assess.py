@@ -1,0 +1,251 @@
+"""Offline regressions for the passive read-only assessment CLI."""
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+
+import checkout
+
+SCRIPT = Path(__file__).resolve().parents[1] / "skill" / "scripts" / "assess.py"
+
+
+class AssessTest(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.base = Path(temp.name).resolve()
+
+    def make_repo(self, name="repo"):
+        repo = self.base / name
+        repo.mkdir()
+        subprocess.run(["git", "init", "-q", "-b", "main"], cwd=repo, check=True)
+        return repo
+
+    def run_cli(self, *args, env=None, cwd=None):
+        return subprocess.run([sys.executable, "-I", "-B", str(SCRIPT), *args],
+                              env=env, cwd=cwd or self.base, capture_output=True,
+                              text=True, timeout=60, check=False)
+
+    def report(self, *args, **kwargs):
+        proc = self.run_cli(*args, **kwargs)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(proc.stderr, "")
+        return json.loads(proc.stdout)
+
+    def refuse(self, *args, **kwargs):
+        proc = self.run_cli(*args, **kwargs)
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertEqual(proc.stdout, "")
+        self.assertIn("assess:", proc.stderr)
+        return proc
+
+    def snapshot(self, repo):
+        state = {}
+        for root, dirs, files in os.walk(repo):
+            dirs[:] = [d for d in dirs if d != ".git"]
+            for name in files:
+                path = Path(root) / name
+                info = path.lstat()
+                state[str(path.relative_to(repo))] = (
+                    info.st_mode, info.st_size,
+                    path.read_bytes() if info.st_size <= 4096 else None)
+        return state, sorted(os.listdir(repo))
+
+    def assert_unchanged(self, repo, before):
+        self.assertEqual(self.snapshot(repo), before)
+
+    def test_identity_only_proposal(self):
+        repo = self.make_repo()
+        (repo / "go.mod").write_text("module example.invalid\n\ngo 1.22\n")
+        (repo / "package.json").write_text("{}\n")
+        (repo / "AGENTS.md").write_text("# guidance\n")
+        (repo / ".golangci.yml").write_text("version: \"2\"\n")
+        (repo / "tests").mkdir()
+        (repo / ".github" / "workflows").mkdir(parents=True)
+        (repo / ".github" / "workflows" / "ci.yml").write_text("on: push\n")
+        (repo / "Makefile").write_text(
+            ".PHONY: all test qa\n"
+            "all:\n\t@echo all\n"
+            "test:\n\t@echo test\n"
+            "qa:\n\t@echo qa\n"
+            "weird-target:\n\t@echo weird\n")
+        report = self.report(str(repo))
+        self.assertEqual(report["version"], 1)
+        self.assertEqual(report["identity"], checkout.identify(repo))
+        self.assertEqual(set(report["identity"]),
+                         {"root", "git_dir", "common_dir", "dev", "ino",
+                          "git_dev", "git_ino"})
+        self.assertEqual(report["profile"], {"version": 1, "identity": report["identity"]})
+        self.assertNotIn("checks", report["identity"])
+        self.assertNotIn("guidance", report["identity"])
+        indicators = report["indicators"]
+        self.assertEqual(indicators["go"], ["go.mod"])
+        self.assertEqual(indicators["generic"], ["package.json"])
+        self.assertIn("AGENTS.md", indicators["guidance"])
+        self.assertEqual(indicators["formatting"], [".golangci.yml"])
+        self.assertEqual(indicators["tests"], ["tests"])
+        self.assertEqual(indicators["ci"]["workflows"], ["ci.yml"])
+        self.assertTrue(indicators["make"]["present"])
+        self.assertIn("weird-target", indicators["make"]["targets"])
+        self.assertNotIn(".PHONY", indicators["make"]["targets"])
+        self.assertEqual(indicators["make"]["plausible"], ["test", "qa"])
+        suggestions = report["suggestions"]
+        self.assertIs(suggestions["trusted"], False)
+        self.assertIn(["make", "test"], suggestions["argv"])
+        self.assertIn(["make", "qa"], suggestions["argv"])
+        self.assertIn(["go", "test", "./..."], suggestions["argv"])
+
+    def test_nested_directory_and_default_cwd(self):
+        repo = self.make_repo()
+        nested = repo / "src" / "deep"
+        nested.mkdir(parents=True)
+        for args, cwd in (((str(nested),), None), ((), str(repo))):
+            with self.subTest(args=args, cwd=cwd):
+                report = self.report(*args, cwd=cwd)
+                self.assertEqual(report["identity"]["root"], str(repo))
+
+    def test_repo_without_makefile(self):
+        repo = self.make_repo("bare")
+        (repo / "README.md").write_text("# bare\n")
+        report = self.report(str(repo))
+        make = report["indicators"]["make"]
+        self.assertFalse(make["present"])
+        self.assertEqual(make["plausible"], [])
+        self.assertFalse(any(argv[0] == "make" for argv in report["suggestions"]["argv"]))
+
+    def test_symlink_and_fifo_makefile_are_refused_not_followed(self):
+        repo = self.make_repo("symlinked")
+        target = repo / "real.mk"
+        target.write_text("test:\n\t@touch EXECUTED\n")
+        (repo / "Makefile").symlink_to("real.mk")
+        before = self.snapshot(repo)
+        report = self.report(str(repo))
+        self.assertFalse(report["indicators"]["make"]["plausible"])
+        self.assertTrue(any("Makefile" in risk and "symlink" in risk
+                            for risk in report["risks"]))
+        self.assert_unchanged(repo, before)
+        self.assertFalse((repo / "EXECUTED").exists())
+
+        fifo_repo = self.make_repo("fifo")
+        os.mkfifo(fifo_repo / "Makefile")
+        report = self.report(str(fifo_repo))
+        self.assertFalse(report["indicators"]["make"]["plausible"])
+        self.assertTrue(any("Makefile" in risk and "non-regular" in risk
+                            for risk in report["risks"]))
+
+    def test_ci_symlink_parents_are_refused(self):
+        repo = self.make_repo("ci-symlink")
+        elsewhere = repo / "elsewhere" / "workflows"
+        elsewhere.mkdir(parents=True)
+        (elsewhere / "ci.yml").write_text("on: push\n")
+        (repo / ".github").symlink_to("elsewhere", target_is_directory=True)
+        report = self.report(str(repo))
+        self.assertEqual(report["indicators"]["ci"]["workflows"], [])
+        self.assertTrue(any(".github" in risk and "symlink" in risk
+                            for risk in report["risks"]))
+
+        linked = self.make_repo("ci-linked-file")
+        (linked / ".github" / "workflows").mkdir(parents=True)
+        real = linked / "ci.yml"
+        real.write_text("on: push\n")
+        (linked / ".github" / "workflows" / "link.yml").symlink_to("../../ci.yml")
+        report = self.report(str(linked))
+        self.assertNotIn("link.yml", report["indicators"]["ci"]["workflows"])
+        self.assertTrue(any("workflow" in risk and "symlink" in risk
+                            for risk in report["risks"]))
+
+    def test_malicious_project_files_are_never_executed(self):
+        repo = self.make_repo("malicious")
+        marker = repo / "MARKER"
+        (repo / "Makefile").write_text(
+            "test:\n\t@: > MARKER\nqa:\n\t@: > MARKER\n")
+        scripts = repo / "scripts"
+        scripts.mkdir()
+        evil = scripts / "evil.sh"
+        evil.write_text(f"#!/bin/sh\n: > '{marker}'\n")
+        evil.chmod(0o755)
+        (repo / "go.mod").write_text("module example.invalid\n")
+        (repo / ".github" / "workflows").mkdir(parents=True)
+        (repo / ".github" / "workflows" / "deploy.yml").write_text("run: evil\n")
+        (repo / "pyproject.toml").write_text("")
+        (repo / "sitecustomize.py").write_text("open('MARKER', 'w').close()")
+        before = self.snapshot(repo)
+        report = self.report(cwd=repo)
+        self.assertEqual(report["indicators"]["python"], ["pyproject.toml"])
+        self.assertFalse(marker.exists())
+        self.assert_unchanged(repo, before)
+        self.assertIn(["make", "test"], report["suggestions"]["argv"])
+        self.assertIs(report["suggestions"]["trusted"], False)
+
+    def test_repository_local_git_is_refused(self):
+        repo = self.make_repo("local-git")
+        marker = repo / "FAKE-RAN"
+        tools = repo / "bin"
+        tools.mkdir()
+        fake = tools / "git"
+        fake.write_text(f"#!/bin/sh\n: > '{marker}'\n")
+        fake.chmod(0o755)
+        env = {**os.environ, "PATH": str(tools)}
+        nested = repo / "nested"
+        nested.mkdir()
+        for directory in (repo, nested):
+            proc = self.refuse(str(directory), env=env)
+            self.assertIn("inside the checkout", proc.stderr)
+        self.assertFalse(marker.exists())
+
+    def test_relative_and_empty_path_are_refused(self):
+        repo = self.make_repo("bad-path")
+        for value in ("relative/bin", "", "bin:" + os.environ["PATH"].split(":")[0]):
+            with self.subTest(path=value):
+                proc = self.refuse(str(repo), env={**os.environ, "PATH": value})
+                self.assertIn("absolute", proc.stderr)
+
+    def test_untrusted_path_git_failure_is_reported_cleanly(self):
+        repo = self.make_repo("failing-git")
+        tools = self.base / "failing-bin"
+        tools.mkdir()
+        fake = tools / "git"
+        fake.write_text("#!/bin/sh\necho boom >&2\nexit 3\n")
+        fake.chmod(0o755)
+        proc = self.refuse(str(repo), env={**os.environ, "PATH": str(tools)})
+        self.assertIn("rev-parse", proc.stderr)
+
+    def test_non_repository_and_usage_are_refused(self):
+        plain = self.base / "plain"
+        plain.mkdir()
+        self.refuse(str(plain))
+        proc = self.run_cli(str(self.base / "repo"), str(plain), str(self.base))
+        self.assertEqual(proc.returncode, 2)
+        self.assertIn("usage", proc.stderr)
+
+    def test_workspace_config_and_make_include_risks(self):
+        repo = self.make_repo("workspace")
+        vscode = repo / ".vscode"
+        vscode.mkdir()
+        (vscode / "settings.json").write_text("{}\n")
+        (repo / ".gitmodules").write_text("[submodule \"x\"]\n")
+        (repo / "deps.mk").write_text("dep:\n\t@echo dep\n")
+        (repo / "Makefile").write_text("include deps.mk\ntest:\n\t@echo test\n")
+        report = self.report(str(repo))
+        joined = " ".join(report["risks"])
+        self.assertIn(".vscode/settings.json", joined)
+        self.assertIn(".gitmodules", joined)
+        self.assertIn("transitive make dependencies", joined)
+        self.assertEqual(report["indicators"]["make"]["plausible"], ["test"])
+
+    def test_oversized_makefile_is_refused(self):
+        repo = self.make_repo("oversized")
+        (repo / "Makefile").write_text("filler\n" * 10000)
+        report = self.report(str(repo))
+        make = report["indicators"]["make"]
+        self.assertTrue(make["present"])
+        self.assertEqual(make["targets"], [])
+        self.assertTrue(any("Makefile" in risk and "65536" in risk
+                            for risk in report["risks"]))
+
+
+if __name__ == "__main__":
+    unittest.main()
