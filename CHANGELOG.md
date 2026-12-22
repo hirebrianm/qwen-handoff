@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Correct the unpublished development label from `0.2.0-dev` to `0.1.0-dev`.
+
 - Include a local `progress_line` in private status and events for numbered
   assignments, preserving the host's numbering across repairs.
 - Use eight isolated test processes on larger Macs. Add a proposed

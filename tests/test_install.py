@@ -19,7 +19,7 @@ from unittest.mock import patch
 
 REPO = Path(__file__).resolve().parent.parent
 INSTALL_PY = REPO / "install.py"
-EXPECTED_VERSION = "0.2.0-dev"
+EXPECTED_VERSION = "0.1.0-dev"
 BACKUP = ".qwen-handoff.backup"
 STAGING = ".qwen-handoff.staging"
 MANIFEST = ".qwen-handoff.json"
@@ -396,6 +396,27 @@ class InstallTest(unittest.TestCase):
         for name in retired:
             self.assertEqual((self.dest / name).read_text(), "historical content")
         self.assertEqual(self.run_cli(["status", "--dest", str(self.dest)])[0], 0)
+
+    def test_unpublished_version_correction_and_rollback(self):
+        profile = self.home / ".config/qwen-handoff/projects/demo.json"
+        profile.parent.mkdir(parents=True, mode=0o700)
+        profile.write_bytes(b'{"version":1,"guidance":"keep private"}\n')
+        profile.chmod(0o600)
+        saved = profile.read_bytes()
+        self.assertEqual(self.apply_install()[0], 0)
+        original = self.manifest()
+        self.assertEqual(original["skill_version"], "0.2.0-dev")
+        self.source.edit("VERSION", "0.1.0-dev\n")
+        self.assertEqual(self.run_cli(["upgrade", "--dest", str(self.dest), "--apply"])[0], 0)
+        self.assertEqual(self.manifest()["skill_version"], "0.1.0-dev")
+        self.assertEqual(self.manifest(self.backup), original)
+        self.assertIn("installed 0.1.0-dev verified", self.run_cli(["status", "--dest", str(self.dest)])[1])
+        self.assertEqual(profile.read_bytes(), saved)
+        self.assertEqual(self.run_cli(["rollback", "--dest", str(self.dest), "--apply"])[0], 0)
+        self.assertEqual(self.manifest(), original)
+        self.assertIn("installed 0.2.0-dev verified", self.run_cli(["status", "--dest", str(self.dest)])[1])
+        self.assertEqual(profile.read_bytes(), saved)
+        self.assertEqual(stat.S_IMODE(profile.stat().st_mode), 0o600)
 
     def test_upgrade_refuses_unrecognized_tree(self):
         self.dest.mkdir(mode=0o700)

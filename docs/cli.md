@@ -1,6 +1,6 @@
 # CLI reference
 
-Version 0.2.0-dev. Run every entry point with `python3 -I -B` and an absolute
+Version 0.1.0-dev. Run every entry point with `python3 -I -B` and an absolute
 path so no bytecode is created in the tree. The runner is
 `skill/scripts/run.py`. The helpers are `install.py` at the repository root
 and `skill/scripts/config.py`, `assess.py` and `doctor.py` next to the

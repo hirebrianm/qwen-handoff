@@ -25,7 +25,7 @@ commands for development builds, QA builds and CI, making results easier
 to reproduce. Projects without Makefiles can approve equivalent commands
 directly.
 
-**Status** — Public development snapshot, version 0.2.0-dev. The portable
+**Status** — Public development snapshot, version 0.1.0-dev. The portable
 supervisor, preview-first installer, passive assessment, preflight doctor and
 offline suite are implemented. An earlier controlled test with Qwen Code 0.30.6
 on macOS exercised scoped search, editing, developer QA, independent checks

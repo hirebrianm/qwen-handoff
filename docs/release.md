@@ -1,7 +1,8 @@
 # Release candidate review
 
-This is a proposal for v0.2.0-rc.1. The checkout remains a development
-snapshot. Publication, distribution terms and operational migration require
+The proposed first candidate is v0.1.0-rc.1, followed by v0.1.0 as the
+first public release if approved. The checkout remains a development snapshot.
+Publication, distribution terms and operational migration require
 separate owner decisions.
 
 ## Draft release notes
@@ -23,7 +24,9 @@ where the developer QA tool applies, followed by independent validation.
   Assessment consumers should read `indicators.manifests` in place of
   `go`, `python` and `generic`.
 - The [installer](installation.md) writes manifest v3 and recognizes exact
-  v1 and v2 trees for upgrade and rollback. Preserve the original profiles.
+  v1 and v2 trees for upgrade and rollback. The earlier `0.2.0-dev` label
+  was never released. Use the normal verified upgrade procedure even
+  though the corrected number is lower. Preserve the original profiles.
 - GitLab uses digest-pinned QA with separate protected maintenance.
   GitHub Actions provisions independently. See the [CI runbook](ci.md).
 - Use Python 3.10+ on a compatible macOS or Linux host with POSIX locks,
@@ -39,7 +42,7 @@ where the developer QA tool applies, followed by independent validation.
    distribution rights and version proposal. Keep private profiles, TLS
    files, settings, archives and operator records outside the repository.
 2. If the candidate is approved, prepare a separate version change. Set
-   `skill/VERSION` to `0.2.0-rc.1`. Update the version sentences in
+   `skill/VERSION` to `0.1.0-rc.1`. Update the version sentences in
    [README](../README.md) and [CLI](cli.md), the independent
    `EXPECTED_VERSION` in the [installer tests](../tests/test_install.py)
    and the changelog. Leave historical synthetic versions intact.
@@ -74,11 +77,11 @@ entire source tree. The installer copies only the runtime allowlist.
 ```sh
 set -eu
 test -z "$(git status --porcelain)"
-test "$(cat skill/VERSION)" = 0.2.0-rc.1
+test "$(cat skill/VERSION)" = 0.1.0-rc.1
 commit=$(git rev-parse --verify HEAD)
 test "$commit" = "$REVIEWED_COMMIT"
 out=$(mktemp -d)
-name=qwen-handoff-0.2.0-rc.1
+name=qwen-handoff-0.1.0-rc.1
 GIT_ATTR_NOSYSTEM=1 git -c core.attributesFile=/dev/null -c tar.umask=0022 archive \
   --format=tar --prefix="$name/" "$commit" > "$out/$name.tar"
 (cd "$out" && shasum -a 256 "$name.tar" > "$name.tar.sha256")
@@ -88,5 +91,5 @@ printf '%s\n' "$out"
 
 Set `REVIEWED_COMMIT` to the independently approved full ID first. Compare
 the two files with `cmp` and verify the checksum from each output directory
-with `shasum -a 256 -c qwen-handoff-0.2.0-rc.1.tar.sha256`. Stop on any
+with `shasum -a 256 -c qwen-handoff-0.1.0-rc.1.tar.sha256`. Stop on any
 difference. No registry, tag or release service is needed for this check.
