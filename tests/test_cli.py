@@ -1,7 +1,6 @@
 """Exercise the real runner in a disposable project with a synthetic client."""
 import fcntl
 import json
-import os
 from pathlib import Path
 import shlex
 import shutil
@@ -26,6 +25,9 @@ Path("example.py").write_text("value = 2\\n")
 status = Path("scenario").read_text()
 if status == "branch":
     subprocess.run(["git", "switch", "-q", "-c", "unexpected"], check=True)
+if status == "head":
+    subprocess.run(["git", "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                    "commit", "--allow-empty", "-qm", "unexpected"], check=True)
 if status == "stop":
     import time
     config = json.loads(args[args.index("--mcp-config") + 1])["mcpServers"]["scoped"]
@@ -114,8 +116,10 @@ class RunnerTest(unittest.TestCase):
         self.assertEqual(prompt, (folder / "assignment-1-1.md").read_text())
         self.assertIn(self.brief.read_text(), prompt)
         self.assertIn("git diff --check", prompt)
-        self.assertNotRegex(prompt, r"(?i)\bgo\b|gofmt|go/types|receiver semantics|unloaded imports|"
-                                    r"assignment certainty|report-wide|complexity|make_qa|100K|150K")
+        self.assertNotRegex(
+            prompt.replace(str(self.home), ""),
+            r"(?i)\bgo\b|gofmt|go/types|receiver semantics|unloaded imports|"
+            r"assignment certainty|report-wide|complexity|make_qa|100K|150K")
         args = json.loads((self.repo / "worker.json").read_text())
         self.assertEqual(args[args.index("--model") + 1], "synthetic")
         self.assertIn("stream-json", args)
@@ -139,7 +143,7 @@ class RunnerTest(unittest.TestCase):
         self.assertEqual((self.repo / "checks").read_text().splitlines(), ["tested"] * 2)
         prompt = (self.repo / "prompt").read_text()
         self.assertIn("mcp__scoped__make_qa", prompt)
-        self.assertNotRegex(prompt, r"(?i)\bgo\b|gofmt|\bvet\b")
+        self.assertNotRegex(prompt.replace(str(self.home), ""), r"(?i)\bgo\b|gofmt|\bvet\b")
 
     def test_inspect_first_retains_edits_without_qa(self):
         event = self.invoke(*self.model, "--inspect-first", code=1)
@@ -166,8 +170,10 @@ class RunnerTest(unittest.TestCase):
 
     def test_attention_preserves_partial_edits_and_skips_repair(self):
         for scenario, reason in [("blocked", "developer blocked"), ("incomplete", "incomplete"),
-                                 ("stop", "stop requested"), ("branch", "HEAD or branch")]:
+                                 ("stop", "stop requested"), ("branch", "HEAD or branch"),
+                                 ("head", "HEAD or branch")]:
             with self.subTest(scenario=scenario):
+                self.edit.write_text("existing work\n")
                 event = self.invoke(*self.model, *self.check, scenario=scenario, code=1)
                 self.assertEqual(event["event"], "attention")
                 self.assertIn(reason, event["reason"])
