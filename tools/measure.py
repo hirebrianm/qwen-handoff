@@ -2,6 +2,7 @@
 
 import atexit
 import json
+import os
 import subprocess
 import sys
 import venv
@@ -99,7 +100,9 @@ def report(root, scratch):
 def main(scratch, *, covered):
     root = Path.cwd()
     python = interpreter(root, scratch) if covered else sys.executable
-    count = 4
+    # Use the measured wider split on larger Macs. A container can report
+    # its host CPU count even when a runner has a much smaller quota.
+    count = 8 if sys.platform == "darwin" and (os.cpu_count() or 0) >= 8 else 4
 
     def run(index):
         file = scratch / f"shard-{index}.json"

@@ -60,12 +60,13 @@ class PartitionTest(unittest.TestCase):
 
     def test_partition_spreads_a_long_group_and_keeps_order(self):
         all_ids = [f"tests.test_cli.Case.test_{index:02d}" for index in range(12)]
-        shards = [offline.partition(all_ids, index, 4) for index in (1, 2, 3, 4)]
-        self.assertEqual(shards, [all_ids[position::4] for position in range(4)])
-        for ids in shards:
-            self.assertTrue(all("test_cli" in name for name in ids))
-            positions = [all_ids.index(name) for name in ids]
-            self.assertEqual(positions, sorted(positions))
+        for count in (4, 8):
+            shards = [offline.partition(all_ids, index, count) for index in range(1, count + 1)]
+            self.assertEqual(shards, [all_ids[position::count] for position in range(count)])
+            for ids in shards:
+                self.assertTrue(all("test_cli" in name for name in ids))
+                positions = [all_ids.index(name) for name in ids]
+                self.assertEqual(positions, sorted(positions))
 
     def test_partition_boundary_and_empty_selection(self):
         all_ids = ["a", "b", "c"]

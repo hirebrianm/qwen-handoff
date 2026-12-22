@@ -48,11 +48,12 @@ Use `make test-gates` to exercise injected failures in disposable copies.
   Initial pushes and manual runs without a base check the full committed tree.
 - Test profiling measures the original sequential runner, including waits
   and counts of direct subprocesses. Both `make test` and full QA use
-  four isolated processes. Only the covered run needs development tools.
+  four isolated processes by default and eight on macOS with at least
+  eight logical CPUs. Only the covered run needs development tools.
   Each process discovers the suite, selects
   a disjoint ordered slice, and creates a private home, tool path and
   temporary repositories. A successful run requires identical discovery
-  and exact execution counts for all four. No timing margins are changed.
+  and exact execution counts across every shard. No timing margins are changed.
 - The covered runner creates a disposable venv with the pinned coverage
   library and a startup hook. It follows isolated Python CLI invocations
   even when child environments are cleared. Only recognized entry points
