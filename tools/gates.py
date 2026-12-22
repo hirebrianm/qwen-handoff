@@ -1,10 +1,12 @@
 """Fault injection against the real QA dispatcher in an isolated source copy."""
 
 import json
+import re
 import shutil
 import string
 import subprocess
 import sys
+from itertools import product
 from pathlib import Path
 
 import yaml
@@ -14,6 +16,50 @@ import image
 import links
 
 
+def routes(parent):
+    """Check first-match ordering with synthetic outcomes for the shared predicates."""
+    maintenance = parent["include"][0]["rules"]
+    if parent[".planner"]["rules"] != maintenance or parent["test-candidate"]["rules"] != maintenance:
+        sys.exit("Inconsistent publication and verification rules")
+    bootstrap, refresh, publisher = [rule["if"] for rule in maintenance]
+    if publisher != parent["build-qa"]["rules"][-1]["if"]:
+        sys.exit("Builder and planner must agree on publisher eligibility")
+    changes = maintenance[-1]["changes"]
+    if tuple(changes["paths"]) != image.INPUTS:
+        sys.exit("Build keys and change rules disagree")
+    missing = parent["qa"]["rules"][-2]["if"]
+
+    def selected(rules, facts, differs):
+        for rule in rules:
+            if "if" in rule and not facts[rule["if"]]:
+                continue
+            if "changes" in rule and (rule["changes"] != changes or not differs):
+                continue
+            return rule.get("when") != "never"
+        return False
+
+    for trusted, changed, absent, action in product(
+        (True, False), (True, False), (True, False), ("auto", "bootstrap", "refresh")
+    ):
+        outcomes = {
+            bootstrap: action == "bootstrap",
+            refresh: trusted and action == "refresh",
+            publisher: trusted,
+            missing: absent,
+        }
+
+        if action == "bootstrap":
+            expected = "bootstrap-qa"
+        elif trusted and (changed or action == "refresh"):
+            expected = "maintenance"
+        else:
+            expected = "bootstrap-qa" if changed or absent else "qa"
+        jobs = {job: parent[job]["rules"] for job in ("qa", "bootstrap-qa")}
+        jobs["maintenance"] = maintenance
+        if [job for job, rules in jobs.items() if selected(rules, outcomes, changed)] != [expected]:
+            sys.exit(f"Unexpected pipeline route for {action}, expected {expected}")
+
+
 def pipeline():
     """Exercise the real parent, local include and both generated child shapes offline."""
     parent = yaml.safe_load(Path(".gitlab-ci.yml").read_text())
@@ -21,8 +67,9 @@ def pipeline():
     if include not in image.INPUTS:
         sys.exit("Builder job missing from image key")
     parent.update(yaml.safe_load(Path(include).read_text()))
-    stages = [parent[name]["stage"] for name in ("resolve-qa", "build-qa", "select-qa", "qa")]
-    trigger = parent["qa"]["trigger"]
+    routes(parent)
+    stages = [parent[name]["stage"] for name in ("resolve-qa", "build-qa", "select-qa", "test-candidate")]
+    trigger = parent["test-candidate"]["trigger"]
     if stages != parent["stages"] or trigger["strategy"] != "mirror":
         sys.exit("Unexpected QA dependency order or status propagation")
     if trigger["include"] != [{"job": "select-qa", "artifact": "qa-child.yml"}]:
@@ -31,13 +78,19 @@ def pipeline():
     if base != parent[".planner"]["image"]:
         sys.exit("Review the planner base alongside the QA image")
     registry = "registry.example.invalid:5050/group/project"
+    direct = parent["qa"]
+    pulled = string.Template(direct["image"]["name"]).substitute(CI_REGISTRY_IMAGE=registry)
+    if not re.fullmatch(re.escape(registry) + "/qa@" + image.DIGEST.pattern, pulled):
+        sys.exit("Direct QA requires a literal digest")
+    if direct["script"][-1] != "make qa" or parent["bootstrap-qa"]["image"] != base:
+        sys.exit("Unexpected direct or bootstrap job")
     for digest in (None, "sha256:" + "a" * 64):
         child = yaml.safe_load(json.dumps(image.child({}, base, digest)))["qa"]
         expanded = string.Template(child["image"]).substitute(CI_REGISTRY_IMAGE=registry)
         expected = registry + "/qa@" + digest if digest else base
         if expanded != expected or child["script"][-1] != "make qa":
             sys.exit("Unexpected child image or QA command")
-    print("QA job ordering, child selection and simulated image expansion passed")
+    print("QA routes, job ordering, child selection and simulated image expansion passed")
 
 
 pipeline()

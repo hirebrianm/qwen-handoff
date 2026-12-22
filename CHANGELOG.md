@@ -13,8 +13,9 @@
   New installs use manifest v3 and recognize exact v1 and v2 layouts for
   upgrade and rollback.
 
-- Automate protected GitLab QA image publication, verify registry digests
-  before child QA and retain a no-publication bootstrap for other refs.
+- Run compatible GitLab pushes in one interruptible job with a reviewed
+  digest. Reserve publication and child QA for protected maintenance.
+  Emit a pin patch for review and keep a separate bootstrap path.
 
 - Split standalone and covered regressions across isolated processes, reuse copies of
   pristine Git fixtures and combine branch coverage from isolated CLIs.

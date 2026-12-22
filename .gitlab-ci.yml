@@ -1,21 +1,86 @@
-include:
-  - local: /.gitlab/qa-builder.yml
-
 workflow:
+  auto_cancel:
+    on_new_commit: interruptible
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
-    - if: '$CI_PIPELINE_SOURCE == "web"'
+    - if: '$CI_PIPELINE_SOURCE == "web" && $CI_COMMIT_BRANCH'
     - if: '$CI_PIPELINE_SOURCE == "schedule" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
-    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS'
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS && $CI_COMMIT_BRANCH != $CI_DEFAULT_BRANCH'
       when: never
     - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH'
 
 stages: [resolve, build, select, test]
 
-.planner:
-  image: python:3.12-slim-bookworm@sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2
+# Compare against the approved source, even on the first push of a branch.
+# Review the three pin lines together after successful maintenance.
+include:
+  - local: /.gitlab/qa-builder.yml
+    rules: &maintenance
+      - if: &bootstrap '$QA_IMAGE_ACTION == "bootstrap" || ($CI_MERGE_REQUEST_SOURCE_PROJECT_ID && $CI_MERGE_REQUEST_SOURCE_PROJECT_ID != $CI_MERGE_REQUEST_TARGET_PROJECT_ID)'
+        when: never
+      - if: &refresh '$QA_IMAGE_ACTION == "refresh" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_COMMIT_REF_PROTECTED == "true" && $CI_PIPELINE_SOURCE =~ /^(schedule|web)$/'
+      - if: &publisher '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_COMMIT_REF_PROTECTED == "true" && $CI_PIPELINE_SOURCE =~ /^(push|schedule|web)$/'
+        changes: &unpinned
+          compare_to: '89afc91b4a046de1eec8ab1f0b2f7a4e87e6ecb7'
+          paths:
+            - Dockerfile.qa
+            - Dockerfile.qa.dockerignore
+            - tools/requirements.lock
+            - tools/build-qa.sh
+            - .gitlab/qa-builder.yml
+
+.test:
+  stage: test
+  interruptible: true
+  timeout: 30m
+  variables:
+    GIT_DEPTH: "0"
+  before_script:
+    - unset CI_REGISTRY_PASSWORD CI_JOB_TOKEN CI_REPOSITORY_URL CI_SERVER_TLS_CA_FILE QA_REGISTRY_CA_FILE
+
+qa:
+  extends: .test
+  image:
+    name: "$CI_REGISTRY_IMAGE/qa@sha256:3e48dda0e1b3bee9a7bbba7157f17c93e80e3bbbb0b23007c8bbdb7b0d1b84be"
+    pull_policy: always
   rules:
+    - if: *bootstrap
+      when: never
+    - if: *refresh
+      when: never
+    - changes: *unpinned
+      when: never
+    - if: &no_registry '$CI_REGISTRY_IMAGE == null || $CI_REGISTRY_IMAGE == ""'
+      when: never
     - when: on_success
+  script:
+    - python3 -I -B tools/image.py check 27324b556dfbfb4d7c95cfbd8b0bd1de5beb11aa3b62380b1e5e64c3a89417e1
+    - export QA_ENV=/opt/qh-tools
+    - make qa
+
+bootstrap-qa:
+  extends: .test
+  image: &base python:3.12-slim-bookworm@sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2
+  rules:
+    - if: *bootstrap
+    - if: *refresh
+      when: never
+    - if: *publisher
+      changes: *unpinned
+      when: never
+    - if: *no_registry
+    - changes: *unpinned
+  script:
+    - apt-get update
+    - DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends git make openssl ripgrep tzdata
+    - QA_ENV="$(mktemp -d)/tools"
+    - export QA_ENV
+    - make install-tools
+    - make qa
+
+.planner:
+  image: *base
+  rules: *maintenance
 
 resolve-qa:
   extends: .planner
@@ -31,14 +96,14 @@ select-qa:
   stage: select
   script:
     - python3 -I -B tools/image.py select
+    - python3 -I -B tools/image.py propose > qa-pin.patch
   artifacts:
-    paths: [qa-child.yml, qa-image.json]
+    paths: [qa-child.yml, qa-image.json, qa-pin.patch]
     expire_in: 30 days
 
-qa:
+test-candidate:
   stage: test
-  rules:
-    - when: on_success
+  rules: *maintenance
   trigger:
     include:
       - artifact: qa-child.yml

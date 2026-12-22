@@ -1,47 +1,77 @@
 # Automated QA image lifecycle
 
-GitLab branch pushes without an open merge request, merge requests and
-manual pipelines run the same offline `make qa` as GitHub Actions. GitHub
-provisions independently, with read-only checkout, no persisted credentials
-and cancellation of superseded runs. No model access is needed.
+GitLab is authoritative. GitHub Actions uses the same offline `make qa` with
+independent provisioning, read-only checkout and no persisted credentials.
+Neither workflow needs inference.
 
-## First run and reuse
+## Ordinary pushes
 
-1. [The parent pipeline](../.gitlab-ci.yml) starts `resolve-qa` on a pinned
-   public Python base. [The resolver](../tools/image.py) hashes the Dockerfile
-   (including its base digest and provisioning), ignore file, wheel lock,
-   builder job and script, and native Linux architecture. Python product,
-   tests and documentation edits do not change this key.
-2. The resolver requests `qa-image.json` from the last successful default
-   branch pipeline's `select-qa` job using the
-   [job artifacts API](https://docs.gitlab.com/api/job_artifacts/#download-a-single-artifact-file-by-reference-name).
-   Only a matching project, key and digest can be reused. It retrieves the
-   registry manifest by digest over HTTPS and checks the bytes. An arbitrary
-   registry tag cannot authorize execution.
-3. On a protected default branch push, web run or schedule, a missing approval,
-   incompatible key or explicitly missing manifest requests a build. The
-   [serialized publisher](../.gitlab/qa-builder.yml) checks the native platform,
-   builds only the allowlisted context and tests installed tools in the final
-   image layer before pushing. Unique v2 tags include the key, pipeline and job
-   IDs. Concurrent first runs can produce redundant candidates without replacing
-   one another. A warm publisher exits before starting the builder or installing
-   packages. No manual registry login, tag maintenance or QA_IMAGE is needed.
-4. `select-qa` verifies the builder's registry digest and emits a credential-free
-   [dynamic child pipeline](https://docs.gitlab.com/ci/pipelines/downstream_pipelines/#dynamic-child-pipelines)
-   with `$CI_REGISTRY_IMAGE/qa@sha256:…`. The digest is literal and
-   [Runner expands the project image variable](https://docs.gitlab.com/ci/variables/where_variables_can_be_used/).
-   The consuming container is selected before that job starts. The child receives
-   the parent's comparison SHA, fetches full history and runs QA with a 30-minute
-   timeout. The parent mirrors the child status. A failed pipeline cannot approve
-   a candidate for later use.
-5. Other branches and merge requests have no publishing job. A matching approved
-   digest can be reused. Otherwise the child bootstraps from the pinned base
-   with noninteractive apt and `make install-tools`. This covers the very first
-   feature push before the registry exists. A registry 401, 403, outage, TLS
-   failure or unexpected redirect is diagnosed separately. Readers fall back on
-   unavailable access. Publishers fail closed. Digest mismatch or malformed
-   evidence fails verification. An artifact 404 means no usable approval.
-   Only registry NAME_UNKNOWN or MANIFEST_UNKNOWN on a 404 means image absence.
+[GitLab CI](../.gitlab-ci.yml) pins a reviewed Linux AMD64 registry digest
+literally. [Runner expands the registry path](https://docs.gitlab.com/ci/variables/where_variables_can_be_used/)
+and Docker pulls by digest before scripts run. No tag, pipeline variable or
+prior job supplies the digest. The job recomputes the build key before using
+`/opt/qh-tools`. It fetches full history for whitespace checks.
+
+[Change rules](https://docs.gitlab.com/ci/yaml/#ruleschangescompare_to)
+compare the five image inputs with the approved source commit, even for
+new branches. Keep that commit reachable. Review the base digest, provisioning
+in the Dockerfile, ignore file, dependency lock, builder job and script.
+[Workflow rules](https://docs.gitlab.com/ci/yaml/workflow/) prefer a merge
+request pipeline to a duplicate feature branch push. Superseded interruptible
+QA may be canceled. Publication remains serialized and non-interruptible.
+
+| Event | Pipelines | Jobs including bridges |
+| --- | --- | --- |
+| Compatible branch, protected default or same-project MR | 1 | 1 direct QA |
+| Duplicate feature push with an open MR, or tag | 0 | 0 additional |
+| Fork MR, changed untrusted inputs or explicit bootstrap | 1 | 1 bootstrap QA |
+| Protected default with changed inputs or authorized refresh | 2 | 4 parent jobs including bridge, 1 child QA |
+| Build or verification failure | 1 | Stops before child QA |
+
+Fork MRs use the public base. For separate mirrors without the approved
+repository or history, use bootstrap. Validate unusual fork and merged-result
+comparisons on the host. A direct job cannot recover from a failed pull
+in its script. Use the recovery procedure below.
+
+## Maintenance and approval
+
+1. On a protected default branch push, web run or schedule with changed inputs,
+   [the resolver](../tools/image.py) looks for matching project, key and digest
+   evidence from the last successful default pipeline's `select-qa` job via the
+   [artifact API](https://docs.gitlab.com/api/job_artifacts/#download-a-single-artifact-file-by-reference-name).
+   Normal direct QA needs no API call or artifact. Missing approval (404) requests
+   a build. For a known digest only registry NAME_UNKNOWN or MANIFEST_UNKNOWN
+   on a 404 indicates absence. Permission, TLS, network, malformed evidence
+   and digest errors stop trusted publication.
+2. The [serialized publisher](../.gitlab/qa-builder.yml) uses only the
+   allowlisted context. Kaniko verifies installed tools before pushing a
+   candidate with a unique key, pipeline and job tag. Concurrent cold runs
+   can produce separate candidates. Matching approval skips the build.
+3. The selector checks manifest bytes against the digest and generates a
+   [child pipeline](https://docs.gitlab.com/ci/pipelines/downstream_pipelines/#dynamic-child-pipelines)
+   with a literal immutable reference and the parent comparison SHA. The
+   parent mirrors child success. Failed or canceled runs cannot approve an
+   image. Discard their artifacts.
+4. After **both pipelines succeed**, verify the protected source commit,
+   `qa-image.json`, registry digest and QA log. Download `qa-pin.patch` from
+   that same selector into a private directory outside the checkout. Review
+   the three lines for commit, digest and key. Apply on matching reviewed
+   source and submit through normal review.
+
+```sh
+git apply --check /private/path/qa-pin.patch
+git apply /private/path/qa-pin.patch
+git diff -- .gitlab-ci.yml
+make qa
+```
+
+The pipeline has no source write authority. Automatic publication and
+candidate testing need no manual image build. Promotion of a new digest
+requires a reviewed source change. Until promotion, divergent inputs stay
+on maintenance or bootstrap. A refresh with identical inputs leaves the old
+pin active until promotion. Keep both images reachable. If the patch no
+longer applies or inputs changed again, review the latest successful run
+for the desired key. Never apply a stale patch or promote an untrusted job.
 
 ## Required trust boundary
 
@@ -68,12 +98,12 @@ limits consumption independently of tag write permission.
 The project needs the built-in registry, HTTPS with trusted certificates,
 same-project JOB-TOKEN downloads of the raw artifact, GitLab supporting
 `trigger:strategy: mirror` (18.2+), and native Docker runners on one architecture
-per pipeline. Keep the latest successful artifacts. The API must serve the small
+per pipeline. Allow the `always` pull policy. Keep the latest successful artifacts. The API must serve the small
 file directly. Credentials are never forwarded to redirect destinations.
 The configured GitLab token endpoint is `$CI_SERVER_URL/jwt/auth`. Ensure the
 runner can pull the project image and the public builder and Python base.
-The tested local architecture is arm64. An amd64 runner selects a different key
-and builds natively without emulation. Do not transfer a local digest to CI.
+Use native AMD64 for the reviewed pin and maintenance. Local ARM64 has a
+different key. Do not transfer a local digest to CI.
 
 The pinned [Kaniko debug builder](https://docs.gitlab.com/ci/docker/using_kaniko/)
 runs without a Docker daemon, host socket or privileged mode. The local
@@ -110,7 +140,7 @@ copy them into a build context or disable verification.
    The bundle, Docker authentication and raw builder output remain outside
    the allowlisted build context. Snapshot exclusions cover the private work
    directory and original CA paths. Cleanup removes temporary copies.
-4. **Docker executor**. The daemon pulls the child image before scripts run.
+4. **Docker executor**. The daemon pulls the QA image before scripts run.
    Install the trusted issuer on the daemon host using
    [Docker registry certificates](https://docs.docker.com/engine/security/certificates/)
    at `/etc/docker/certs.d/<registry-host[:port]>/ca.crt`. Match the authority
@@ -135,12 +165,6 @@ Use the job and failure category for triage. Keep tracing off and avoid
 printing environment variables, file contents, raw registry responses or tokens.
 The builder classifies failures from private output on a best-effort basis.
 
-On the first protected default run after this builder change, expect a build,
-digest verification and a child pull by digest. Confirm the child uses
-`/opt/qh-tools`. A subsequent ordinary run on the same architecture should
-report `Using approved digest` and `No build requested`. A successful
-bootstrap alone does not verify publication or reuse.
-
 ## Refresh, rollback and diagnostics
 
 - Run a web pipeline on the protected default branch with
@@ -148,11 +172,14 @@ bootstrap alone does not verify publication or reuse.
   updates, schedule that same variable and branch with a trusted schedule owner.
   Review and update pinned base, builder and wheel versions in source.
   A refresh alone cannot change those pins.
-- To bypass an unavailable service or faulty image, run a pipeline with
-  `QA_IMAGE_ACTION=bootstrap`. A successful default-branch bootstrap leaves no
-  digest approval, so the next ordinary trusted run rebuilds. Revert faulty
-  inputs through review, then run refresh. Retain recent candidate tags for
-  investigation. Registry cleanup or expired artifacts can cause a rebuild.
+- If an image is missing or inaccessible, use a web pipeline with
+  `QA_IMAGE_ACTION=bootstrap` to provision from the public pinned base.
+  The bootstrap has no publisher. For a deleted digest run protected
+  `refresh` and review its replacement patch. For access or TLS errors
+  restore access before retrying. A digest mismatch requires investigation.
+- To roll back, revert the pin together with its matching build inputs
+  through review. Check retention before reverting. If the previous digest
+  is gone, refresh the reviewed inputs and promote the new digest.
 - Compare startup, pulls, checkout, resolver, build, child creation, provisioning,
   static checks, tests, coverage and cleanup separately. Compare cold and warm
   pulls on the same architecture. Inspect concurrent jobs, storage latency,

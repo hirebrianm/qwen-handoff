@@ -1,6 +1,7 @@
-"""Resolve only default-branch approvals. Emit a digest-pinned child after publication."""
+"""Check a reviewed QA pin or prepare a protected image maintenance candidate."""
 
 import base64
+import difflib
 import hashlib
 import http.client
 import json
@@ -250,11 +251,45 @@ def child(env, base, digest):
     }
 
 
-def main(mode, env):
+def pin_patch(source, commit, identifier, digest):
+    """Propose three literal substitutions, never update the repository from CI."""
+    if not re.fullmatch("[0-9a-f]{40}|[0-9a-f]{64}", commit):
+        raise ValueError("invalid source commit")
+    if not re.fullmatch("[0-9a-f]{64}", identifier) or not DIGEST.fullmatch(digest):
+        raise ValueError("invalid pin")
+    updated = source
+    for prefix, pattern, value, suffix in (
+        ("          compare_to: '", "[0-9a-f]{40,64}", commit, "'"),
+        ('    name: "$CI_REGISTRY_IMAGE/qa@', DIGEST.pattern, digest, '"'),
+        ("    - python3 -I -B tools/image.py check ", "[0-9a-f]{64}", identifier, ""),
+    ):
+        line = "^" + re.escape(prefix) + pattern + re.escape(suffix) + "$"
+        updated, count = re.subn(line, prefix + value + suffix, updated, flags=re.MULTILINE)
+        if count != 1:
+            raise ValueError("missing or duplicate QA pin")
+    return "".join(
+        difflib.unified_diff(
+            source.splitlines(True), updated.splitlines(True), "a/.gitlab-ci.yml", "b/.gitlab-ci.yml"
+        )
+    )
+
+
+def main(mode, env, *arguments):
     root = Path.cwd()
     machine = {"x86_64": "amd64", "aarch64": "arm64", "arm64": "arm64"}[platform.machine()]
     identifier = key(root, machine)
+    if mode == "propose":
+        record = json.loads(Path("qa-image.json").read_text())
+        if not publisher(env) or record["project"] != env["CI_PROJECT_ID"] or record["key"] != identifier:
+            raise ValueError("incompatible maintenance candidate")
+        source = Path(".gitlab-ci.yml").read_text()
+        sys.stdout.write(pin_patch(source, env["CI_COMMIT_SHA"], identifier, record["digest"]))
+        return
     print(f"QA linux/{machine} {identifier}")
+    if mode == "check":
+        if arguments != (identifier,):
+            raise Unavailable("QA input or architecture mismatch. Review the image pin and run maintenance.")
+        return
     plan = Path("qa-plan.txt")
     if mode == "resolve":
         sources = [name for name in (SERVER_CA, REGISTRY_CA) if name in env]
@@ -283,7 +318,7 @@ def main(mode, env):
 
 if __name__ == "__main__":
     try:
-        main(sys.argv[1], os.environ)
+        main(sys.argv[1], os.environ, *sys.argv[2:])
     except Unavailable as error:
         sys.exit(str(error))
     except (KeyError, ValueError, OSError, TypeError, AttributeError):

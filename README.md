@@ -242,8 +242,9 @@ make qa
 See [development](docs/development.md) for environment selection, coverage
 limits and diagnostics. Ordinary QA is offline and uses a simulated formatter.
 
-GitLab CI automatically builds or reuses an approved QA image on the
-protected default branch. Feature branches can bootstrap without publishing.
+Compatible GitLab pushes run one QA job using a reviewed immutable image.
+Changed build inputs trigger automatic maintenance on protected main.
+Review the generated pin update after candidate QA succeeds.
 Review the [one-time registry safeguards](docs/ci.md#required-trust-boundary)
 and [internal CA requirements](docs/ci.md#internal-tls-trust-and-troubleshooting)
 before the first trusted push. GitLab CI and GitHub Actions use the [same offline QA contract](docs/ci.md).
