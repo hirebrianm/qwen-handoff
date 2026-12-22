@@ -1,0 +1,622 @@
+"""Offline coverage for the root installer: preview, refusals, tamper
+detection, upgrade with failure injection and interrupted rollback. Every
+case runs against a synthetic checkout in a disposable directory; the real
+source tree is never written to."""
+import importlib.util
+import io
+import json
+import os
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+import unittest
+from contextlib import redirect_stderr, redirect_stdout
+from pathlib import Path
+from unittest.mock import patch
+
+REPO = Path(__file__).resolve().parent.parent
+INSTALL_PY = REPO / "install.py"
+BACKUP = ".qwen-handoff.backup"
+STAGING = ".qwen-handoff.staging"
+MANIFEST = ".qwen-handoff.json"
+REAL_SOURCE_FILES = {"SKILL.md", "VERSION", "agents/openai.yaml",
+                     "references/codex-waiting.md", "references/go.md",
+                     "scripts/assess.py", "scripts/checkout.py",
+                     "scripts/config.py", "scripts/doctor.py",
+                     "scripts/receipts.py", "scripts/retry_guard.py",
+                     "scripts/run.py", "scripts/runtime.py",
+                     "scripts/scoped_search.py", "scripts/validation.py",
+                     "scripts/workspace.py"}
+
+
+def load_install():
+    spec = importlib.util.spec_from_file_location("install_mod", INSTALL_PY)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+class FakeSource:
+    """A synthetic source tree that mirrors the installer's expectations."""
+
+    def __init__(self, root, version="0.2.0-dev"):
+        self.root = root
+        for name in sorted(REAL_SOURCE_FILES):
+            path = self.root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            if name == "VERSION":
+                path.write_text(version + "\n")
+            else:
+                path.write_text(f"content of {name} {version}\n")
+        os.chmod(self.root, 0o700)
+
+    def edit(self, name="scripts/run.py", text="changed\n"):
+        (self.root / name).write_text(text)
+
+
+class InstallTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        # Resolve so no symlinked path component can appear in synthetic
+        # destinations; install.py refuses those by design.
+        self.base = Path(tmp.name).resolve()
+        self.install = load_install()
+        self.home = self.base / "home"
+        self.home.mkdir(mode=0o700)
+        self.source = FakeSource(self.home / "source")
+        self.install.SOURCE = self.source.root
+        self.dest = self.home / "qwen-handoff"
+        self.backup = self.home / BACKUP
+        self.stage = self.home / STAGING
+
+    def tearDown(self):
+        os.chmod(self.home, 0o700)
+        for path in (self.dest, self.backup, self.stage):
+            if path.is_symlink():
+                path.unlink()
+            elif path.exists():
+                shutil.rmtree(path)
+
+    def run_cli(self, argv):
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            try:
+                code = self.install.main(argv)
+            except SystemExit as exit_:
+                code = exit_.code
+        return code, out.getvalue(), err.getvalue()
+
+    def apply_install(self):
+        return self.run_cli(["install", "--dest", str(self.dest), "--apply"])
+
+    def manifest(self, root=None):
+        return json.loads((root or self.dest).joinpath(MANIFEST)
+                          .read_text())
+
+    def test_version_flag_prints_skill_version(self):
+        code, out, err = self.run_cli(["--version"])
+        self.assertEqual((code, err), (0, ""))
+        self.assertEqual(out.strip(), "0.2.0-dev")
+
+    def test_version_file_matches_manifest_payload(self):
+        self.assertEqual((REPO / "skill" / "VERSION").read_text().strip(),
+                         "0.2.0-dev")
+
+    def test_install_requires_apply(self):
+        code, out, err = self.run_cli(["install", "--dest", str(self.dest)])
+        self.assertEqual((code, err), (0, ""))
+        self.assertIn("would install", out)
+        self.assertFalse(self.dest.exists())
+
+    def test_partial_apply_flag_refused(self):
+        code, _, _ = self.run_cli(["install", "--dest", str(self.dest), "--ap"])
+        self.assertNotEqual(code, 0)
+        self.assertFalse(self.dest.exists())
+
+    def test_creation_race_leaves_foreign_staging_untouched(self):
+        original = Path.mkdir
+
+        def create(path, *args, **kwargs):
+            if path == self.stage:
+                original(path)
+                (path / "SKILL.md").write_text("foreign")
+            return original(path, *args, **kwargs)
+
+        with patch.object(Path, "mkdir", create):
+            self.assertEqual(self.apply_install()[0], 1)
+        self.assertEqual((self.stage / "SKILL.md").read_text(), "foreign")
+
+    def test_install_rejects_missing_dest(self):
+        code, _, err = self.run_cli(["install"])
+        self.assertEqual(code, 2)
+        self.assertIn("--dest is required", err)
+
+    def test_install_rejects_relative_dest(self):
+        code, _, err = self.run_cli(["install", "--dest", "qwen-handoff"])
+        self.assertEqual(code, 1)
+        self.assertIn("absolute", err)
+
+    def test_install_rejects_hidden_basename(self):
+        code, _, err = self.run_cli(
+            ["install", "--dest", str(self.home / ".hidden"), "--apply"])
+        self.assertEqual(code, 1)
+        self.assertIn("basename", err)
+
+    def test_install_rejects_arbitrary_basename(self):
+        other = self.home / "other-name"
+        code, _, err = self.run_cli(
+            ["install", "--dest", str(other), "--apply"])
+        self.assertEqual(code, 1)
+        self.assertIn("basename", err)
+        self.assertFalse(other.exists())
+
+    def test_install_rejects_traversal_before_normalization(self):
+        # normpath would collapse the ".." and turn this into a valid
+        # install path; the raw argument must be refused instead.
+        sneaky = self.home / "nope" / ".." / "qwen-handoff"
+        code, _, err = self.run_cli(["install", "--dest", str(sneaky),
+                                     "--apply"])
+        self.assertEqual(code, 1)
+        self.assertIn("traversal", err)
+        self.assertFalse(self.dest.exists())
+
+    def test_install_rejects_symlink_component(self):
+        real = self.home / "real"
+        real.mkdir(mode=0o700)
+        link = self.home / "link"
+        link.symlink_to(real)
+        code, _, err = self.run_cli(
+            ["install", "--dest", str(link / "qwen-handoff"), "--apply"])
+        self.assertEqual(code, 1)
+        self.assertIn("symlink component", err)
+        self.assertFalse((real / "qwen-handoff").exists())
+
+    def test_install_rejects_public_parent(self):
+        os.chmod(self.home, 0o755)
+        code, _, err = self.run_cli(["install", "--dest", str(self.dest),
+                                     "--apply"])
+        self.assertEqual(code, 1)
+        self.assertIn("private", err)
+        self.assertFalse(self.dest.exists())
+
+    def test_install_rejects_missing_parent(self):
+        missing = self.home / "nope"
+        code, _, err = self.run_cli(["install", "--dest",
+                                     str(missing / "qwen-handoff"), "--apply"])
+        self.assertEqual(code, 1)
+        self.assertIn("parent directory missing", err)
+
+    def test_install_rejects_overlap_with_source(self):
+        code, _, err = self.run_cli(
+            ["install", "--dest", str(self.source.root / "qwen-handoff"),
+             "--apply"])
+        self.assertEqual(code, 1)
+        self.assertIn("overlaps", err)
+
+    def test_install_rejects_source_inside_dest(self):
+        inner = self.home / "qwen-handoff"
+        inner.mkdir(mode=0o700)
+        self.install.SOURCE = inner / "source"
+        code, _, err = self.run_cli(["install", "--dest", str(inner),
+                                     "--apply"])
+        self.assertEqual(code, 1)
+        self.assertIn("overlaps", err)
+
+    def test_install_refuses_existing_destination(self):
+        other = self.home / "other"
+        other.mkdir(mode=0o700)
+        taken = other / "qwen-handoff"
+        taken.mkdir(mode=0o700)
+        (taken / "keep.txt").write_text("keep\n")
+        code, _, err = self.run_cli(["install", "--dest", str(taken),
+                                     "--apply"])
+        self.assertEqual(code, 1)
+        self.assertIn("already exists", err)
+        self.assertTrue((taken / "keep.txt").exists())
+
+    def test_install_refuses_missing_source_file(self):
+        (self.source.root / "scripts" / "run.py").unlink()
+        code, _, err = self.run_cli(["install", "--dest", str(self.dest),
+                                     "--apply"])
+        self.assertEqual(code, 1)
+        self.assertIn("missing source file", err)
+        self.assertFalse(self.dest.exists())
+
+    def test_install_refuses_symlink_source_file(self):
+        outside = self.base / "outside.py"
+        outside.write_text("evil\n")
+        target = self.source.root / "scripts" / "run.py"
+        target.unlink()
+        target.symlink_to(outside)
+        code, _, err = self.run_cli(["install", "--dest", str(self.dest),
+                                     "--apply"])
+        self.assertEqual(code, 1)
+        self.assertIn("unsafe source file", err)
+        self.assertFalse(self.dest.exists())
+
+    def test_install_refuses_symlink_source_directory(self):
+        outside = self.base / "outside-scripts"
+        outside.mkdir(mode=0o700)
+        (outside / "run.py").write_text("evil\n")
+        scripts = self.source.root / "scripts"
+        shutil.rmtree(scripts)
+        scripts.symlink_to(outside)
+        code, _, err = self.run_cli(["install", "--dest", str(self.dest),
+                                     "--apply"])
+        self.assertEqual(code, 1)
+        self.assertIn("symlinked source directory", err)
+        self.assertFalse(self.dest.exists())
+
+    def test_install_refuses_fifo_source_file(self):
+        target = self.source.root / "scripts" / "run.py"
+        target.unlink()
+        os.mkfifo(target)
+        code, _, err = self.run_cli(["install", "--dest", str(self.dest),
+                                     "--apply"])
+        self.assertEqual(code, 1)
+        self.assertIn("not regular", err)
+        self.assertFalse(self.dest.exists())
+
+    def test_install_refuses_multi_linked_source_file(self):
+        os.link(self.source.root / "scripts" / "run.py",
+                self.source.root / "scripts" / "run.py.dup")
+        code, _, err = self.run_cli(["install", "--dest", str(self.dest),
+                                     "--apply"])
+        self.assertEqual(code, 1)
+        self.assertIn("single-link", err)
+        self.assertFalse(self.dest.exists())
+
+    def test_install_applies_manifest_and_permissions(self):
+        code, out, err = self.apply_install()
+        self.assertEqual((code, err), (0, ""))
+        self.assertIn("installed", out)
+        manifest = self.manifest()
+        self.assertEqual(manifest["version"], 1)
+        self.assertEqual(manifest["product"], "qwen-handoff")
+        self.assertEqual(manifest["skill_version"], "0.2.0-dev")
+        self.assertEqual(set(manifest["files"]), REAL_SOURCE_FILES)
+        self.assertEqual(stat.S_IMODE(self.dest.stat().st_mode), 0o700)
+        for name in REAL_SOURCE_FILES:
+            path = self.dest / name
+            self.assertTrue(path.is_file())
+            self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
+        self.assertEqual(stat.S_IMODE((self.dest / MANIFEST).stat().st_mode),
+                         0o600)
+        self.assertEqual((self.dest / "scripts" / "run.py").read_text(),
+                         "content of scripts/run.py 0.2.0-dev\n")
+
+    def test_install_never_departs_from_explicit_list(self):
+        (self.source.root / "scripts" / "__pycache__").mkdir()
+        (self.source.root / "scripts" / "__pycache__" / "run.pyc").write_bytes(
+            b"\x00")
+        (self.source.root / "tests").mkdir()
+        (self.source.root / "tests" / "test_secret.py").write_text("secret\n")
+        self.apply_install()
+        self.assertFalse((self.dest / "scripts" / "__pycache__").exists())
+        self.assertFalse((self.dest / "tests").exists())
+        self.assertEqual(set(self.manifest()["files"]), REAL_SOURCE_FILES)
+
+    def test_status_reports_not_installed(self):
+        code, out, err = self.run_cli(["status", "--dest", str(self.dest)])
+        self.assertEqual((code, err), (0, ""))
+        self.assertIn("not installed", out)
+        self.assertIn("backup: none", out)
+
+    def test_status_reports_verified_install(self):
+        self.apply_install()
+        code, out, err = self.run_cli(["status", "--dest", str(self.dest)])
+        self.assertEqual((code, err), (0, ""))
+        self.assertIn("installed 0.2.0-dev verified", out)
+        self.assertIn(f"{len(REAL_SOURCE_FILES)} files", out)
+
+    def test_status_flags_tampered_tree(self):
+        self.apply_install()
+        (self.dest / "scripts" / "run.py").write_text("tampered\n")
+        code, out, _ = self.run_cli(["status", "--dest", str(self.dest)])
+        self.assertEqual(code, 1)
+        self.assertIn("unrecognized or tampered", out)
+
+    def test_status_flags_missing_file(self):
+        self.apply_install()
+        (self.dest / "VERSION").unlink()
+        code, out, _ = self.run_cli(["status", "--dest", str(self.dest)])
+        self.assertEqual(code, 1)
+        self.assertIn("unrecognized or tampered", out)
+
+    def test_status_flags_corrupt_manifest(self):
+        self.apply_install()
+        (self.dest / MANIFEST).write_text("{not json\n")
+        code, out, _ = self.run_cli(["status", "--dest", str(self.dest)])
+        self.assertEqual(code, 1)
+        self.assertIn("unrecognized or tampered", out)
+
+    def test_status_flags_bool_manifest_version(self):
+        self.apply_install()
+        path = self.dest / MANIFEST
+        data = json.loads(path.read_text())
+        data["version"] = True
+        path.write_text(json.dumps(data))
+        code, out, _ = self.run_cli(["status", "--dest", str(self.dest)])
+        self.assertEqual(code, 1)
+        self.assertIn("unrecognized or tampered", out)
+
+    def test_status_flags_public_manifest(self):
+        self.apply_install()
+        os.chmod(self.dest / MANIFEST, 0o644)
+        code, out, _ = self.run_cli(["status", "--dest", str(self.dest)])
+        self.assertEqual(code, 1)
+        self.assertIn("unrecognized or tampered", out)
+
+    def test_uninstall_rejects_manifest_with_foreign_file_list(self):
+        self.apply_install()
+        path = self.dest / MANIFEST
+        data = json.loads(path.read_text())
+        data["files"]["scripts/extra.py"] = "0" * 64
+        path.write_text(json.dumps(data))
+        code, _, err = self.run_cli(["uninstall", "--dest", str(self.dest),
+                                     "--apply"])
+        self.assertEqual(code, 1)
+        self.assertIn("does not match the known tree", err)
+        self.assertTrue(self.dest.exists())
+
+    def test_upgrade_refuses_unrecognized_tree(self):
+        self.dest.mkdir(mode=0o700)
+        (self.dest / "junk.txt").write_text("not ours\n")
+        code, _, err = self.run_cli(["upgrade", "--dest", str(self.dest),
+                                     "--apply"])
+        self.assertEqual(code, 1)
+        self.assertIn("not a recognized", err)
+        self.assertTrue((self.dest / "junk.txt").exists())
+
+    def test_upgrade_preview_leaves_state_untouched(self):
+        self.apply_install()
+        before = sorted(str(p.relative_to(self.dest))
+                        for p in self.dest.rglob("*"))
+        self.source.edit(text="upgraded\n")
+        code, out, err = self.run_cli(["upgrade", "--dest", str(self.dest)])
+        self.assertEqual((code, err), (0, ""))
+        self.assertIn("would stage", out)
+        after = sorted(str(p.relative_to(self.dest))
+                       for p in self.dest.rglob("*"))
+        self.assertEqual(before, after)
+        self.assertIn("0.2.0-dev", (self.dest / "VERSION").read_text())
+        self.assertFalse(self.backup.exists())
+        self.assertFalse(self.stage.exists())
+
+    def test_upgrade_replaces_tree_and_keeps_backup(self):
+        self.apply_install()
+        self.source.edit(text="upgraded\n")
+        code, out, err = self.run_cli(["upgrade", "--dest", str(self.dest),
+                                       "--apply"])
+        self.assertEqual((code, err), (0, ""))
+        self.assertIn("upgraded", out)
+        self.assertIn("previous version kept", out)
+        self.assertTrue(self.backup.is_dir())
+        self.assertEqual(stat.S_IMODE(self.backup.stat().st_mode), 0o700)
+        self.assertFalse((self.backup / "SKILL.md").exists())
+        self.assertTrue((self.backup / "SKILL.saved").is_file())
+        self.assertEqual((self.dest / "scripts" / "run.py").read_text(),
+                         "upgraded\n")
+        self.assertEqual(set(self.manifest()["files"]), REAL_SOURCE_FILES)
+        self.assertFalse(self.stage.exists())
+
+    def test_upgrade_refuses_existing_backup(self):
+        self.apply_install()
+        self.backup.mkdir(mode=0o700)
+        (self.backup / "keep.txt").write_text("keep\n")
+        code, _, err = self.run_cli(["upgrade", "--dest", str(self.dest),
+                                     "--apply"])
+        self.assertEqual(code, 1)
+        self.assertIn("clobber", err)
+        self.assertTrue((self.backup / "keep.txt").exists())
+        self.assertIn("0.2.0-dev", (self.dest / "VERSION").read_text())
+
+    def test_upgrade_refuses_unmanaged_staging_content(self):
+        self.apply_install()
+        self.stage.mkdir(mode=0o700)
+        (self.stage / "junk.txt").write_text("junk\n")
+        code, _, err = self.run_cli(["upgrade", "--dest", str(self.dest),
+                                     "--apply"])
+        self.assertEqual(code, 1)
+        self.assertIn("not a recognized", err)
+        self.assertTrue((self.stage / "junk.txt").exists())
+        self.assertIn("0.2.0-dev", (self.dest / "VERSION").read_text())
+
+    def test_upgrade_recovers_when_final_rename_fails(self):
+        self.apply_install()
+        self.source.edit(text="upgraded\n")
+        original = os.rename
+
+        def failing_rename(src, dst):
+            if Path(src) == self.stage and Path(dst) == self.dest:
+                raise OSError(18, "Invalid cross-device link")
+            return original(src, dst)
+
+        with patch.object(self.install.os, "rename", side_effect=failing_rename):
+            code, _, err = self.run_cli(["upgrade", "--dest", str(self.dest),
+                                         "--apply"])
+        self.assertEqual(code, 1)
+        self.assertIn("previous state restored", err)
+        self.assertFalse(self.backup.exists())
+        self.assertFalse(self.stage.exists())
+        self.assertIn("0.2.0-dev", (self.dest / "VERSION").read_text())
+        self.assertTrue((self.dest / "SKILL.md").exists())
+        self.assertFalse((self.dest / "SKILL.saved").exists())
+
+    def test_rollback_restores_backup_and_hides_saved(self):
+        self.apply_install()
+        self.source.edit(text="upgraded\n")
+        self.run_cli(["upgrade", "--dest", str(self.dest), "--apply"])
+        code, out, err = self.run_cli(["rollback", "--dest", str(self.dest)])
+        self.assertEqual((code, err), (0, ""))
+        self.assertIn("would restore", out)
+        self.assertIn("0.2.0-dev", (self.dest / "VERSION").read_text())
+        code, out, err = self.run_cli(["rollback", "--dest", str(self.dest),
+                                       "--apply"])
+        self.assertEqual((code, err), (0, ""))
+        self.assertIn("rolled back", out)
+        self.assertIn("0.2.0-dev", (self.dest / "VERSION").read_text())
+        self.assertTrue((self.dest / "SKILL.md").exists())
+        self.assertFalse((self.dest / "SKILL.saved").exists())
+        self.assertFalse(self.backup.exists())
+        self.assertFalse(self.stage.exists())
+
+    def test_rollback_restores_when_interrupted_with_dest_missing(self):
+        self.apply_install()
+        self.source.edit(text="upgraded\n")
+        self.run_cli(["upgrade", "--dest", str(self.dest), "--apply"])
+        # Simulate an interrupted rollback: the live tree was already set
+        # aside as staging and the backup was never moved into place.
+        os.rename(self.dest, self.stage)
+        code, out, err = self.run_cli(["rollback", "--dest", str(self.dest),
+                                       "--apply"])
+        self.assertEqual((code, err), (0, ""))
+        self.assertIn("rolled back", out)
+        self.assertTrue((self.dest / "SKILL.md").exists())
+        self.assertFalse((self.dest / "SKILL.saved").exists())
+        self.assertFalse(self.backup.exists())
+        self.assertFalse(self.stage.exists())
+        self.assertIn("0.2.0-dev", (self.dest / "VERSION").read_text())
+        self.assertEqual(set(self.manifest()["files"]), REAL_SOURCE_FILES)
+
+    def test_rollback_refuses_without_backup(self):
+        self.apply_install()
+        code, _, err = self.run_cli(["rollback", "--dest", str(self.dest),
+                                     "--apply"])
+        self.assertEqual(code, 1)
+        self.assertIn("no backup", err)
+
+    def test_rollback_refuses_tampered_backup(self):
+        self.apply_install()
+        self.source.edit(text="upgraded\n")
+        self.run_cli(["upgrade", "--dest", str(self.dest), "--apply"])
+        (self.backup / "VERSION").write_text("tampered\n")
+        code, _, err = self.run_cli(["rollback", "--dest", str(self.dest),
+                                     "--apply"])
+        self.assertEqual(code, 1)
+        self.assertIn("tampered", err)
+        self.assertIn("0.2.0-dev", (self.dest / "VERSION").read_text())
+        self.assertTrue((self.backup / "VERSION").exists())
+
+    def test_rollback_refuses_corrupt_backup_untouched(self):
+        self.apply_install()
+        self.source.edit(text="upgraded\n")
+        self.run_cli(["upgrade", "--dest", str(self.dest), "--apply"])
+        (self.backup / MANIFEST).write_text("{corrupt\n")
+        with patch.object(self.install.os, "rename") as rename:
+            for flags in ([], ["--apply"]):
+                code, _, _ = self.run_cli(["rollback", "--dest", str(self.dest), *flags])
+                self.assertEqual(code, 1)
+            rename.assert_not_called()
+        code, _, err = self.run_cli(["rollback", "--dest", str(self.dest),
+                                     "--apply"])
+        self.assertEqual(code, 1)
+        self.assertIn("backup failed verification", err)
+        self.assertIn("0.2.0-dev", (self.dest / "VERSION").read_text())
+        self.assertEqual((self.backup / MANIFEST).read_text(), "{corrupt\n")
+        self.assertTrue((self.backup / "SKILL.saved").is_file())
+        self.assertFalse((self.backup / "SKILL.md").exists())
+        self.assertFalse(self.stage.exists())
+
+    def test_rollback_restores_saved_marker_when_final_rename_fails(self):
+        self.apply_install()
+        self.source.edit(text="upgraded\n")
+        self.run_cli(["upgrade", "--dest", str(self.dest), "--apply"])
+        original = os.rename
+
+        def failing_rename(src, dst):
+            if Path(src) == self.backup and Path(dst) == self.dest:
+                raise OSError(18, "Invalid cross-device link")
+            return original(src, dst)
+
+        with patch.object(self.install.os, "rename", side_effect=failing_rename):
+            code, _, err = self.run_cli(["rollback", "--dest", str(self.dest),
+                                         "--apply"])
+        self.assertEqual(code, 1)
+        self.assertIn("previous state kept", err)
+        # The backup keeps its pre-rollback shape: saved marker back.
+        self.assertTrue((self.backup / "SKILL.saved").is_file())
+        self.assertFalse((self.backup / "SKILL.md").exists())
+        # The previous live tree was restored from staging, not the backup.
+        self.assertTrue(self.dest.is_dir())
+        self.assertEqual((self.dest / "scripts" / "run.py").read_text(),
+                         "upgraded\n")
+        self.assertFalse(self.stage.exists())
+
+    def test_uninstall_removes_only_verified_install(self):
+        self.apply_install()
+        self.source.edit(text="upgraded\n")
+        self.run_cli(["upgrade", "--dest", str(self.dest), "--apply"])
+        config = self.home / ".config" / "qwen-handoff"
+        config.mkdir(parents=True, mode=0o700)
+        (config / "user.json").write_text("{}\n")
+        code, out, err = self.run_cli(["uninstall", "--dest", str(self.dest)])
+        self.assertEqual((code, err), (0, ""))
+        self.assertIn("would remove", out)
+        self.assertTrue(self.dest.exists())
+        code, out, err = self.run_cli(["uninstall", "--dest", str(self.dest),
+                                       "--apply"])
+        self.assertEqual((code, err), (0, ""))
+        self.assertIn("uninstalled", out)
+        self.assertFalse(self.dest.exists())
+        self.assertTrue(self.backup.is_dir())
+        self.assertTrue((config / "user.json").is_file())
+
+    def test_uninstall_refuses_unmanaged_file(self):
+        self.apply_install()
+        stray = self.dest / "stray.txt"
+        stray.write_text("not managed\n")
+        code, _, err = self.run_cli(["uninstall", "--dest", str(self.dest),
+                                     "--apply"])
+        self.assertEqual(code, 1)
+        self.assertIn("unexpected file", err)
+        self.assertTrue(stray.exists())
+        self.assertTrue(self.dest.exists())
+
+    def test_uninstall_refuses_missing_destination(self):
+        code, _, err = self.run_cli(["uninstall", "--dest", str(self.dest),
+                                     "--apply"])
+        self.assertEqual(code, 1)
+        self.assertIn("nothing to uninstall", err)
+
+    def test_installer_serializes_concurrent_operations(self):
+        holder = subprocess.Popen(
+            [sys.executable, "-I", "-B", "-c",
+             "import fcntl, os, sys\n"
+             "fd = os.open(sys.argv[1], os.O_RDONLY)\n"
+             "fcntl.flock(fd, fcntl.LOCK_EX)\n"
+             "print('locked', flush=True)\n"
+             "sys.stdin.read()\n",
+             str(self.home)],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE, text=True)
+        try:
+            self.assertEqual(holder.stdout.readline().strip(), "locked")
+            code, _, err = self.apply_install()
+            self.assertEqual(code, 1)
+            self.assertIn("busy", err)
+            self.assertFalse(self.dest.exists())
+        finally:
+            holder.stdin.close()
+            holder.wait(timeout=30)
+
+    def test_cli_subprocess_end_to_end(self):
+        result = subprocess.run(
+            [sys.executable, "-I", "-B", str(INSTALL_PY), "install",
+             "--dest", str(self.dest), "--apply"],
+            capture_output=True, text=True, timeout=60)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue((self.dest / "SKILL.md").is_file())
+        result = subprocess.run(
+            [sys.executable, "-I", "-B", str(INSTALL_PY), "status",
+             "--dest", str(self.dest)],
+            capture_output=True, text=True, timeout=60)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("installed 0.2.0-dev verified", result.stdout)
+
+
+if __name__ == "__main__":
+    unittest.main()

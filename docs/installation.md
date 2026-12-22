@@ -1,0 +1,54 @@
+# Installation and maintenance
+
+This is a development build. Start with a disposable destination and a
+trusted checkout. Review the source before running any installer. Require
+Python 3.10+, POSIX directory locking, fwalk and waitid with WNOWAIT, Git
+supporting absolute rev-parse paths, and ripgrep. Use [doctor](diagnostics.md)
+for model, client and project checks. The installer does not fetch anything.
+
+Choose a real, existing private parent directory owned by your account.
+Use the exact leaf `qwen-handoff` and an absolute path without symlinks.
+For adoption, the parent would be your Codex skills directory. Never point
+this tool at an existing unmanaged operational skill. Existing installations
+are not adopted. Use a separate disposable location first.
+
+```sh
+DEST=/absolute/private/directory/qwen-handoff
+python3 -I -B install.py --version
+python3 -I -B install.py status --dest "$DEST"
+python3 -I -B install.py install --dest "$DEST"
+python3 -I -B install.py install --dest "$DEST" --apply
+python3 -I -B install.py status --dest "$DEST"
+```
+
+Omit `--apply` to preview every mutation. A preview checks prerequisites
+but cannot guarantee filesystem operations will succeed. Installation
+copies an explicit set of skill files with a private SHA-256 manifest.
+Invoke scripts with `python3 -I -B` to avoid creating bytecode in the tree.
+The manifest checks consistency, not provenance. The operator must trust
+the source, parent directory, same-user processes and installed copy.
+
+## Upgrade, rollback and removal
+
+Stop all batches and keep independent backups before maintenance. Preview
+each relevant operation, then repeat it with `--apply` only after approval.
+
+```sh
+python3 -I -B install.py upgrade --dest "$DEST"
+python3 -I -B install.py rollback --dest "$DEST"
+python3 -I -B install.py uninstall --dest "$DEST"
+```
+
+Upgrade verifies and stages a complete replacement beside the destination.
+It saves the previous tree in `.qwen-handoff.backup` with its entry point
+renamed to `SKILL.saved`. A second upgrade refuses to overwrite this backup.
+After accepting the replacement, archive the backup privately elsewhere
+before another upgrade. Rollback consumes the backup. Uninstall preserves
+the backup and external configuration.
+
+Renames are separate operations. An interruption can leave a missing
+destination, a backup or `.qwen-handoff.staging`. Inspect all three before
+proceeding. With a verified backup use rollback, including when the live
+tree is missing. An incomplete or unfamiliar tree requires manual review.
+Do not discard unexpected files. Only the current manifest layout is
+supported. Maintenance refuses changed files or unrecognized contents.
