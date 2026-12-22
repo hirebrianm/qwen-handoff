@@ -1,0 +1,272 @@
+"""External v1 profile settings, loaded from the home config tree only.
+
+Reads optional ``user.json`` defaults and a required ``projects/<name>.json``
+from ``Path.home()/".config/qwen-handoff"`` and merges them. Validation stays
+strict and local; settings existence, command execution and identity matching
+are checked later by the supervisor. Nothing here is created automatically.
+"""
+import json
+import os
+import posixpath
+import re
+import stat
+from pathlib import Path
+
+CONFIG_ROOT = ".config/qwen-handoff"
+USER_FILE = "user.json"
+PROJECTS_DIR = "projects"
+MAX_FILE_BYTES = 64 * 1024
+NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
+IDENTITY_PATHS = ("root", "git_dir", "common_dir")
+IDENTITY_NUMBERS = ("dev", "ino", "git_dev", "git_ino")
+SHARED_FIELDS = ("model", "launcher", "artifact_root")
+PROJECT_FIELDS = ("identity", "guidance", "checks", "final_checks", "go")
+
+
+def _error(label, where, problem):
+    return ValueError(f"{label}: {where}: {problem}")
+
+
+def _show(key):
+    return repr(key if len(key) <= 40 else key[:40] + "...")
+
+
+def _profile_name(name):
+    if not isinstance(name, str) or not NAME.fullmatch(name):
+        raise ValueError("Profile name must start with an ASCII letter or digit and "
+                         "contain only ASCII letters, digits, underscore or hyphen, "
+                         "at most 64 characters.")
+    return name
+
+
+def _check_dir(path, source, private):
+    try:
+        info = os.lstat(path)
+    except FileNotFoundError:
+        raise ValueError(f"{source}: directory is missing; nothing is created automatically") from None
+    except OSError as exc:
+        raise ValueError(f"{source}: cannot be inspected: {exc.strerror or exc}") from None
+    if stat.S_ISLNK(info.st_mode):
+        raise ValueError(f"{source}: must not be a symlink")
+    if not stat.S_ISDIR(info.st_mode):
+        raise ValueError(f"{source}: must be a directory")
+    if info.st_uid != os.getuid():
+        raise ValueError(f"{source}: must be owned by the current user")
+    if info.st_mode & 0o022:
+        raise ValueError(f"{source}: must not be writable by group or other")
+    if private and info.st_mode & 0o077:
+        raise ValueError(f"{source}: must not grant group or other access")
+
+
+def _read_file(path, label):
+    """Return the bytes of a private regular file, or None when absent."""
+    try:
+        info = os.lstat(path)
+    except FileNotFoundError:
+        return None
+    except OSError as exc:
+        raise _error(label, "file", f"cannot be inspected: {exc.strerror or exc}") from None
+    if stat.S_ISLNK(info.st_mode):
+        raise _error(label, "file", "must not be a symlink")
+    if not stat.S_ISREG(info.st_mode):
+        raise _error(label, "file", "must be a regular file")
+    if info.st_uid != os.getuid():
+        raise _error(label, "file", "must be owned by the current user")
+    if info.st_mode & 0o077:
+        raise _error(label, "file", "must not grant group or other access")
+    if info.st_nlink != 1:
+        raise _error(label, "file", "must not be a hard link")
+    # O_NOFOLLOW refuses a symlink swapped in after lstat; O_NONBLOCK keeps a
+    # swapped FIFO from stalling the open before fstat can reject it.
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except OSError:
+        raise _error(label, "file", "cannot be opened without following symlinks") from None
+    size = 0
+    chunks = []
+    try:
+        opened = os.fstat(fd)
+        if (not stat.S_ISREG(opened.st_mode) or opened.st_nlink != 1
+                or opened.st_uid != os.getuid() or opened.st_mode & 0o077):
+            raise _error(label, "file", "changed while opening; refusing to read it")
+        while size <= MAX_FILE_BYTES:
+            chunk = os.read(fd, MAX_FILE_BYTES + 1 - size)
+            if not chunk:
+                break
+            chunks.append(chunk)
+            size += len(chunk)
+    except OSError as exc:
+        raise _error(label, "file", f"cannot be read: {exc.strerror or exc}") from None
+    finally:
+        os.close(fd)
+    if size > MAX_FILE_BYTES:
+        raise _error(label, "file", f"exceeds the {MAX_FILE_BYTES}-byte limit")
+    return b"".join(chunks)
+
+
+def _reject_constant(token):
+    raise ValueError(f"unsupported constant {token}")
+
+
+def _unique_fields(pairs):
+    """Build an object while rejecting duplicate keys at every nesting level."""
+    fields = {}
+    for key, value in pairs:
+        if key in fields:
+            raise ValueError(f"duplicate field {_show(key)}")
+        fields[key] = value
+    return fields
+
+
+def _parse(data, label):
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError:
+        raise _error(label, "file", "must be valid UTF-8") from None
+    try:
+        node = json.loads(text, object_pairs_hook=_unique_fields, parse_constant=_reject_constant)
+    except json.JSONDecodeError as exc:
+        raise _error(label, "file",
+                     f"must be JSON, but line {exc.lineno} column {exc.colno} is malformed") from None
+    except ValueError as exc:
+        raise _error(label, "file", f"must be JSON, but {exc}") from None
+    except RecursionError:
+        raise _error(label, "file", "must be JSON, but nesting is too deep") from None
+    if not isinstance(node, dict):
+        raise _error(label, "file", "must contain a JSON object")
+    return node
+
+
+def _fields(node, label, where):
+    if not isinstance(node, dict):
+        raise _error(label, where, "must be a JSON object")
+    return node
+
+
+def _known(label, where, fields, allowed):
+    unknown = fields.keys() - allowed
+    if unknown:
+        raise _error(label, where,
+                     "has unknown fields " + ", ".join(_show(key) for key in sorted(unknown)))
+
+
+def _string(value, label, where):
+    if (not isinstance(value, str) or not value.strip() or "\0" in value
+            or any("\ud800" <= char <= "\udfff" for char in value)):
+        raise _error(label, where,
+                     "must be a non-blank string without NUL or unpaired surrogate characters")
+    return value
+
+
+def _abs_path(value, label, where):
+    _string(value, label, where)
+    if not value.startswith("/") or value.startswith("//") or posixpath.normpath(value) != value:
+        raise _error(label, where, "must be an absolute normalized path string")
+    return value
+
+
+def _number(value, label, where):
+    if not isinstance(value, int) or isinstance(value, bool) or value < 0:
+        raise _error(label, where, "must be a non-negative integer")
+    return value
+
+
+def _version(value, label, where):
+    if not isinstance(value, int) or isinstance(value, bool) or value != 1:
+        raise _error(label, where, "must be the integer 1")
+    return value
+
+
+def _argv_list(value, label, where):
+    if not isinstance(value, list):
+        raise _error(label, where, "must be a list of argv lists")
+    for index, argv in enumerate(value):
+        at = f"{where}[{index}]"
+        if not isinstance(argv, list) or not argv:
+            raise _error(label, at, "must be a non-empty argv list")
+        for position, argument in enumerate(argv):
+            part = f"{at}[{position}]"
+            if position == 0:
+                _abs_path(argument, label, part)
+            else:
+                _string(argument, label, part)
+    return value
+
+
+def _identity(node, label):
+    fields = _fields(node, label, "identity")
+    expected = set(IDENTITY_PATHS) | set(IDENTITY_NUMBERS)
+    missing = expected - fields.keys()
+    if missing:
+        raise _error(label, "identity", "is missing fields "
+                     + ", ".join(_show(key) for key in sorted(missing)))
+    _known(label, "identity", fields, expected)
+    identity = {}
+    for key in IDENTITY_PATHS:
+        identity[key] = _abs_path(fields[key], label, f"identity.{key}")
+    for key in IDENTITY_NUMBERS:
+        identity[key] = _number(fields[key], label, f"identity.{key}")
+    return identity
+
+
+def _optional(value, label, where):
+    return {"model": _string, "launcher": _abs_path, "artifact_root": _abs_path}[where](
+        value, label, where)
+
+
+def _validate_user(node, label):
+    fields = _fields(node, label, "root")
+    _known(label, "root", fields, {"version", *SHARED_FIELDS})
+    if "version" not in fields:
+        raise _error(label, "root", "is missing required field version")
+    _version(fields["version"], label, "version")
+    profile = {"version": 1}
+    for key in SHARED_FIELDS:
+        if key in fields:
+            profile[key] = _optional(fields[key], label, key)
+    return profile
+
+
+def _validate_project(node, label):
+    fields = _fields(node, label, "root")
+    _known(label, "root", fields, {"version", *SHARED_FIELDS, *PROJECT_FIELDS})
+    if "version" not in fields:
+        raise _error(label, "root", "is missing required field version")
+    _version(fields["version"], label, "version")
+    if "identity" not in fields:
+        raise _error(label, "root", "is missing required field identity")
+    profile = {"version": 1, "identity": _identity(fields["identity"], label)}
+    for key in SHARED_FIELDS:
+        if key in fields:
+            profile[key] = _optional(fields[key], label, key)
+    if "guidance" in fields:
+        profile["guidance"] = _string(fields["guidance"], label, "guidance")
+    for key in ("checks", "final_checks"):
+        if key in fields:
+            profile[key] = _argv_list(fields[key], label, key)
+    if "go" in fields:
+        if not isinstance(fields["go"], bool):
+            raise _error(label, "go", "must be a boolean")
+        profile["go"] = fields["go"]
+    return profile
+
+
+def load_profile(name):
+    """Return the merged profile dict for ``name``; user values first, project values override."""
+    _profile_name(name)
+    home = Path.home().resolve()
+    config = home / CONFIG_ROOT
+    _check_dir(home / ".config", ".config", private=False)
+    _check_dir(config, CONFIG_ROOT, private=True)
+    _check_dir(config / PROJECTS_DIR, f"{CONFIG_ROOT}/{PROJECTS_DIR}", private=True)
+    label = f"{PROJECTS_DIR}/{name}.json"
+    user_data = _read_file(config / USER_FILE, USER_FILE)
+    profile = {}
+    if user_data is not None:
+        profile = _validate_user(_parse(user_data, USER_FILE), USER_FILE)
+    project_data = _read_file(config / label, label)
+    if project_data is None:
+        raise _error(label, "file",
+                     "project profile is missing; create it with version 1 and an identity object")
+    profile.update(_validate_project(_parse(project_data, label), label))
+    return profile

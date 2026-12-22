@@ -10,7 +10,9 @@ import unittest
 def main():
     tests = Path(__file__).resolve().parent
     sys.path.insert(0, str(tests.parent / "skill" / "scripts"))
-    with tempfile.TemporaryDirectory() as tmp:
+    # A launcher can put TMPDIR inside protected client metadata. Keep
+    # synthetic checkouts outside those paths without relaxing search rules.
+    with tempfile.TemporaryDirectory(dir="/tmp") as tmp:
         base = Path(tmp).resolve()
         tools = base / "bin"
         tools.mkdir()

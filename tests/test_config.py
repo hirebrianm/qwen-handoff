@@ -1,0 +1,331 @@
+"""Offline regressions for external profile loading and validation. Run with python3 -B."""
+import json
+import os
+import shutil
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+import config
+
+
+class ProfileTest(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.home = Path(temp.name).resolve()
+        self.config = self.home / ".config" / "qwen-handoff"
+        self.projects = self.config / "projects"
+        self.projects.mkdir(parents=True)
+        for folder in (self.home / ".config", self.config, self.projects):
+            folder.chmod(0o700)
+        patcher = patch.object(Path, "home", return_value=self.home)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.write_user({"version": 1})
+        self.write_project("demo", self.project())
+
+    def write_user(self, data):
+        (self.config / "user.json").write_text(json.dumps(data), encoding="utf-8")
+        (self.config / "user.json").chmod(0o600)
+
+    def write_project(self, name, data):
+        path = self.projects / f"{name}.json"
+        path.write_text(json.dumps(data), encoding="utf-8")
+        path.chmod(0o600)
+
+    def project(self, **overrides):
+        data = {"version": 1, "identity": {
+            "root": "/srv/demo", "git_dir": "/srv/demo/.git", "common_dir": "/srv/demo/.git",
+            "dev": 1, "ino": 2, "git_dev": 3, "git_ino": 4}}
+        data.update(overrides)
+        return data
+
+    def test_valid_merge(self):
+        self.write_user({"version": 1, "model": "shared-model",
+                         "launcher": "/opt/launcher", "artifact_root": "/shared/artifacts"})
+        self.write_project("demo", self.project(
+            model="project-model", guidance="Run checks before review",
+            checks=[["/usr/bin/make", "check"]], final_checks=[["/usr/bin/make", "qa"]], go=True))
+        profile = config.load_profile("demo")
+        self.assertEqual(profile["version"], 1)
+        self.assertEqual(profile["model"], "project-model")
+        self.assertEqual(profile["launcher"], "/opt/launcher")
+        self.assertEqual(profile["artifact_root"], "/shared/artifacts")
+        self.assertEqual(profile["identity"], self.project()["identity"])
+        self.assertEqual(profile["guidance"], "Run checks before review")
+        self.assertEqual(profile["checks"], [["/usr/bin/make", "check"]])
+        self.assertEqual(profile["final_checks"], [["/usr/bin/make", "qa"]])
+        self.assertIs(profile["go"], True)
+
+    def test_user_defaults_survive_without_override(self):
+        self.write_user({"version": 1, "model": "shared-model", "launcher": "/opt/launcher",
+                         "artifact_root": "/shared"})
+        self.assertEqual(config.load_profile("demo")["model"], "shared-model")
+
+    def test_absent_settings_stay_absent(self):
+        self.assertEqual(set(config.load_profile("demo")), {"version", "identity"})
+        (self.config / "user.json").unlink()
+        self.assertEqual(set(config.load_profile("demo")), {"version", "identity"})
+
+    def test_unicode_and_spaces(self):
+        guidance = "日本語の指示 — 空白   是有意义\n第二行"
+        self.write_user({"version": 1, "model": "model with spaces"})
+        self.write_project("demo", self.project(
+            guidance=guidance, checks=[["/opt/my tools/check", "--flag", "a b"]]))
+        profile = config.load_profile("demo")
+        self.assertEqual(profile["guidance"], guidance)
+        self.assertEqual(profile["checks"][0][0], "/opt/my tools/check")
+        self.assertEqual(profile["model"], "model with spaces")
+
+    def test_unpaired_surrogates_rejected(self):
+        escaped = json.dumps("ok\ud800tail")
+        self.assertEqual(escaped, '"ok\\ud800tail"')
+        cases = {
+            "guidance": {"version": 1, "identity": self.project()["identity"],
+                         "guidance": "ok\ud800tail"},
+            "identity-root": {"version": 1, "identity": {
+                **self.project()["identity"], "root": "/srv/\ud800"}},
+            "checks-arg": {"version": 1, "identity": self.project()["identity"],
+                           "checks": [["/bin/check", "ok\ud800tail"]]},
+        }
+        for label, payload in cases.items():
+            with self.subTest(label):
+                (self.projects / "demo.json").write_text(json.dumps(payload), encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, "surrogate"):
+                    config.load_profile("demo")
+        (self.config / "user.json").write_text(
+            json.dumps({"version": 1, "model": "ok\udfff"}), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "surrogate"):
+            config.load_profile("demo")
+
+    def test_identity_must_be_object(self):
+        for bad in (None, [], "identity", 7):
+            with self.subTest(bad=repr(bad)):
+                payload = {**self.project(), "identity": bad}
+                (self.projects / "demo.json").write_text(json.dumps(payload), encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, "identity.*must be a JSON object"):
+                    config.load_profile("demo")
+
+    def test_name_boundaries(self):
+        for name in ("a", "A9", "x" * 64, "a_b-c9"):
+            self.write_project(name, self.project())
+            with self.subTest(name=name[:8]):
+                self.assertEqual(config.load_profile(name)["version"], 1)
+        for name in ("", "-demo", "_demo", ".demo", "de/vo", "de\\vo", "de mo",
+                     "de.vo", "x" * 65, "名前", "demo\n", None, 7):
+            with self.subTest(name=repr(name)):
+                with self.assertRaises(ValueError):
+                    config.load_profile(name)
+
+    def test_missing_required_profile(self):
+        with self.assertRaisesRegex(ValueError, "missing"):
+            config.load_profile("absent")
+
+    def test_missing_directories(self):
+        empty = self.home / "empty"
+        empty.mkdir()
+        with patch.object(Path, "home", return_value=empty):
+            with self.assertRaisesRegex(ValueError, r"\.config: directory is missing"):
+                config.load_profile("demo")
+        shutil.rmtree(self.config)
+        with self.assertRaisesRegex(ValueError, "qwen-handoff: directory is missing"):
+            config.load_profile("demo")
+
+    def test_no_auto_creation(self):
+        (self.config / "user.json").unlink()
+        (self.projects / "demo.json").unlink()
+        with self.assertRaises(ValueError):
+            config.load_profile("demo")
+        self.assertFalse((self.config / "user.json").exists())
+        self.assertFalse((self.projects / "demo.json").exists())
+
+    def test_symlinked_files_rejected(self):
+        real = self.home / "real.json"
+        real.write_text(json.dumps(self.project()), encoding="utf-8")
+        real.chmod(0o600)
+        (self.config / "user.json").unlink()
+        os.symlink(real, self.config / "user.json")
+        with self.assertRaisesRegex(ValueError, "user.json.*symlink"):
+            config.load_profile("demo")
+        (self.config / "user.json").unlink()
+        (self.projects / "demo.json").unlink()
+        os.symlink(real, self.projects / "demo.json")
+        with self.assertRaisesRegex(ValueError, "projects/demo.json.*symlink"):
+            config.load_profile("demo")
+
+    def test_symlinked_config_parent_rejected(self):
+        outside = self.home / "outside"
+        shutil.move(str(self.home / ".config"), str(outside))
+        os.symlink(outside, self.home / ".config")
+        with self.assertRaisesRegex(ValueError, r"\.config: must not be a symlink"):
+            config.load_profile("demo")
+
+    def test_symlinked_config_root_rejected(self):
+        outside = self.home / "outside"
+        shutil.move(str(self.config), str(outside))
+        os.symlink(outside, self.config)
+        with self.assertRaisesRegex(ValueError, "qwen-handoff: must not be a symlink"):
+            config.load_profile("demo")
+
+    def test_symlinked_projects_dir_rejected(self):
+        outside = self.home / "outside-projects"
+        shutil.move(str(self.projects), str(outside))
+        os.symlink(outside, self.projects)
+        with self.assertRaisesRegex(ValueError, "projects: must not be a symlink"):
+            config.load_profile("demo")
+
+    def test_fifo_rejected(self):
+        (self.config / "user.json").unlink()
+        os.mkfifo(self.config / "user.json")
+        with self.assertRaisesRegex(ValueError, "regular file"):
+            config.load_profile("demo")
+
+    def test_hardlink_rejected(self):
+        os.link(self.projects / "demo.json", self.home / "copy.json")
+        with self.assertRaisesRegex(ValueError, "hard link"):
+            config.load_profile("demo")
+
+    def test_public_file_rejected(self):
+        (self.config / "user.json").chmod(0o644)
+        with self.assertRaisesRegex(ValueError, "group or other"):
+            config.load_profile("demo")
+        (self.config / "user.json").chmod(0o600)
+        (self.projects / "demo.json").chmod(0o606)
+        with self.assertRaisesRegex(ValueError, "group or other"):
+            config.load_profile("demo")
+
+    def test_public_directory_rejected(self):
+        self.config.chmod(0o755)
+        with self.assertRaisesRegex(ValueError, "group or other"):
+            config.load_profile("demo")
+        self.config.chmod(0o700)
+        self.projects.chmod(0o751)
+        with self.assertRaisesRegex(ValueError, "group or other"):
+            config.load_profile("demo")
+
+    def test_config_parent_writeability(self):
+        parent = self.home / ".config"
+        parent.chmod(0o755)
+        self.assertEqual(config.load_profile("demo")["version"], 1)
+        parent.chmod(0o775)
+        with self.assertRaisesRegex(ValueError, r"\.config: must not be writable"):
+            config.load_profile("demo")
+        parent.chmod(0o752)
+        with self.assertRaisesRegex(ValueError, r"\.config: must not be writable"):
+            config.load_profile("demo")
+        parent.chmod(0o700)
+
+    def test_malformed_json(self):
+        cases = [
+            b"",
+            b"{",
+            b'{"version": 1,}',
+            b"[]",
+            b"null",
+            b"\xff\xfe{",
+            b'{"version": 1, "version": 1}',
+            b'{"version": 1, "identity": {"root": "/a", "root": "/b"}}',
+            b'{"version": NaN}',
+            b'\xef\xbb\xbf{"version": 1}',
+        ]
+        for payload in cases:
+            with self.subTest(payload=payload[:12]):
+                (self.projects / "demo.json").write_bytes(payload)
+                with self.assertRaises(ValueError):
+                    config.load_profile("demo")
+
+    def test_malformed_user_json(self):
+        (self.config / "user.json").write_text('{"version": 1, "model": }', encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "user.json"):
+            config.load_profile("demo")
+
+    def test_project_schema_rejections(self):
+        identity = self.project()["identity"]
+        base = self.project()
+        cases = {
+            "version-2": {**base, "version": 2},
+            "version-true": {**base, "version": True},
+            "version-string": {**base, "version": "1"},
+            "version-float": {**base, "version": 1.0},
+            "no-version": {"identity": identity},
+            "no-identity": {"version": 1},
+            "unknown-root": {**base, "extra": 1},
+            "identity-unknown": {**base, "identity": {**identity, "extra": "/x"}},
+            "identity-null": {**base, "identity": None},
+            "identity-list": {**base, "identity": []},
+            "identity-string": {**base, "identity": "identity"},
+            "identity-number": {**base, "identity": 7},
+            "identity-missing": {**base, "identity": {k: v for k, v in identity.items()
+                                                      if k != "root"}},
+            "identity-relative": {**base, "identity": {**identity, "root": "relative/path"}},
+            "identity-unnormalized": {**base, "identity": {**identity, "root": "/a/../b"}},
+            "identity-double-slash": {**base, "identity": {**identity, "root": "//a/b"}},
+            "identity-bool": {**base, "identity": {**identity, "dev": True}},
+            "identity-negative": {**base, "identity": {**identity, "ino": -1}},
+            "identity-float": {**base, "identity": {**identity, "git_dev": 3.0}},
+            "identity-string-number": {**base, "identity": {**identity, "git_ino": "4"}},
+            "guidance-blank": {**base, "guidance": "   "},
+            "guidance-nul": {**base, "guidance": "a\0b"},
+            "go-string": {**base, "go": "yes"},
+            "go-int": {**base, "go": 1},
+            "checks-not-list": {**base, "checks": "make check"},
+            "checks-empty-argv": {**base, "checks": [[]]},
+            "checks-empty-arg": {**base, "checks": [["/bin/check", ""]]},
+            "checks-relative-exec": {**base, "checks": [["make", "qa"]]},
+            "checks-flat": {**base, "checks": [["/bin/check", "arg"], "/bin/other"]},
+            "checks-number-arg": {**base, "checks": [["/bin/check", 5]]},
+            "launcher-relative": {**base, "launcher": "bin/launcher"},
+            "model-blank": {**base, "model": ""},
+            "artifact-unnormalized": {**base, "artifact_root": "/artifacts/"},
+        }
+        for label, payload in cases.items():
+            with self.subTest(label):
+                (self.projects / "demo.json").write_text(json.dumps(payload), encoding="utf-8")
+                with self.assertRaises(ValueError):
+                    config.load_profile("demo")
+
+    def test_user_schema_rejections(self):
+        cases = {
+            "version-2": {"version": 2},
+            "version-true": {"version": True},
+            "no-version": {"model": "x"},
+            "unknown-identity": {"version": 1, "identity": {}},
+            "model-number": {"version": 1, "model": 5},
+            "model-blank": {"version": 1, "model": " "},
+            "launcher-relative": {"version": 1, "launcher": "rel/path"},
+            "artifact-home": {"version": 1, "artifact_root": "~/artifacts"},
+            "model-surrogate": {"version": 1, "model": "ok\ud800"},
+        }
+        for label, payload in cases.items():
+            with self.subTest(label):
+                (self.config / "user.json").write_text(json.dumps(payload), encoding="utf-8")
+                with self.assertRaises(ValueError):
+                    config.load_profile("demo")
+
+    def test_size_limit(self):
+        template = json.dumps({**self.project(), "guidance": "PLACEHOLDER"})
+        filler = config.MAX_FILE_BYTES - len(template) + len("PLACEHOLDER")
+        payload = template.replace("PLACEHOLDER", "a" * filler)
+        self.assertEqual(len(payload), config.MAX_FILE_BYTES)
+        (self.projects / "demo.json").write_text(payload, encoding="utf-8")
+        self.assertEqual(len(config.load_profile("demo")["guidance"]), filler)
+        (self.projects / "demo.json").write_text(payload + " ", encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "limit"):
+            config.load_profile("demo")
+
+    def test_settings_are_not_executed_or_resolved(self):
+        self.write_project("demo", self.project(
+            launcher="/nonexistent/launcher",
+            artifact_root="/nonexistent/artifacts",
+            checks=[["/nonexistent/check", "arg"]],
+            final_checks=[["/nonexistent/final"]],
+            guidance="/nonexistent/guidance"))
+        profile = config.load_profile("demo")
+        self.assertEqual(profile["launcher"], "/nonexistent/launcher")
+        self.assertEqual(profile["artifact_root"], "/nonexistent/artifacts")
+
+
+if __name__ == "__main__":
+    unittest.main()
