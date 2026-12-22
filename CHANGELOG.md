@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Explicitly excluded eight additional built-in tools advertised by Qwen
+  Code 0.30.6 during compatibility testing.
 - Checked directory identity for aliases of restricted paths and protected
   validation inputs across case and canonical Unicode spelling variants.
 
@@ -21,7 +23,7 @@
 - Filtered tracked private names from search results and kept the search
   subprocess outside supervisor state.
 - Configured GitLab CI and GitHub Actions to run the same offline suite.
-  Hosted runs remain unverified.
+  Both jobs print individual test names for failure diagnosis.
 - Bounded validation time and output, tightened descendant cleanup and
   rejected checkout-local PATH entries. Prevented the scoped server from
   adding bytecode to managed installations.

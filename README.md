@@ -6,8 +6,10 @@ or configure another compatible Qwen Code backend.
 
 **Status** — Public development snapshot, version 0.2.0-dev. The portable
 supervisor, preview-first installer, passive assessment, preflight doctor and
-offline suite are implemented. Live client and inference compatibility remain
-unverified.
+offline suite are implemented. A controlled live test with Qwen Code 0.30.6
+on macOS exercised scoped search, editing, developer QA, independent checks
+and cancellation in disposable projects. Verify your own client and model
+before relying on these controls.
 
 ## How a handoff works
 
@@ -188,10 +190,10 @@ From the checkout root, run `make qa`. To select a Python interpreter, use
 | `make qa` | Run both compilation and the full offline suite |
 
 GitLab CI and GitHub Actions are configured for the same offline suite.
-Hosted runs remain unverified. The offline suite has been exercised on macOS. Other POSIX
-platforms and Python versions beyond the tested environment remain
-unverified. Native Windows lacks required POSIX facilities such as `fcntl` and
-process groups.
+The offline suite has been exercised on macOS and in an Ubuntu 24.04
+container. Check the CI result for the specific commit you intend to use.
+Native Windows lacks required POSIX facilities such as `fcntl` and process
+groups.
 
 ## Navigation
 

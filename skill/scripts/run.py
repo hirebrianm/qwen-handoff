@@ -440,9 +440,13 @@ class Batch:
             cmd.extend(["--allowed-tools", "mcp__scoped__make_qa"])
         for tool in TOOLS:
             cmd.extend(["--core-tools", tool, "--allowed-tools", tool])
+        # Qwen Code 0.30.6 advertises additional built-ins even with --core-tools.
+        # --allowed-tools controls approval and does not filter that inventory.
         for tool in ("glob", "grep_search", "list_directory", "run_shell_command", "exec",
                      "agent", "enter_worktree", "exit_worktree",
-                     "send_message", "skill", "tool_call"):
+                     "send_message", "skill", "tool_call", "get_goal", "update_goal",
+                     "tool_search", "report_findings", "record_artifact",
+                     "prune_tool_result", "list_agents", "task_stop"):
             cmd.extend(["--exclude-tools", tool])
         cmd.extend(["-p", "Perform the assignment supplied on stdin."])
         started, wall = time.monotonic(), time.time()

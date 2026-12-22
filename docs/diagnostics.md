@@ -28,6 +28,14 @@ workspace trust. Confirm MCP tool availability, optional telemetry formats
 and effective output limits for each client and model. No live compatibility
 claim follows from the offline tests.
 
+Check the tool list in the client's initialization event. For Qwen Code
+0.30.6, expect `read_file`, `edit`, `write_file`, `structured_output` and
+`mcp__scoped__search`, plus `mcp__scoped__make_qa` only for approved Make QA.
+The client can register other built-ins despite `--core-tools`. The runner
+explicitly excludes known extras, including `tool_search` and `task_stop`.
+Recheck the list after client or settings changes. Stop and investigate
+unexpected tools before authorizing further work.
+
 `--verified-output-limit N` supplies a positive operator-verified token
 count solely for abandoned-response detection. It affects no client setting.
 An explicit finish reason outranks telemetry limits, followed by a verified

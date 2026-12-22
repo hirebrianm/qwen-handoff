@@ -183,6 +183,19 @@ class RunnerTest(unittest.TestCase):
         self.assertCountEqual([args[i+1] for i, a in enumerate(args) if a == "--allowed-tools"],
                               ["read_file", "edit", "write_file", "mcp__scoped__search"])
 
+    def test_portable_excludes_implicit_client_tools(self):
+        (self.repo / "Makefile").write_text("qa:\n\t@echo tested >> checks\n")
+        self.invoke(*self.model, "--final-check", "make qa", scenario="qa", legacy=False)
+        args = json.loads((self.repo / "worker.json").read_text())
+        excluded = {args[i+1] for i, arg in enumerate(args) if arg == "--exclude-tools"}
+        implicit = {"get_goal", "update_goal", "tool_search", "report_findings",
+                    "record_artifact", "prune_tool_result", "list_agents", "task_stop"}
+        self.assertFalse(implicit - excluded, implicit - excluded)
+        allowed = {args[i+1] for i, arg in enumerate(args) if arg == "--allowed-tools"}
+        self.assertEqual(allowed, {"read_file", "edit", "write_file", "mcp__scoped__search",
+                                   "mcp__scoped__make_qa"})
+        self.assertTrue(excluded.isdisjoint(allowed | {"structured_output"}))
+
     def test_go_is_explicit_and_does_not_authorize_formatting(self):
         self.invoke(*self.model, "--go", *self.check)
         prompt = (self.repo / "prompt").read_text()
