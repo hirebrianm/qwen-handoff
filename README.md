@@ -26,12 +26,14 @@ commands for development builds, QA builds and CI, making results easier
 to reproduce. Projects without Makefiles can approve equivalent commands
 directly.
 
-**Status** — Public development snapshot, version 0.1.0-dev. The portable
-supervisor, preview-first installer, passive assessment, preflight doctor and
-offline suite are implemented. An earlier controlled test with Qwen Code 0.30.6
-on macOS exercised scoped search, editing, developer QA, independent checks
-and cancellation in disposable projects. Verify your own client and model
-before relying on these controls.
+**First release candidate** — Version 0.1.0-rc.1. Start with a disposable
+project and read the [release notes](docs/release-notes.md) before upgrading.
+
+Live trials of the preceding development build used Qwen Code 0.30.6 on
+Apple Silicon macOS. They covered Go, Python, Ruby and mixed projects,
+including Make and non-Make validation, scoped search and edits, corrections,
+cancellation and recovery. The candidate uses the same supervisor code.
+Verify your own client, model and tool inventory before relying on these controls.
 
 Use the [consumer examples](docs/onboarding.md#consumer-make-workflow)
 to review a repeatable Make workflow or equivalent non-Make commands.
@@ -267,14 +269,14 @@ groups.
 - [Safeguards](docs/safeguards.md) — thresholds, evidence and security priorities
 - [Architecture](docs/architecture.md) — baseline, components and contracts
 - [Operating skill](skill/SKILL.md) — delegated work in a consuming checkout
-- [Changelog](CHANGELOG.md) — development changes
-- [Release review](docs/release.md) — proposed checklist and draft notes
+- [Changelog](CHANGELOG.md) — changes in the first candidate
+- [Release review](docs/release.md) — acceptance checklist and archive verification
 - [AGENTS.md](AGENTS.md) — development rules for this toolkit
 
 ## Project status
 
-GitLab is authoritative. GitHub is the public mirror. Broader compatibility
-tests and release review are pending. This independent project has no
+GitLab is authoritative. GitHub is the public mirror. Feedback on installation,
+client compatibility and recovery is welcome. This independent project has no
 affiliation with or endorsement from OpenAI or the Qwen team.
 
 ## License

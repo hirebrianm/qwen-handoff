@@ -1,6 +1,6 @@
 # Installation and maintenance
 
-This is a development build. Start with a disposable destination and a
+This is a release candidate. Start with a disposable destination and a
 trusted checkout. Review the source before running any installer. Require
 Python 3.10+, POSIX directory locking, fwalk and waitid with WNOWAIT, Git
 supporting absolute rev-parse paths, and ripgrep. Use [doctor](diagnostics.md)
