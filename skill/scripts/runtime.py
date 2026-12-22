@@ -41,6 +41,12 @@ def _safe_components(path):
             raise ValueError(f"refusing group or other writable ancestor: {part}")
 
 
+def _verify_private(path):
+    info = _lstat(path)
+    if info is None or not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
+        raise ValueError(f"must be a directory owned 0700 by the current user: {path}")
+
+
 def _private_dir(path):
     """Create missing components 0700; existing directories are verified, never chmodded."""
     path = Path(path)
@@ -53,11 +59,14 @@ def _private_dir(path):
     for part in reversed(missing):
         try:
             os.mkdir(part, 0o700)
+        except FileExistsError:
+            # Another checkout may be creating the shared state base at the
+            # same time. Verify the winner before descending through it.
+            _safe_components(part)
+            _verify_private(part)
         except OSError as exc:
             raise ValueError(f"cannot create work directory {part}: {exc.strerror or exc}") from None
-    info = _lstat(path)
-    if info is None or not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
-        raise ValueError(f"must be a directory owned 0700 by the current user: {path}")
+    _verify_private(path)
     return path
 
 

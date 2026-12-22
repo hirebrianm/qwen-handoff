@@ -6,6 +6,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import retry_guard
 import runtime
@@ -101,6 +102,31 @@ class FileGrants(unittest.TestCase):
             self.call("read", False, path="src/one.txt", **args)
         self.source.write_bytes(b"\0")
         self.call("read", False, path="src/one.txt")
+
+    def test_concurrent_first_directory_creation_rechecks_winner(self):
+        mkdir = os.mkdir
+        for mode in ("private", "public", "link", "file"):
+            shared = self.base / mode
+
+            def concurrent(path, permissions, mode=mode, shared=shared):
+                if path == shared:
+                    if mode == "link":
+                        shared.symlink_to(self.repo)
+                    elif mode == "file":
+                        shared.touch()
+                    else:
+                        mkdir(shared, 0o700)
+                        if mode == "public":
+                            shared.chmod(0o755)
+                mkdir(path, permissions)
+
+            with patch.object(runtime.os, "mkdir", concurrent):
+                if mode == "private":
+                    self.assertEqual(runtime._private_dir(shared / "child"), shared / "child")
+                else:
+                    with self.assertRaises(ValueError):
+                        runtime._private_dir(shared / "child")
+        self.assertFalse((self.repo / "child").exists())
 
     def test_isolated_routing_and_cleanup(self):
         route = self.base / "route"

@@ -4,6 +4,7 @@
 
 Second candidate. See the [release notes](docs/release-notes.md).
 
+- Verify concurrent creation of private state directories across independent projects.
 - Separate file reads, directory searches and exact writes. Add analysis
   without editing and explicit authorization for optional supervisor checks.
 - Isolate worker homes, require startup inventory on every pass and move

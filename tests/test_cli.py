@@ -361,9 +361,9 @@ class RunnerTest(unittest.TestCase):
             )
 
         with start(self.repo) as first, start(other) as second:
-            for proc in (first, second):
-                out, err = proc.communicate(timeout=12)
-                self.assertEqual(proc.returncode, 0, out + err)
+            results = [proc.communicate(timeout=12) for proc in (first, second)]
+            for proc, (out, _err) in zip((first, second), results, strict=True):
+                self.assertEqual(proc.returncode, 0, repr(results))
                 self.assertEqual(json.loads(out.splitlines()[-1])["event"], "review")
         homes = {Path(p.read_text()) for p in self.repo.parent.glob("*.home")}
         self.assertEqual(len(homes), 2)
