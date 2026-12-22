@@ -1,0 +1,351 @@
+"""Stream, completion and operator-cap regressions. Synthetic workers and telemetry only."""
+from contextlib import redirect_stdout
+import io
+import json
+from pathlib import Path
+import string
+import subprocess
+import sys
+import tempfile
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+import uuid
+
+import run
+from retry_guard import (MODEL_OUTPUT_LIMITS, OutputLimitGuard, RepetitionGuard,
+                         RetryGuard, output_limit_evidence)
+
+
+def retry(**kw):
+    data = dict(reason="retry", discardedToolCalls=0, preserveText=False)
+    data.update(kw)
+    return dict(type="system", subtype="retry", uuid=str(uuid.uuid4()), data=data)
+
+
+def init(model):
+    return dict(type="system", subtype="init", model=model)
+
+
+def edit_request(name="edit"):
+    return dict(type="assistant", message={"content": [
+        {"type": "tool_use", "name": name, "input": {"file_path": "x"}}]})
+
+
+def completion(**kw):
+    msg = dict(type="result", subtype="success", is_error=False, terminal_reason="completed",
+               structured_result=dict(status="ready", summary="  done  "))
+    msg.update(kw)
+    return msg
+
+
+class CapEvidenceTest(unittest.TestCase):
+    """The operator cap is a last-resort fallback, never an override."""
+
+    def test_precedence_and_strictness(self):
+        event = dict(model="local", output_token_count=5000)
+        self.assertEqual(output_limit_evidence(event, None, 5000), "token_count")
+        self.assertEqual(output_limit_evidence(dict(event, finish_reason="length"), None, 5000),
+                         "finish_reason")
+        self.assertIsNone(output_limit_evidence(dict(event, finish_reason="stop"), None, 5000))
+        # A telemetry limit outranks the operator count in both directions.
+        self.assertEqual(output_limit_evidence(dict(event, max_output_tokens=5000), None, 9999),
+                         "token_count")
+        self.assertIsNone(output_limit_evidence(dict(event, max_output_tokens=9999), None, 5000))
+        self.assertIsNone(output_limit_evidence(dict(event, max_tokens=9999), None, 5000))
+        for count in ("5000", 5000.0, True, None):
+            self.assertIsNone(output_limit_evidence(dict(event, output_token_count=count),
+                                                    None, 5000))
+        for limit in ("5000", 5000.0, True, 0, -1, None):
+            self.assertIsNone(output_limit_evidence(event, None, limit))
+
+    def test_only_the_exact_count_qualifies(self):
+        event = dict(model="local", output_token_count=5000)
+        self.assertEqual(output_limit_evidence(event, None, 5000), "token_count")
+        for count in (5001, 4999, 0, -5000):
+            self.assertIsNone(output_limit_evidence(dict(event, output_token_count=count),
+                                                    None, 5000))
+
+    def test_historic_mapping_without_operator_override(self):
+        event = dict(model="qwen4:35b", output_token_count=MODEL_OUTPUT_LIMITS["qwen4:35b"])
+        self.assertEqual(output_limit_evidence(event, None), "token_count")
+        self.assertIsNone(output_limit_evidence(event, None, 9999))
+        self.assertEqual(output_limit_evidence(dict(event, output_token_count=9999), None, 9999),
+                         "token_count")
+        self.assertIsNone(output_limit_evidence(dict(model="unknown", output_token_count=5000),
+                                                None))
+
+
+class TelemetryFixture(unittest.TestCase):
+    """A disposable home with one session telemetry sidecar and stream worker."""
+
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.home = Path(temp.name)
+        home = patch.object(Path, "home", return_value=self.home)
+        home.start()
+        self.addCleanup(home.stop)
+        self.session = str(uuid.uuid4())
+        directory = self.home / ".qwen/projects/local/chats"
+        directory.mkdir(parents=True)
+        self.file = directory / (self.session + ".telemetry.json")
+
+    def record(self, key, model="local", count=5000):
+        request = dict(executionId=key, outcome="success", phase="ended", model=model,
+                       promptId="p", **{"event.name": "request_lifecycle"})
+        response = dict(execution_id=key, prompt_id="p", status_code=200, model=model,
+                        duration_ms=1000, output_token_count=count, thoughts_token_count=0,
+                        input_token_count=100, **{"event.name": "qwen-code.api_response",
+                        "event.timestamp": "2000-01-01T00:00:00.000Z"})
+        return "".join(json.dumps(dict(sessionId=self.session, systemPayload=dict(uiEvent=event)))
+                       + "\n" for event in (request, response))
+
+    def write(self, *records):
+        with self.file.open("a") as stream:
+            stream.write("".join(records))
+
+    def signal(self, guard):
+        guard.observe(dict(retry(), session_id=self.session))
+        return guard.confirmed()
+
+    def line(self, msg):
+        return json.dumps(dict(msg, session_id=self.session)) + "\n"
+
+    def worker(self, lines, sleep=0, flush=None):
+        script = "import time\n" if sleep or flush else ""
+        script += f"for line in {lines!r}:\n    print(line, flush=True)\n"
+        if flush:
+            # A sidecar flush can land mid-stream, after the retry signals.
+            script += (f"time.sleep(1)\nPath({str(self.file)!r}).open('a')"
+                       f".write({flush!r})\n")
+        if sleep:
+            script += f"time.sleep({sleep})\n"
+        path = self.home / f"worker-{uuid.uuid4().hex[:8]}.py"
+        path.write_text(f"from pathlib import Path\n{script}")
+        return path
+
+    def batch_args(self, **kw):
+        base = dict(limit=None, warn=600, idle=1200, roots=[self.home], final_check=[],
+                    check=[], model="local", inspect_first=False, repairs=2, unit="one",
+                    kind="initial")
+        base.update(kw)
+        return SimpleNamespace(**base)
+
+    def run_batch(self, path, args, capture=None):
+        popen = subprocess.Popen
+        out = io.StringIO()
+
+        def fake(command, **kwargs):
+            if capture is not None:
+                capture.extend(command)
+            return popen([sys.executable, "-B", str(path)], **kwargs)
+
+        with patch.object(run, "identity", return_value=("head", "branch")), \
+             patch.object(run.sp, "Popen", side_effect=fake), redirect_stdout(out):
+            batch = run.Batch(args, self.home)
+            try:
+                batch.run(["one change"])
+            except run.Stop as exc:
+                return batch, exc, out
+            return batch, None, out
+
+
+class CapGuardTest(TelemetryFixture):
+    def setUp(self):
+        super().setUp()
+        self.state = dict(session=self.session, model="local")
+
+    def test_cap_applies_only_for_exact_model_match(self):
+        guard = OutputLimitGuard(self.state, verified_limit=5000, verified_model="local")
+        self.write(self.record("a"))
+        self.assertFalse(self.signal(guard))
+        self.write(self.record("b"))
+        self.assertTrue(self.signal(guard))
+        self.assertEqual(self.state["output_limit_streak"], 2)
+        self.assertEqual(self.state["output_limit_evidence"], ["token_count"] * 2)
+
+    def test_cap_ignores_alternate_and_unverified_models(self):
+        self.write(self.record("a"), self.record("b"))
+        for verified in ("other", "Local", "local ", None):
+            with self.subTest(verified=verified):
+                guard = OutputLimitGuard(self.state, verified_limit=5000,
+                                         verified_model=verified)
+                self.assertFalse(self.signal(guard))
+                self.assertFalse(self.signal(guard))
+                self.assertEqual(self.state["output_limit_streak"], 0)
+        self.assertNotIn("output_limit_evidence", self.state)
+
+    def test_missing_telemetry_is_not_fatal(self):
+        guard = OutputLimitGuard(self.state, verified_limit=5000, verified_model="local")
+        self.assertFalse(self.signal(guard))
+        self.write(self.record("a"))
+        self.assertFalse(self.signal(guard))
+        self.file.write_text('{"truncated":')
+        self.assertFalse(self.signal(guard))
+        self.assertNotIn("output_limit_evidence", self.state)
+
+
+class MalformedEventTest(TelemetryFixture):
+    """Malformed worker events must never crash a guard or fabricate evidence."""
+
+    def setUp(self):
+        super().setUp()
+        self.state = dict(session=self.session, model="local")
+
+    def corrupt(self, event):
+        return dict(type="stream_event", session_id=self.session, event=event)
+
+    def test_guards_survive_corrupt_events(self):
+        retry_guard, limits = RetryGuard(self.state), OutputLimitGuard(self.state)
+        events = ["corrupt", ["corrupt"], 7, True, None, {}, {"type": "other"},
+                  {"type": "content_block_delta"},
+                  {"type": "content_block_delta", "content_block": "corrupt"},
+                  {"type": "content_block_delta", "delta": "corrupt"},
+                  {"type": "content_block_delta", "delta": {"type": "text_delta", "text": "x"}}]
+        for event in events:
+            retry_guard.observe(self.corrupt(event))
+            limits.observe(self.corrupt(event))
+            self.assertFalse(retry_guard.pending)
+            self.assertFalse(limits.retries)
+        for msg in [dict(type="assistant", session_id=self.session, message="corrupt"),
+                    dict(type="assistant", session_id=self.session,
+                         message={"content": [{"type": "text", "text": 5}]})]:
+            retry_guard.observe(msg)
+            limits.observe(msg)
+            self.assertFalse(limits.finish)
+        self.assertNotIn("reasoning_only", self.state)
+        self.assertNotIn("output_limit_evidence", self.state)
+
+    def test_corrupt_supervised_stream_still_completes(self):
+        lines = ["keepalive\n", "not json\n", "[1, 2, 3]\n",
+                 self.line(self.corrupt("corrupt")), self.line(self.corrupt(["corrupt"])),
+                 self.line(dict(type="assistant", message={"content": "corrupt"})),
+                 self.line(edit_request("write_file")),
+                 self.line(completion(num_turns=2, usage=dict(total_tokens=42)))]
+        batch, exc, out = self.run_batch(self.worker(lines), self.batch_args())
+        self.assertIsNone(exc)
+        event = json.loads(out.getvalue().splitlines()[-1])
+        self.assertEqual((event["event"], event["qa_passed"]), ("review", True))
+        self.assertEqual(batch.state["summary"], "done")
+        self.assertEqual((batch.state["turns"], batch.state["tokens"]), (2, 42))
+
+
+class CompletionDefectTest(TelemetryFixture):
+    """A malformed completion never reaches review."""
+
+    def refuse(self, lines, reason):
+        batch, exc, out = self.run_batch(self.worker(lines), self.batch_args())
+        self.assertIsInstance(exc, run.Stop)
+        self.assertIn(reason, str(exc))
+        self.assertNotIn('"event": "review"', out.getvalue())
+        self.assertEqual(batch.state["checks_passed"], 0)
+        self.assertFalse(batch.state.get("qa_passed"))
+
+    def test_ambiguous_completion_records(self):
+        first = self.line(dict(type="system", subtype="init", model="local"))
+        self.refuse([first, '{"type":"result","type":"duplicate"}', self.line(completion())],
+                    "duplicate object key")
+        self.refuse([first, self.line(completion()), self.line(completion())],
+                    "ambiguous completion")
+        self.refuse([first, self.line(completion()), self.line(edit_request())],
+                    "ambiguous completion")
+
+    def test_incomplete_blank_or_invalid_report(self):
+        first = self.line(dict(type="system", subtype="init", model="local"))
+        for summary in (None, 42, "", "  ", "\u00a0\t\n"):
+            with self.subTest(summary=summary):
+                report = {} if summary is None else dict(status="ready", summary=summary)
+                self.refuse([first, self.line(completion(structured_result=report))],
+                            "incomplete structured report")
+
+    def test_invalid_usage_and_turns(self):
+        first = self.line(dict(type="system", subtype="init", model="local"))
+        for extra, reason in [(dict(usage="42"), "invalid completion usage"),
+                              (dict(usage=[]), "invalid completion usage"),
+                              (dict(usage=dict(total_tokens="42")), "invalid completion usage"),
+                              (dict(usage=dict(total_tokens=True)), "invalid completion usage"),
+                              (dict(usage=dict(total_tokens=0)), "invalid completion usage"),
+                              (dict(usage=dict(total_tokens=-1)), "invalid completion usage"),
+                              (dict(num_turns="2"), "invalid completion turn count"),
+                              (dict(num_turns=0), "invalid completion turn count")]:
+            with self.subTest(extra=extra):
+                self.refuse([first, self.line(completion(**extra))], reason)
+
+
+class CapSupervisionTest(TelemetryFixture):
+    """The operator cap flows into detection only when the models match exactly."""
+
+    def test_cap_stops_matching_model_without_touching_worker_args(self):
+        self.write(self.record("a"))
+        lines = [self.line(init("local")), self.line(retry()), self.line(retry())]
+        cmd = []
+        batch, exc, _ = self.run_batch(
+            self.worker(lines, sleep=4, flush=self.record("b")),
+            self.batch_args(verified_output_limit=5000), capture=cmd)
+        self.assertIsInstance(exc, run.OutputLimit)
+        self.assertEqual(batch.state["output_limit_streak"], 2)
+        self.assertEqual(batch.state["output_limit_evidence"], ["token_count"] * 2)
+        self.assertNotIn("--verified-output-limit", cmd)
+        self.assertNotIn("5000", cmd)
+
+    def test_cap_ignores_alternate_model_and_completes(self):
+        self.write(self.record("a"), self.record("b"))
+        lines = [self.line(init("local")), self.line(retry()), self.line(retry()),
+                 self.line(completion())]
+        batch, exc, out = self.run_batch(
+            self.worker(lines, sleep=1),
+            self.batch_args(verified_output_limit=5000, model="other"))
+        self.assertIsNone(exc)
+        event = json.loads(out.getvalue().splitlines()[-1])
+        self.assertEqual((event["event"], event["qa_passed"]), ("review", True))
+        self.assertNotIn("output_limit_evidence", batch.state)
+        self.assertEqual(batch.state["output_limit_streak"], 0)
+
+
+class RepetitionStreamTest(unittest.TestCase):
+    """Long legitimate streams with resets never trip; exact boundaries still do."""
+
+    def setUp(self):
+        self.session = str(uuid.uuid4())
+        self.state = dict(session=self.session, model="local")
+        self.guard = RepetitionGuard(self.state)
+
+    def delta(self, text, index=0):
+        return self.guard.observe(dict(type="stream_event", session_id=self.session,
+                                       event=dict(type="content_block_delta", index=index,
+                                                  delta=dict(type="thinking_delta",
+                                                             thinking=text))))
+
+    def barrier(self, msg):
+        self.guard.observe(dict(msg, session_id=self.session))
+
+    def test_long_legitimate_stream_never_trips(self):
+        punctuation = string.punctuation
+        text = "".join(punctuation[i % len(punctuation)] for i in range(2050))
+        self.assertFalse(self.delta(text))
+        self.assertFalse(self.delta(text, index=1))
+        for number, msg in enumerate((
+                dict(type="assistant", message=dict(content=[dict(type="text", text="ok")])),
+                dict(type="stream_event", event=dict(type="message_stop")),
+                dict(type="stream_event", event=dict(type="content_block_start",
+                     content_block=dict(type="thinking"))),
+                dict(type="result", subtype="success"))):
+            # A distinct block index restarts the count, so each 2047-char burst
+            # and its post-barrier tail stay below the limit.
+            self.assertFalse(self.delta("." * 2047, index=number))
+            self.barrier(msg)
+            self.assertFalse(self.delta("." * 10, index=number + 50))
+        self.assertNotIn("repetitive_generation", self.state)
+
+    def test_exact_limit_still_trips_after_resets(self):
+        self.assertFalse(self.delta("." * 2047))
+        self.barrier(dict(type="result", subtype="success"))
+        self.assertFalse(self.delta("." * 1000))
+        self.assertTrue(self.delta("." * 1048))
+        self.assertEqual(self.state["repeated_characters"], 2048)
+        self.assertEqual(self.state["repetitive_generation"], 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -70,7 +70,7 @@ def thoughts_only(event):
 
 
 # Telemetry is optional. A truncated or unfamiliar record must never kill a worker.
-UNAVAILABLE = (OSError, StopIteration, ValueError, TypeError, AttributeError, KeyError, OverflowError)
+UNAVAILABLE = (OSError, StopIteration, ValueError, TypeError, AttributeError, KeyError, OverflowError, RecursionError)
 
 
 def metrics(session, model, started):
@@ -133,7 +133,10 @@ class RetryGuard:
                 self.visible = True
                 blocks = []
         elif kind == "stream_event":
-            event = msg.get("event") or {}
+            event = msg.get("event")
+            if not isinstance(event, dict):
+                self.reset()
+                return
             if event.get("type") not in ("content_block_start", "content_block_delta"):
                 return
             blocks = [event.get("content_block") or event.get("delta")]
@@ -212,8 +215,12 @@ MODEL_OUTPUT_LIMITS = {"qwen4:35b": 32768}
 LIMIT_REASONS = {"length", "max_tokens", "max_output_tokens"}
 
 
-def output_limit_evidence(event, retry_reason):
-    """An explicit finish supersedes inference from token counts. Fail open on ambiguity."""
+def output_limit_evidence(event, retry_reason, fallback=None):
+    """An explicit finish supersedes inference from token counts. Fail open on ambiguity.
+
+    The operator fallback ranks after telemetry and before the historic model
+    mapping. It only confirms an exact count and cannot override a reason.
+    """
     count = event.get("output_token_count")
     reasons = [reason for reason in (event.get("finish_reason"), event.get("stop_reason"),
                                       event.get("finishReason"), retry_reason) if reason is not None]
@@ -222,7 +229,7 @@ def output_limit_evidence(event, retry_reason):
             return "finish_reason"
         return None
     limit = event.get("max_output_tokens", event.get("max_tokens",
-                      MODEL_OUTPUT_LIMITS.get(event.get("model"))))
+                      fallback if fallback is not None else MODEL_OUTPUT_LIMITS.get(event.get("model"))))
     if type(limit) is int and limit > 0 and type(count) is int and count == limit:
         return "token_count"
     return None
@@ -235,8 +242,10 @@ class OutputLimitGuard:
     before the telemetry writer finishes the prior line.
     """
 
-    def __init__(self, state):
+    def __init__(self, state, verified_limit=None, verified_model=None):
         self.state = state
+        # An operator cap is detection metadata for one exact model, never a request setting.
+        self.verified_limit, self.verified_model = verified_limit, verified_model
         self.retry_ids = set()
         self.blocked = set()
         self.matched = set()
@@ -331,6 +340,7 @@ class OutputLimitGuard:
             self.last_read = version
             if not model:
                 return False
+            fallback = self.verified_limit if self.verified_model == model else None
             events = deque(responses(session, model, path, strict=True), maxlen=2)
             streak, evidence = [], []
             for item, reason in zip(reversed(events), reversed(self.retries)):
@@ -339,7 +349,7 @@ class OutputLimitGuard:
                     break
                 if not isinstance(item["prompt_id"], str):
                     break
-                source = output_limit_evidence(item, reason)
+                source = output_limit_evidence(item, reason, fallback)
                 if not source:
                     break
                 self.matched.add(item["execution_id"])

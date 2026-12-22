@@ -27,3 +27,14 @@ partial deltas, returns structured results and honors tool exclusions and
 workspace trust. Confirm MCP tool availability, optional telemetry formats
 and effective output limits for each client and model. No live compatibility
 claim follows from the offline tests.
+
+`--verified-output-limit N` supplies a positive operator-verified token
+count solely for abandoned-response detection. It affects no client setting.
+An explicit finish reason outranks telemetry limits, followed by a verified
+count for an exact selected and reported model match, then the historical
+client-specific mapping. Unknown models have no implicit cap. Recheck these
+assumptions whenever the model or client changes.
+
+Duplicate object keys, multiple completion events, post-result edits, missing
+or blank summaries and invalid supplied turn or usage counts block review.
+A missing telemetry sidecar does not invalidate a valid structured report.

@@ -96,6 +96,17 @@ def requests_edit(msg):
         and part.get("name") in ("edit", "write_file") for part in content)
 
 
+def _strict_json_object(raw):
+    """Parse one stream line as an object. Duplicate keys make a record ambiguous."""
+    def unique(pairs):
+        if len({key for key, _ in pairs}) != len(pairs):
+            raise Stop("ambiguous completion or event with duplicate object key")
+        return dict(pairs)
+
+    msg = json.loads(raw, object_pairs_hook=unique)
+    return msg if isinstance(msg, dict) else None
+
+
 def verify_developer_qa(log, state, last_edit, plan, root):
     try:
         if os.path.lexists(log.with_suffix(".pending")):
@@ -227,6 +238,7 @@ class Batch:
         self.baseline = identity()
         self.progress = self.start
         self.last_save = 0
+        self.result_defect = False
 
     def audit(self):
         if not hasattr(self.args, "checkout"):
@@ -261,9 +273,12 @@ class Batch:
         warned = False
         last_turn = self.progress
         guard = RetryGuard(self.state) if inference else None
-        limits = OutputLimitGuard(self.state) if inference else None
+        limits = (OutputLimitGuard(self.state,
+                                   verified_limit=getattr(self.args, "verified_output_limit", None),
+                                   verified_model=getattr(self.args, "model", None))
+                  if inference else None)
         repetition = RepetitionGuard(self.state) if inference else None
-        result, buf = None, b""
+        result, buf, self.result_defect = None, b"", False
         drain_until = None
         with selectors.DefaultSelector() as watch, log.open("ab") as out:
             if (self.folder / "STOP").exists():
@@ -328,16 +343,26 @@ class Batch:
                             raise Stop("oversized stream event")
                         for line in lines:
                             try:
-                                msg = json.loads(line)
-                            except (ValueError, UnicodeError):
+                                msg = _strict_json_object(line)
+                            except (ValueError, UnicodeError, RecursionError):
                                 continue
-                            if not isinstance(msg, dict):
+                            if msg is None:
                                 continue
                             kind = msg.get("type")
                             if kind == "system" and msg.get("subtype") == "init":
                                 self.state.update(model=msg.get("model"), session=msg.get("session_id"))
-                            if requests_edit(msg):
-                                self.last_edit = time.monotonic()
+                            if kind == "result":
+                                if result is not None:
+                                    # A second completion record is ambiguous.
+                                    self.result_defect = True
+                                else:
+                                    result = msg
+                            elif requests_edit(msg):
+                                if result is None:
+                                    self.last_edit = time.monotonic()
+                                else:
+                                    # An edit request cannot follow the completion record.
+                                    self.result_defect = True
                             if repetition.observe(msg):
                                 if (self.folder / "STOP").exists():
                                     raise Stop("stop requested")
@@ -348,11 +373,11 @@ class Batch:
                                 raise ReasoningOnly()
                             if kind in ("assistant", "user", "result"):
                                 last_turn = time.monotonic()
-                            if kind == "result":
-                                result = msg
                             # Ignore transport retries, log chatter and keepalives.
+                            event = msg.get("event")
                             if kind in ("assistant", "user", "result") or (
-                                kind == "stream_event" and (msg.get("event") or {}).get("type")
+                                kind == "stream_event" and isinstance(event, dict)
+                                and event.get("type")
                                 in ("content_block_delta", "content_block_start", "message_stop")
                             ):
                                 self.progress = time.monotonic()
@@ -436,11 +461,22 @@ class Batch:
                 "is_error") is not False or result.get("terminal_reason") != "completed":
             reason = (result or {}).get("terminal_reason", "missing completion")
             raise Stop(f"Qwen exit {code}, {str(reason)[:80]}")
+        if self.result_defect:
+            raise Stop("ambiguous completion record, preserve edits and review")
         report = result.get("structured_result")
-        if not isinstance(report, dict) or not isinstance(report.get("summary"), str) or not report["summary"].strip():
+        if (not isinstance(report, dict) or set(report) != {"summary", "status"}
+                or not isinstance(report.get("summary"), str) or not report["summary"].strip()):
             raise Stop("incomplete structured report")
-        self.state.update(summary=" ".join(report["summary"].split())[:700],
-                          turns=result.get("num_turns"), tokens=(result.get("usage") or {}).get("total_tokens"))
+        usage = result.get("usage")
+        if usage is not None and not isinstance(usage, dict):
+            raise Stop("invalid completion usage")
+        total = (usage or {}).get("total_tokens")
+        if total is not None and (type(total) is not int or total <= 0):
+            raise Stop("invalid completion usage")
+        turns = result.get("num_turns")
+        if turns is not None and (type(turns) is not int or turns <= 0):
+            raise Stop("invalid completion turn count")
+        self.state.update(summary=" ".join(report["summary"].split())[:700], turns=turns, tokens=total)
         if report.get("status") != "ready":
             raise Stop("developer blocked")
         if qa:
@@ -568,6 +604,8 @@ def main():
     parser.add_argument("--legacy-launcher", action="store_true",
                         help="use the original qwen-project wrapper and its storage layout")
     parser.add_argument("--model", help="explicit Qwen Code model identifier")
+    parser.add_argument("--verified-output-limit", type=int, metavar="POSITIVE_INT",
+                        help="output token cap verified for --model, detection metadata only")
     parser.add_argument("--go", action="store_true", help="include Go guidance in every assignment")
     parser.add_argument("--check", action="append", default=[], help="trusted argv, no shell")
     parser.add_argument("--repairs", type=int, default=1, choices=(0, 1, 2))
@@ -615,6 +653,8 @@ def launch(parser, args, assignments, root, profile):
         parser.error("check timeout must be 1 to 3600 seconds")
     if not 0 < args.warn < args.idle or (args.limit is not None and args.limit <= 0):
         parser.error("need 0 < warn < idle and a positive limit if specified")
+    if args.verified_output_limit is not None and args.verified_output_limit <= 0:
+        parser.error("verified output limit must be a positive integer")
     if any(not shlex.split(c) for c in args.check + args.final_check):
         parser.error("empty check")
     if args.next and not args.check:
