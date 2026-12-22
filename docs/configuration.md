@@ -19,3 +19,10 @@ boolean `go`, and `checks` or `final_checks` as arrays of argument arrays
 with absolute executables. Treat these files as executable authority. Verify
 the project and every dependency before saving a plan. Repository files
 cannot opt themselves in.
+
+The identity pins the canonical checkout root, per-worktree Git directory
+and common Git directory, plus filesystem device and inode numbers for the
+root and per-worktree Git directory. Branches and detached HEAD states can
+change between assignments. Linked worktrees need separate profiles. Moving
+or replacing a checkout requires reassessment. Device or inode reuse is
+possible, so this check does not authenticate repository contents.
