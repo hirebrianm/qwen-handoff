@@ -137,10 +137,11 @@ class DeveloperQATest(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
-        self.repo = Path(temp.name).resolve()
+        self.repo = Path(temp.name).resolve() / "checkout"
+        self.repo.mkdir()
         self.file = self.repo / "Makefile"
         self.file.write_text("qa:\n\t@test -e good || (echo 'fix this'; exit 1)\n")
-        self.log = self.repo / "events.jsonl"
+        self.log = self.repo.parent / "events.jsonl"
         self.receipt = self.log.with_suffix(".qa")
         self.plan = search.qa_plan(self.repo, ["make qa"], False)
         self.request = {"method": "tools/call", "params": {"name": "make_qa", "arguments": {}}}
@@ -180,22 +181,22 @@ class DeveloperQATest(unittest.TestCase):
         import run
         state = {}
         with self.assertRaises(run.Stop):
-            run.verify_developer_qa(self.receipt, state, 0)
+            run.verify_developer_qa(self.receipt, state, 0, self.plan, self.repo)
         result = self.invoke()
         self.assertTrue(result["isError"])
         self.assertIn("fix this", result["content"][0]["text"])
         with self.assertRaises(run.Stop):
-            run.verify_developer_qa(self.receipt, state, 0)
+            run.verify_developer_qa(self.receipt, state, 0, self.plan, self.repo)
         (self.repo / "good").touch()
         self.assertFalse(self.invoke()["isError"])
-        run.verify_developer_qa(self.receipt, state, 0)
+        run.verify_developer_qa(self.receipt, state, 0, self.plan, self.repo)
         self.assertEqual((state["developer_qa_runs"], state["developer_qa_failures"]), (2, 1))
         with self.assertRaises(run.Stop):
-            run.verify_developer_qa(self.receipt, state, float("inf"))
+            run.verify_developer_qa(self.receipt, state, float("inf"), self.plan, self.repo)
         (self.repo / "good").unlink()
         self.assertTrue(self.invoke()["isError"])
         with self.assertRaises(run.Stop):
-            run.verify_developer_qa(self.receipt, state, 0)
+            run.verify_developer_qa(self.receipt, state, 0, self.plan, self.repo)
         self.assertNotIn("fix this", self.receipt.read_text())
         self.assertFalse(self.log.exists())
 

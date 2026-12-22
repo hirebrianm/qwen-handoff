@@ -43,7 +43,7 @@ def trusted_git(directory):
     return git
 
 
-def _rev_parse(cwd, *flags):
+def _rev_parse(cwd, *flags, count=None):
     try:
         proc = sp.run([trusted_git(cwd), *_REV_PARSE, *flags], cwd=cwd, env=git_environment(), text=True,
                       capture_output=True, timeout=TIMEOUT, check=False)
@@ -58,9 +58,14 @@ def _rev_parse(cwd, *flags):
     if lines and lines[-1] == "":
         lines.pop()
     # A resolved path containing a newline makes the value list ambiguous.
-    if len(lines) != len(flags):
+    if len(lines) != (len(flags) if count is None else count):
         raise ValueError("git rev-parse returned ambiguous values")
     return lines
+
+
+def head(root):
+    return (_rev_parse(root, "HEAD")[0],
+            _rev_parse(root, "--abbrev-ref", "HEAD", count=1)[0])
 
 
 def identify(path):

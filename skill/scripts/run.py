@@ -2,6 +2,7 @@
 """One foreground Qwen batch. Stdout is reserved for exceptions and handoff."""
 import argparse
 import fcntl
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -15,7 +16,11 @@ import sys
 import tempfile
 import time
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import checkout
+import receipts
+import validation
+import workspace
 import config
 import runtime
 from scoped_search import root_policy, TIMEOUT, qa_plan, is_make_qa
@@ -32,12 +37,19 @@ SEARCH_TOOL = "mcp__scoped__search"
 
 
 def search_config(roots, log, qa=None):
+    plan_args = []
+    if qa:
+        path = log.with_suffix(".plan")
+        data = json.dumps(qa).encode()
+        with open(path, "xb", opener=lambda p, flags: os.open(p, flags, 0o600)) as stream:
+            stream.write(data)
+        plan_args = ["--plan-file", str(path), hashlib.sha256(data).hexdigest()]
     return json.dumps({"mcpServers": {"scoped": {
         "command": sys.executable, "alwaysLoadTools": True,
         "args": ["-I", str(Path(__file__).with_name("scoped_search.py").resolve()),
-                 *(["--qa", json.dumps(qa)] if qa else []),
+                 *plan_args,
                  str(Path.cwd()), str(log), *map(str, roots)],
-        "timeout": (TIMEOUT * 2 + 10) * 1000,
+        "timeout": max(TIMEOUT * 2 + 10, qa["timeout"] + 40 if qa else 0) * 1000,
     }}})
 
 
@@ -84,14 +96,18 @@ def requests_edit(msg):
         and part.get("name") in ("edit", "write_file") for part in content)
 
 
-def verify_developer_qa(log, state, last_edit):
-    events = []
-    if log.is_file():
-        with log.open() as entries:
-            for line in entries:
-                entry = json.loads(line)
-                if entry.get("event") == "developer_qa":
-                    events.append(entry)
+def verify_developer_qa(log, state, last_edit, plan, root):
+    try:
+        if os.path.lexists(log.with_suffix(".pending")):
+            raise ValueError("developer validation interrupted")
+        events = receipts.read(log, plan)
+        if events and events[-1]["passed"]:
+            current = workspace.snapshot(root)
+            workspace.verify(current, plan["rules"])
+            if events[-1]["tree"] != workspace.digest(current):
+                raise ValueError("developer validation stale after workspace changes")
+    except (ValueError, OSError) as exc:
+        raise Stop(f"invalid developer evidence: {exc}") from exc
     state.update(developer_qa_runs=len(events),
                  developer_qa_failures=sum(e.get("passed") is not True for e in events),
                  developer_qa_s=round(sum(e["elapsed_s"] for e in events), 3))
@@ -115,12 +131,8 @@ class OutputLimit(Stop):
         super().__init__("output_limit: preserve edits, reassess and narrow recovery")
 
 
-def git(*args):
-    return sp.check_output(["git", *args], text=True, env=checkout.git_environment(), timeout=10).strip()
-
-
 def identity():
-    return git("rev-parse", "HEAD"), git("rev-parse", "--abbrev-ref", "HEAD")
+    return checkout.head(Path.cwd())
 
 
 def context_metrics(session):
@@ -181,6 +193,19 @@ class Batch:
         self.progress = self.start
         self.last_save = 0
 
+    def audit(self):
+        if not hasattr(self.args, "checkout"):
+            return
+        if checkout.identify(Path.cwd()) != self.args.checkout or identity() != self.baseline:
+            raise Stop("Git HEAD or branch changed during batch")
+        current = workspace.snapshot(Path.cwd())
+        changed = workspace.changes(self.args.initial, current)
+        self.state.update(changed_count=len(changed), changed_paths=changed[:100])
+        if not self.args.inspect_first:
+            workspace.verify(current, self.args.rules)
+        elif workspace.outside(current, self.args.allow_edit) != self.args.rules["rest"]:
+            raise Stop("change outside assigned paths, preserve edits and review")
+
     def publish(self, event=None, **fields):
         now = time.monotonic()
         self.state.update(fields, elapsed_s=int(now-self.start), idle_s=int(now-self.progress))
@@ -192,7 +217,9 @@ class Batch:
             print(json.dumps(dict(self.state, event=event)), flush=True)
 
     def supervise(self, cmd, phase, log, *, inference=False, prompt=None):
+        self.audit()
         self.progress = time.monotonic()
+        check_limit = float("inf") if inference else self.progress + self.args.check_timeout
         if self.progress >= self.deadline:
             raise Stop("batch deadline")
         self.publish(phase=phase)
@@ -203,7 +230,10 @@ class Batch:
         repetition = RepetitionGuard(self.state) if inference else None
         result, buf = None, b""
         with selectors.DefaultSelector() as watch, log.open("ab") as out:
-            proc = sp.Popen(cmd, start_new_session=True, env=getattr(self.args, "worker_env", None),
+            env = getattr(self.args, "worker_env", None)
+            if not inference:
+                env = validation.environment(env)
+            proc = sp.Popen(cmd, start_new_session=True, env=env,
                             stderr=out if inference else sp.STDOUT,
                             stdin=prompt if prompt else sp.DEVNULL, stdout=sp.PIPE)
             try:
@@ -212,6 +242,8 @@ class Batch:
                     now = time.monotonic()
                     if (self.folder / "STOP").exists():
                         raise Stop("stop requested")
+                    if now >= check_limit:
+                        raise Stop("independent validation deadline")
                     if now >= self.deadline:
                         raise Stop("batch deadline")
                     if now-self.progress >= self.args.idle:
@@ -238,6 +270,8 @@ class Batch:
                                 continue
                             data = b"\n"
                         if not inference:
+                            if out.tell() + len(data) > validation.OUTPUT_LIMIT:
+                                raise Stop("independent validation output limit")
                             out.write(data)
                             out.flush()
                             self.progress = time.monotonic()
@@ -284,6 +318,7 @@ class Batch:
             finally:
                 proc.stdout.close()
                 cleanup(proc)
+        self.audit()
         if identity() != self.baseline:
             raise Stop("Git HEAD or branch changed during batch")
         return proc.returncode, result
@@ -301,6 +336,10 @@ class Batch:
         scope = "Authorized search directories " + json.dumps(list(map(str, self.args.roots))) + "\n"
         self.last_edit = 0
         qa = getattr(self.args, "qa", None)
+        if qa:
+            qa = receipts.bind(dict(qa, git=list(self.baseline)), f"{self.folder.name}/{label}")
+        if getattr(self.args, "allow_edit", None):
+            scope += "Only edit these relative paths " + json.dumps(self.args.allow_edit) + "\n"
         for key in ("developer_qa_runs", "developer_qa_failures", "developer_qa_s"):
             self.state.pop(key, None)
         if getattr(self.args, "guidance", None):
@@ -338,6 +377,8 @@ class Batch:
                 code, result = self.supervise(cmd, "qwen", self.folder/f"qwen-{label}.err",
                                               inference=True, prompt=prompt)
         finally:
+            if qa:
+                log.with_suffix(".plan").unlink(missing_ok=True)
             self.state["qwen_s"] = round(time.monotonic() - started, 3)
             session = self.state.get("session")
             self.state.update(context_metrics(session))
@@ -354,7 +395,7 @@ class Batch:
         if report.get("status") != "ready":
             raise Stop("developer blocked")
         if qa:
-            verify_developer_qa(log.with_suffix(".qa"), self.state, self.last_edit)
+            verify_developer_qa(log.with_suffix(".qa"), self.state, self.last_edit, qa, Path.cwd())
 
     def run(self, assignments):
         self.state.update(parts=len(assignments), repairs=0, passed=0, unit=self.args.unit or self.folder.name)
@@ -419,7 +460,12 @@ class Batch:
     def checks(self, checks, label, attempt):
         for i, check in enumerate(checks, 1):
             log = self.folder / f"check-{label}-{i}.log"
-            code, _ = self.supervise(shlex.split(check), f"check {i}", log)
+            argv = shlex.split(check)
+            if Path(argv[0]).name == "gofmt":
+                if argv[1:3] != ["-s", "-w"] or len(argv) < 4:
+                    raise Stop("gofmt requires -s -w and explicit files")
+                validation.format_paths(Path.cwd(), argv[3:])
+            code, _ = self.supervise(argv, f"check {i}", log)
             if code:
                 if attempt > self.args.repairs or code < 0 or code in (126, 127):
                     raise Stop(f"check {i} exit {code}, see {log.name}")
@@ -476,6 +522,9 @@ def main():
     parser.add_argument("--go", action="store_true", help="include Go guidance in every assignment")
     parser.add_argument("--check", action="append", default=[], help="trusted argv, no shell")
     parser.add_argument("--repairs", type=int, default=1, choices=(0, 1, 2))
+    parser.add_argument("--protect", action="append", default=[], help="extra validation dependency path")
+    parser.add_argument("--allow-edit", action="append", default=[], help="limit edits to exact relative paths")
+    parser.add_argument("--check-timeout", type=int, default=120, help="QA deadline in seconds (1-3600)")
     parser.add_argument("--warn", type=int, default=600, help="quiet warning in seconds")
     parser.add_argument("--idle", type=int, default=1200, help="quiet stop in seconds")
     parser.add_argument("--limit", type=int, help="optional batch deadline in seconds (default unlimited)")
@@ -511,6 +560,8 @@ def main():
 
 
 def launch(parser, args, assignments, root, profile):
+    if not 1 <= args.check_timeout <= 3600:
+        parser.error("check timeout must be 1 to 3600 seconds")
     if not 0 < args.warn < args.idle or (args.limit is not None and args.limit <= 0):
         parser.error("need 0 < warn < idle and a positive limit if specified")
     if any(not shlex.split(c) for c in args.check + args.final_check):
@@ -521,21 +572,36 @@ def launch(parser, args, assignments, root, profile):
         parser.error("empty assignment")
     args.roots = root_policy(root, args.search_root, args.allow_broad_search)
     commands = [shlex.split(c) for c in args.check + args.final_check]
+    for cmd in commands:
+        located = shutil.which(cmd[0]) if "/" not in cmd[0] else cmd[0]
+        if not located:
+            parser.error("validation executable not found")
+        cmd[0] = runtime.executable(located, root=root)
+        if Path(cmd[0]).name == "gofmt":
+            if cmd[1:3] != ["-s", "-w"] or len(cmd) < 4:
+                parser.error("gofmt requires -s -w and explicit files")
+            if args.allow_edit and set(cmd[3:]) - set(args.allow_edit):
+                parser.error("formatting paths must be in edit scope")
+    n = len(args.check)
+    args.check = list(map(shlex.join, commands[:n]))
+    args.final_check = list(map(shlex.join, commands[n:]))
+    args.initial = workspace.snapshot(root)
+    args.rules = workspace.policy(args.initial, args.protect, args.allow_edit)
     if args.inspect_first:
         if commands or args.next:
             parser.error("inspection must be a single part without execution")
     else:
         makefile = root / "Makefile"
+        if makefile.is_symlink():
+            parser.error("symlinked Makefile requires inspection")
         make_qa = makefile.is_file() and re.search(
             r"^qa[ \t]*:", makefile.read_text(errors="replace"), re.MULTILINE)
         if make_qa and not any(map(is_make_qa, commands)):
             parser.error("project QA required: include --final-check 'make qa'")
         if not args.final_check and not any(map(is_make_qa, commands)):
             parser.error("declare project QA with --final-check")
-    args.qa = qa_plan(root, args.check + args.final_check, args.inspect_first)
-    if args.profile is not None:
-        for command in commands:
-            runtime.executable(command[0], root=root)
+    args.qa = qa_plan(root, args.check + args.final_check, args.inspect_first,
+                      rules=args.rules, bound=args.checkout, timeout=args.check_timeout)
     if args.legacy_launcher:
         if args.launcher is not None:
             parser.error("--launcher conflicts with --legacy-launcher")
@@ -560,7 +626,7 @@ def launch(parser, args, assignments, root, profile):
         batch = Batch(args, folder)
         try:
             return batch.run(assignments)
-        except (Stop, OSError, sp.CalledProcessError, KeyboardInterrupt) as exc:
+        except (Stop, ValueError, OSError, sp.SubprocessError, KeyboardInterrupt) as exc:
             batch.publish("attention", phase="stopped", reason=str(exc)[:220] or "interrupted")
             return 1
 

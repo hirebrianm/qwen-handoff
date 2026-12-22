@@ -41,13 +41,35 @@ if status == "stop":
     log = Path(config["args"][-2])
     log.with_name("STOP").touch()
     time.sleep(4)
-if status == "qa":
+def run_qa():
     config = json.loads(args[args.index("--mcp-config") + 1])["mcpServers"]["scoped"]
     request = dict(id=1, method="tools/call", params=dict(name="make_qa", arguments={}))
     response = subprocess.check_output([config["command"], *config["args"]],
                                        input=json.dumps(request) + "\\n", text=True)
     if json.loads(response)["result"]["isError"]:
         sys.exit(2)
+    return Path(config["args"][-2])
+
+
+if status == "qa":
+    run_qa()
+if status == "stale":
+    run_qa()
+    Path("example.py").write_text("value = 3\\n")
+if status == "tamper":
+    receipt = run_qa().with_suffix(".qa")
+    receipt.write_text(receipt.read_text().replace('"passed":true', '"passed":false'))
+if status == "replace":
+    receipt = run_qa().with_suffix(".qa")
+    receipt.write_text("garbage\\n")
+if status == "pending":
+    run_qa().with_suffix(".qa").with_suffix(".pending").touch()
+if status == "infra":
+    Path("Makefile").write_text(Path("Makefile").read_text() + "\\nextra:\\n\\t@echo hi\\n")
+if status == "mk":
+    Path("rules.mk").write_text("extra = 1\\n")
+if status == "protect":
+    Path("deploy.txt").write_text("tampered\\n")
 report = dict(status="blocked" if status == "blocked" else "ready", summary="  synthetic  edit  ")
 if status == "incomplete":
     del report["summary"]
@@ -358,3 +380,72 @@ class RunnerTest(unittest.TestCase):
         self.invoke("--profile", "demo", legacy=False)
         args = json.loads((self.repo / "worker.json").read_text())
         self.assertEqual(args[args.index("--model") + 1], "home-model")
+
+    def test_receipt_failures_block_review(self):
+        (self.repo / "Makefile").write_text("qa:\n\t@echo tested >> checks\n")
+        for scenario, reason in [("stale", "stale after workspace changes"),
+                                 ("tamper", "does not verify"), ("replace", "malformed receipt"),
+                                 ("pending", "validation interrupted")]:
+            with self.subTest(scenario=scenario):
+                (self.repo / "checks").unlink(missing_ok=True)
+                event = self.invoke(*self.model, "--final-check", "make qa",
+                                    scenario=scenario, code=1, legacy=False)
+                self.assertEqual(event["event"], "attention")
+                self.assertIn("invalid developer evidence", event["reason"])
+                self.assertIn(reason, event["reason"])
+                self.assertEqual(event["checks_passed"], 0)
+                self.assertEqual(event["repairs"], 0)
+                self.assertEqual((self.repo / "checks").read_text().splitlines(), ["tested"])
+                self.assertEqual(self.edit.read_text(),
+                                 "value = 3\n" if scenario == "stale" else "value = 2\n")
+
+    def test_qa_plan_key_stays_out_of_argv_and_is_removed(self):
+        (self.repo / "Makefile").write_text("qa:\n\t@echo tested >> checks\n")
+        event = self.invoke(*self.model, "--final-check", "make qa", scenario="qa",
+                            code=0, legacy=False)
+        self.assertEqual(event["developer_qa_runs"], 1)
+        self.assertEqual(list(Path(event["dir"]).glob("*.plan")), [])
+        self.assertNotIn("receipt_key", (self.repo / "worker.json").read_text())
+
+    def test_infra_changes_block_checks_and_preserve_edits(self):
+        (self.repo / "Makefile").write_text("qa:\n\t@echo tested >> checks\n")
+        (self.repo / "deploy.txt").write_text("original\n")
+        cases = [("infra", []), ("mk", []), ("protect", ["--protect", "deploy.txt"])]
+        for scenario, extra in cases:
+            with self.subTest(scenario=scenario):
+                event = self.invoke(*self.model, "--final-check", "make qa", *extra,
+                                    scenario=scenario, code=1, legacy=False)
+                self.assertEqual(event["event"], "attention")
+                self.assertIn("validation infrastructure changed", event["reason"])
+                self.assertEqual(event["checks_passed"], 0)
+                self.assertEqual(event["repairs"], 0)
+                self.assertFalse((self.repo / "checks").exists())
+                self.assertEqual(self.edit.read_text(), "value = 2\n")
+
+    def test_allow_edit_exact_paths_scope_writes(self):
+        allowed = ["--allow-edit", "example.py", "--allow-edit", "worker.json",
+                   "--allow-edit", "worker-env.json", "--allow-edit", "prompt",
+                   "--allow-edit", "scenario"]
+        event = self.invoke(*self.model, *self.check, "--allow-edit", "example.py",
+                            code=1, legacy=False)
+        self.assertEqual(event["event"], "attention")
+        self.assertIn("change outside assigned paths", event["reason"])
+        self.assertEqual(event["checks_passed"], 0)
+        self.assertEqual(self.edit.read_text(), "value = 2\n")
+        event = self.invoke(*self.model, *self.check, *allowed, "--allow-edit", "example.py",
+                            code=0, legacy=False)
+        self.assertEqual(event["event"], "review")
+        self.assertTrue(event["qa_passed"])
+        self.assertEqual(event["checks_passed"], 1)
+
+    def test_noisy_check_hits_wall_clock_deadline(self):
+        noisy = shlex.join([sys.executable, "-c",
+                            "import time\nfor i in range(600):\n    print(i,flush=True)\n    time.sleep(0.05)"])
+        event = self.invoke(*self.model, "--check-timeout", "1", "--final-check", noisy,
+                            code=1, legacy=False)
+        self.assertEqual(event["event"], "attention")
+        self.assertIn("independent validation deadline", event["reason"])
+        self.assertIn("1\n", (Path(event["dir"]) / "check-1-1-1.log").read_text())
+        self.assertEqual(event["checks_passed"], 0)
+        self.assertEqual(event["repairs"], 0)
+        self.assertEqual(self.edit.read_text(), "value = 2\n")

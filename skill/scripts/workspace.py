@@ -146,3 +146,29 @@ def snapshot(root):
     except OSError as exc:
         raise ValueError(f"snapshot failed: {exc}") from None
     return state
+
+
+def policy(state, extra, allowed):
+    """Freeze infrastructure and, when requested, everything outside edit scope."""
+    paths = set(extra) | set(allowed)
+    for name in paths:
+        if (not name or name.startswith("/") or "\\" in name or os.path.normpath(name) != name
+                or any(part in ("", ".", "..", ".git", "__pycache__") for part in name.split("/"))
+                or name.startswith(".qwen/work/")):
+            raise ValueError("scope requires normalized checkout-relative file names")
+    return {"extra": extra, "infra": digest(protected(state, extra)), "allow": allowed,
+            "rest": outside(state, allowed)}
+
+
+def outside(state, allowed):
+    if not allowed:
+        return None
+    names = set(allowed)
+    return digest({name: value for name, value in state.items() if name not in names})
+
+
+def verify(state, rules):
+    if digest(protected(state, rules["extra"])) != rules["infra"]:
+        raise ValueError("validation infrastructure changed, preserve edits and review before execution")
+    if outside(state, rules["allow"]) != rules["rest"]:
+        raise ValueError("change outside assigned paths, preserve edits and review")

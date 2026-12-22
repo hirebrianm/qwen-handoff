@@ -27,3 +27,44 @@ and Git terminal prompts are disabled. Make overrides and ordinary client
 credential variables are omitted. Commands can still read local files,
 project Git configuration, tool caches and credentials accessible to the user.
 Use a trusted environment and isolated execution where appropriate.
+
+## Running an approved plan
+
+A profile selects absolute validation executables. Direct CLI checks use
+trusted shell-style quoting to form argument vectors. No shell is inserted.
+The runner resolves executables outside the checkout before launch. The
+operator still approves every argument, dependency and interpreter. Do not
+approve shell snippets or arbitrary script execution based on repository hints.
+
+An exact Make invocation with the single target `qa` enables the fixed
+developer tool. It accepts an empty object. A configured `gofmt -s -w`
+step requires exact, regular, single-link Go files within the checkout.
+Both paths check the formatting scope. The worker cannot choose a command.
+Other approved validation commands are supervisor-only.
+
+The runner checks the branch, HEAD and identity and freezes Makefiles,
+`.mk` and `.mak` inputs, submodule metadata and selected root manifests
+and workspace settings. Add `--protect relative/file` for each additional
+script, include or configuration input. This is not transitive dependency
+discovery. Reassess any infrastructure change separately before execution.
+`--inspect-first` permits edits but skips validation and never approves them.
+
+Use repeatable `--allow-edit relative/file` to detect changes outside an
+exact set, including newly created directories or output files. This can
+also block generated files. Without it, changes are reported for review.
+The report includes the count and up to 100 paths. Detection occurs at
+boundaries, after writes may already have happened. Preserve the working
+tree and review changes, including initial user edits.
+
+Each supervisor command and each developer invocation has an independent
+120-second default budget. Set `--check-timeout` from 1 to 3600 seconds.
+Output over 1 MiB fails validation. Diagnostics sent back to the worker
+are limited to 6,000 source bytes plus a truncation marker. Keep check
+logs private. Neither a noisy process nor a quiet one earns extra time.
+
+The tool uses a private temporary plan file, removed when the attempt ends.
+An interrupted invocation leaves a pending marker that blocks handoff.
+A valid final receipt must match the current worktree and follow the last
+observed edit. The supervisor still repeats the approved checks. Repeated
+developer requests are limited to eight recorded invocations per attempt.
+Interrupted supervisors can leave sensitive private artifacts behind.
