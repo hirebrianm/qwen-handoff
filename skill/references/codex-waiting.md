@@ -5,7 +5,7 @@ In Codex Code Mode, keep the wait loop within one tool call. Adapt the command a
 ```js
 // @exec: {"yield_time_ms": 9000000}
 let r = await tools.exec_command({
-  cmd: "python3 /path/to/skill/scripts/run.py /path/to/task --model MODEL_ID --final-check 'make qa'",
+  cmd: "python3 -I -B /path/to/skill/scripts/run.py /path/to/task --model MODEL_ID --final-check 'make qa'",
   yield_time_ms: 30000, max_output_tokens: 500
 })
 while (r.session_id) {

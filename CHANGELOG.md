@@ -2,18 +2,37 @@
 
 ## Unreleased
 
-- Added strict private v1 profiles, canonical checkout identity and directory
-  locking, direct client launch, optional wrappers and isolated work areas.
+- Added the portable 0.2.0-dev supervisor with strict private v1 profiles,
+  canonical checkout identity and directory locking, direct client launch,
+  optional wrappers and isolated per-checkout work areas.
+- Added preview-first installation with staged replacement, backup, rollback,
+  status and removal, plus profile directory initialization that never
+  overwrites existing settings.
+- Added passive read-only project assessment and a read-only preflight doctor
+  for identity, model, launcher and validation executables.
+- Added `--protect` and `--allow-edit` workspace boundaries, frozen
+  validation inputs and receipt-authenticated `make qa` developer evidence.
+- Rejected ambiguous handoffs, duplicate object keys, repeated completions
+  and post-result edits. Added `--verified-output-limit` as per-model
+  detection metadata only.
+- Filtered tracked private names from search results and kept the search
+  subprocess outside supervisor state.
+- Configured GitLab CI and GitHub Actions to run the same offline suite.
+  Hosted runs remain unverified.
+- Bounded validation time and output, tightened descendant cleanup and
+  rejected checkout-local PATH entries. Prevented the scoped server from
+  adding bytecode to managed installations.
+- Documented installation, onboarding, trusted profiles, diagnostics,
+  validation and the CLI reference.
 - Kept legacy launcher routing behind an explicit switch. Isolated offline
   fixtures from protected temporary paths supplied by external clients.
-
 - Established the independent skill tree and preserved 48 offline regressions
   using sanitized fixtures and a disposable test environment.
-- Made model selection explicit with required `--model`. Moved Go instructions
+- Made model selection explicit with `--model` or a selected profile. Moved Go instructions
   behind `--go` and separated host waiting guidance from the generic workflow.
 - Removed consumer-specific assignment instructions and unsupported assumptions
   about the checks performed by a project's Makefile.
 - Added offline Make targets and synthetic CLI, monitoring, validation,
   cancellation and edit-preservation tests.
 - Documented launcher dependencies, compatibility assumptions, operational
-  safeguards and proposed portability work.
+  safeguards and validation limits.

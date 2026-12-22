@@ -5,8 +5,9 @@
 User approval for delegation, resumption, extra roots and Git actions is an
 operating rule enforced by the supervisor's operator. A CLI flag cannot prove
 consent. Keep one writer per checkout. The runner takes a nonblocking advisory
-lock under the selected artifact directory and compares the original HEAD and
-branch after each normally returning supervised process. It cannot detect a
+lock on the checkout directory independent of profile or storage selection.
+It compares identity, HEAD, branch and workspace snapshots before and after
+normally returning supervised processes. It cannot detect a
 transient switch, other writers ignoring the lock or all out-of-scope edits.
 
 A stopped batch leaves working files in place. There is no rollback of worker
@@ -80,25 +81,33 @@ Never widen access as recovery.
 
 ## Validation, repairs and acceptance
 
-The developer tool accepts an empty object only for a plan containing exact
-`make qa`. It checks the Makefile digest and alternate filenames, validates
-explicit regular in-tree Go formatting paths and runs assigned `gofmt -s -w`
-before Make if requested. Its last successful receipt must start no earlier
-than the last observed edit request. Missing, failed or stale receipts block
-review. Receipt files and observed requests are evidence with limited integrity.
+The operator approves the executable, exact arguments, working directory,
+environment and dependencies. A project-supplied Makefile, include, test or
+interpreter can execute arbitrary code with the user's privileges. Review
+transitive inputs and use OS isolation when appropriate. Inspect an unfamiliar
+project with [passive assessment](onboarding.md). `--inspect-first` permits
+edits and withholds checks. It always requires inspection and separate QA.
 
-A digest cannot protect included files, scripts, build tools, environment or
-dependencies. The supervisor independently runs its own approved argument
-vectors, including formatting, without the developer tool's path or digest
-checks. Validate those commands and paths before authorizing them. Changed QA
-infrastructure needs separate review. `--inspect-first` suppresses checks and
-returns unverified attention even after a ready report. Editing tools remain
-enabled. Never use this option for a read-only security assessment.
+The [validation plan](validation.md) freezes known infrastructure and extra
+`--protect` paths. The optional `--allow-edit` list detects changes outside
+named paths during snapshot comparisons. Detection cannot prevent a write.
+If infrastructure changes, preserve edits, review the changed dependencies
+and authorize a fresh plan before executing checks.
+
+Both validation paths verify explicit Go formatting scope. An approved
+`make qa` enables the fixed developer tool. It accepts only an empty object,
+runs assigned formatting first and records per-attempt evidence. Missing,
+interrupted, failed, invalid or stale evidence blocks review. The supervisor
+reruns the approved plan independently. Default execution budgets are 120
+seconds per developer invocation or supervisor command and 1 MiB per command.
+A developer timeout kills the direct subprocess. Descendants may survive
+until the worker group is cleaned up. Only the OS can isolate a hostile
+same-user process.
 
 | Layer | Who decides and what is bounded |
 | --- | --- |
 | Client retry | Qwen Code controls retries within one worker. Guards stop pathological sequences without automatically resubmitting |
-| Developer QA | Qwen can fix failures and repeat the fixed tool inside its assignment. No separate invocation count limit |
+| Developer QA | Qwen can fix failures and repeat the fixed tool inside its assignment. Up to eight recorded invocations per attempt |
 | Supervisor repair | A failed eligible check can return up to 6,000 diagnostic bytes, marked untrusted, for a fresh correction and full part recheck. Default one repair per part. Signals and exits 126 or 127 bypass repair |
 | Recovery | Codex diagnoses the stopped pass and verifies saved work. Only within authorization, issue one fresh narrower assignment with the same unit, `--kind recovery --repairs 0` and required QA. Pause takes precedence |
 | Independent review | Codex checks the entire result against requirements, requests specific corrections as needed and reruns QA. Only an authorized operator can accept and perform Git actions |
@@ -106,18 +115,3 @@ enabled. Never use this option for a read-only security assessment.
 `review` requires `qa_passed=true`. `attention`, an abnormal exit or a
 missing result requires investigation. Check diagnostics may contain secrets or
 instructions. Never treat them as trusted directions.
-
-## Priorities for subsequent milestones
-
-1. **Before onboarding unfamiliar projects**, provide genuine read-only
-   assessment, verify canonical project identity and folder trust, account for
-   workspace settings and symlinks, separate search grants from read and edit
-   authority, and detect edits outside the assignment.
-2. **Before wider validation**, approve commands and transitive dependencies,
-   detect validation infrastructure changes, protect receipts and add independent
-   QA timeouts. Current idle monitoring and optional batch deadlines do not
-   bound a noisy check independently. The MCP request timeout is 130 seconds
-   and does not guarantee child cleanup.
-3. **Before broader use**, move artifacts to verified private external storage,
-   stabilize checkout locks across routing changes, handle process-group
-   cleanup races, verify client versions and add safe installation and rollback.

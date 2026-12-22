@@ -1,18 +1,13 @@
 # Qwen Handoff
 
-A lightweight supervision toolkit for delegating software development tasks
-from Codex to Qwen Code, with scoped repository searches, controlled validation,
-failure recovery and independent acceptance.
+Delegate one software change to Qwen Code while Codex keeps control of the
+scope, validation plan and final review. Use a local model for implementation
+or configure another compatible Qwen Code backend.
 
-Use it when you want a local implementation worker to make progress between
-review points while you retain control over scope, validation and Git. A worker
-can stall mid-edit or produce a plausible change that passes tests but misses a
-requirement. The supervisor preserves the working tree, records what happened
-and brings the change back for review.
-
-**Status** — Public development snapshot. The supervisor and offline suite
-are functional. The portable runner supports [trusted profiles](docs/configuration.md)
-and direct Qwen Code execution. Live compatibility remains unverified.
+**Status** — Public development snapshot, version 0.2.0-dev. The portable
+supervisor, preview-first installer, passive assessment, preflight doctor and
+offline suite are implemented. Live client and inference compatibility remain
+unverified.
 
 ## How a handoff works
 
@@ -46,7 +41,7 @@ behavior and decides whether to accept. Git changes require authorization.
 - A checkout lock discourages concurrent writers. The runner compares HEAD and
   branch after supervised processes. An active batch accepts a `STOP` file.
 - Searches default to the checkout, cap output and retry a timeout once at
-  depth one. The worker has no general shell tool.
+  depth one. The runner excludes the general shell tool.
 - Quiet and long-running work trigger warnings. Inactivity, corroborated
   reasoning-only retries, abandoned output-limit responses and repetitive
   generation can stop a worker. Partial edits stay available for inspection.
@@ -56,12 +51,131 @@ behavior and decides whether to accept. Git changes require authorization.
 See [safeguards and limitations](docs/safeguards.md) for exact thresholds,
 evidence requirements and security priorities.
 
+## Roles
+
+- **Operator** approves the installation, configuration, model, validation
+  plan and every live batch, then reviews results and authorizes Git changes.
+- **Codex** is the supervising host. It owns architecture, scope, trusted
+  commands, supervision, Git and acceptance, following
+  [the operating skill](skill/SKILL.md).
+- **Qwen Code** is the implementation worker. Each attempt gets a fresh session.
+  The runner requests file reads and edits, scoped search and optional fixed
+  developer QA. Verify client restrictions before relying on them. Commands
+  and the client can still access the network, Git and other local files.
+
+## Practical use case
+
+Use the toolkit for one independently verifiable change at a time in a trusted
+checkout. A worker can stall mid-edit or produce a plausible change that
+passes tests but misses a requirement. The supervisor preserves partial edits,
+records per-attempt evidence and returns the change with a `review` or
+`attention` outcome. Read-only assessment never launches a worker.
+
+## Quick start
+
+Use a trusted POSIX host with Python 3.10+, directory locking, `fwalk`,
+`waitid` with `WNOWAIT`, Git supporting absolute `rev-parse` paths and ripgrep.
+Use only trusted absolute PATH entries outside the project. A live assignment
+also needs compatible Qwen Code, an approved model and inference service,
+and trusted project tools. Start in a disposable environment. Review
+[client compatibility](docs/diagnostics.md) and the [skill](skill/SKILL.md)
+before authorizing a live batch.
+
+### 1. Install from source
+
+Review the source before running any installer. It fetches nothing. Choose an
+existing private parent directory owned by your account, use the exact leaf
+`qwen-handoff` and an absolute path without symlinks. Omit `--apply` to
+preview every mutation.
+
+```sh
+DEST=/absolute/private/directory/qwen-handoff
+python3 -I -B install.py --version
+python3 -I -B install.py status --dest "$DEST"
+python3 -I -B install.py install --dest "$DEST"
+python3 -I -B install.py install --dest "$DEST" --apply
+```
+
+Details for upgrade, rollback and removal live in
+[installation](docs/installation.md).
+
+### 2. Initialize configuration
+
+Run the initializer outside any checkout. Preview is the default. `--apply`
+creates only missing pieces and never overwrites existing settings.
+
+```sh
+python3 -I -B "$DEST/scripts/config.py" --init
+python3 -I -B "$DEST/scripts/config.py" --init --apply
+```
+
+This prepares `~/.config/qwen-handoff/` with a minimal `user.json`. See
+[configuration](docs/configuration.md) for defaults and permissions.
+
+### 3. Assess the project passively
+
+The assessment is read-only. It never executes project code, launches a
+client or writes configuration. Run it from outside the checkout.
+
+```sh
+python3 -I -B "$DEST/scripts/assess.py" /absolute/path/to/project
+```
+
+### 4. Review a trusted profile
+
+Create `~/.config/qwen-handoff/projects/NAME.json` by hand. Replace the
+example identity with the verified assessment identity, approve only the
+commands and dependencies you need, and select a model. Use mode 0600.
+Treat suggestions as untrusted input. [Onboarding](docs/onboarding.md) walks
+through the report fields and the profile format.
+
+### 5. Run the doctor
+
+Change to the assessed Git checkout. The doctor checks identity, HEAD,
+ripgrep, model selection, the launcher and validation executables without
+invoking the client or running the validation plan.
+
+```sh
+python3 -I -B "$DEST/scripts/doctor.py" --profile NAME
+```
+
+### 6. Delegate the first assignment
+
+Stay in the checkout with an existing commit. Write a private brief outside
+it. For example, ask for a parser fix, name the two files allowed to change,
+describe a failing input and its expected output, and require a regression
+test. Confirm the current edits are safe to preserve. Use the same reviewed
+profile and model as in preflight.
+
+```sh
+python3 -I -B "$DEST/scripts/run.py" /private/path/brief.md \
+  --profile NAME --unit behavior
+```
+
+Keep the foreground session open. Require `review` with `qa_passed=true` and
+inspect the full diff before accepting. The [CLI reference](docs/cli.md)
+lists every option, default and common error.
+
+## Boundaries
+
+- The runner provides no OS sandbox. Review the checkout and its dependencies
+  before execution because even a fixed Make target can run arbitrary
+  repository code. Search restrictions do not enforce read or edit boundaries.
+- `--inspect-first` allows edits but withholds QA and always ends as
+  unverified attention.
+- Keep one writer per checkout. A directory lock is advisory. Use a `STOP`
+  file in the active batch directory to request cancellation.
+- Guard stops, timeouts and interrupted validation preserve partial edits and
+  report attention. They never prove an outage or a safe resume.
+- Batch directories, check logs and session data can contain source, paths and
+  diagnostics. Keep them private and protect them from other users.
+
 ## Develop offline
 
 Use a POSIX environment with Python 3.10+, Git (with `init -b` and `switch`),
-Make, ripgrep (`rg`) and `gofmt` on PATH. Python uses only the standard library.
-The full suite exercises real formatting against temporary Go files. It needs
-no model, credentials, Qwen installation or network connection.
+Make, ripgrep (`rg`) and `gofmt` on PATH. Python uses only the standard
+library. The full suite exercises real formatting against temporary Go files.
+It needs no model, credentials, Qwen installation or network connection.
 
 From the checkout root, run `make qa`. To select a Python interpreter, use
 `make qa PYTHON=python3` with the desired executable name.
@@ -73,47 +187,29 @@ From the checkout root, run `make qa`. To select a Python interpreter, use
 | `make test` | Run unittest discovery with a disposable home and restricted tool path |
 | `make qa` | Run both compilation and the full offline suite |
 
-The offline suite has been exercised on macOS. Other POSIX platforms and
-Python versions beyond the tested environment remain unverified. Native
-Windows lacks required POSIX facilities such as `fcntl` and process groups.
+GitLab CI and GitHub Actions are configured for the same offline suite.
+Hosted runs remain unverified. The offline suite has been exercised on macOS. Other POSIX
+platforms and Python versions beyond the tested environment remain
+unverified. Native Windows lacks required POSIX facilities such as `fcntl` and
+process groups.
 
-## Runtime and trust
+## Navigation
 
-Read [the operating skill](skill/SKILL.md) before any authorized deployment.
-Inspect the CLI without launching a worker with
-`python3 -B skill/scripts/run.py --help`. A live batch requires a Git checkout
-with a commit, Git, Python, ripgrep, a trusted executable,
-compatible Qwen Code, an explicitly selected model and access to its inference
-service. Validation also needs the project's approved tools.
+- [CLI reference](docs/cli.md) — runner and helper options, defaults, outcomes and troubleshooting
+- [Installation](docs/installation.md) — preview, apply, upgrade, rollback, removal
+- [Onboarding](docs/onboarding.md) — passive assessment to trusted profile
+- [Configuration](docs/configuration.md) — profiles, user defaults, artifacts and locks
+- [Diagnostics](docs/diagnostics.md) — doctor, client checks and output limits
+- [Validation](docs/validation.md) — workspace snapshots, receipts and approved plans
+- [Safeguards](docs/safeguards.md) — thresholds, evidence and security priorities
+- [Architecture](docs/architecture.md) — baseline, components and contracts
+- [Operating skill](skill/SKILL.md) — delegated work in a consuming checkout
+- [Changelog](CHANGELOG.md) — development changes
+- [AGENTS.md](AGENTS.md) — development rules for this toolkit
 
-Pass a private brief, `--model` and trusted checks explicitly. Add `--go` for
-Go guidance. The fixed developer tool supports `make qa` and explicitly scoped
-Go formatting. Synthetic non-Go projects exercise handoff preparation and
-validation plumbing only. Live non-Go workflows remain unverified.
+## Project status
 
-**Review the checkout and its dependencies before execution.** Even a fixed
-Make target can run arbitrary repository code. Search restrictions do not
-enforce file read or edit boundaries. `--inspect-first` allows edits and
-withholds QA. The runner provides no OS sandbox. Protect assignment files,
-logs and local session data. Verify client permissions, workspace trust,
-telemetry formats and model limits before relying on the guards.
-
-## Repository and roadmap
-
-- [skill/](skill/) contains the operating instructions, agent metadata,
-  supervisor, retry guards, scoped tools and optional references.
-- [tests/](tests/) contains isolated regressions and synthetic workers.
-- [AGENTS.md](AGENTS.md) governs development of this toolkit.
-- [Architecture](docs/architecture.md) documents the baseline, CLI, launcher
-  contract, artifact routing and proposed configuration.
-- [Changelog](CHANGELOG.md) records development changes.
-
-Next priorities are read-only assessment, trusted project identity, private
-artifacts and explicitly approved validation plans. Installation, rollback,
-broader compatibility testing and release review are future work.
-
-## License
-
-No license has been selected or granted for public
-distribution. This is an independent project with no implied affiliation or
-endorsement by OpenAI or the Qwen team.
+GitLab is authoritative. GitHub is the public mirror. Broader compatibility
+tests and release review are pending. No license has been selected or granted
+for public distribution. This independent project has no affiliation with or
+endorsement from OpenAI or the Qwen team.

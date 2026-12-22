@@ -2,89 +2,70 @@
 
 ## Baseline
 
-The original skill comprised seven files. The three runtime scripts contained
-1,203 lines and the two test modules 797 lines. The remaining files were
-`SKILL.md` and `agents/openai.yaml`. Only `scripts/run.py` was executable
-(mode 0700, other files 0600). Git preserves the executable bit. The separate
-Bash launcher was inspected and excluded. A private manifest recorded SHA-256
-and modes before development. The unmodified copy passed 48 of 48 tests
-offline on macOS with Python 3.15.3. No pre-existing failures were observed.
+The original supervisor relied on an external wrapper for project routing.
+The portable runner keeps the foreground batch, scoped tools and independent
+review model. It adds a direct launcher, external profiles and a read-only
+onboarding path. Offline regressions exercise synthetic clients. A working
+older integration does not establish live compatibility for this build.
 
-The initial commit separated tests, added an offline harness, removed private
-consumer and host details, and replaced telemetry-like fixture values with
-synthetic numbers and dates. The private snapshot retains the original guidance.
-Subsequent changes removed personal time and context targets, required explicit
-model selection and made Go guidance optional. The retry implementation is
-unchanged. No live client or inference compatibility was tested in this milestone.
-
-## Current components
+## Components
 
 | Component | Responsibility |
 | --- | --- |
-| [SKILL.md](../skill/SKILL.md) and agent metadata | Codex operating policy, authorization, planning, communication and acceptance |
-| [run.py](../skill/scripts/run.py) | CLI, checkout identity, lock, batch records, worker argv, streaming supervision, checks and handoff |
+| [SKILL.md](../skill/SKILL.md) and agent metadata | Operating policy, planning, supervision and acceptance |
+| [assess.py](../skill/scripts/assess.py) and [doctor.py](../skill/scripts/doctor.py) | Passive project observations and read-only preflight |
+| [config.py](../skill/scripts/config.py) | Opt-in initialization and strict external profile loading |
+| [checkout.py](../skill/scripts/checkout.py) and [runtime.py](../skill/scripts/runtime.py) | Identity, locks, executable checks, storage and environment |
+| [run.py](../skill/scripts/run.py) | CLI, batch state, worker launch, streaming supervision and checks |
 | [retry_guard.py](../skill/scripts/retry_guard.py) | Session lookup, request correlation, optional metrics and three stop detectors |
-| [scoped_search.py](../skill/scripts/scoped_search.py) | Private stdio MCP server for bounded search and optional fixed developer QA |
-| [Go](../skill/references/go.md) and [Codex waiting](../skill/references/codex-waiting.md) | Opt-in prompt text and host-specific foreground waiting instructions |
+| [scoped_search.py](../skill/scripts/scoped_search.py) | Stdio MCP server for scoped searches and optional developer QA |
+| [validation.py](../skill/scripts/validation.py), [workspace.py](../skill/scripts/workspace.py) and [receipts.py](../skill/scripts/receipts.py) | Command budgets, snapshots and per-attempt QA evidence |
+| [Go](../skill/references/go.md) and [Codex waiting](../skill/references/codex-waiting.md) | Optional prompt text and foreground waiting instructions |
 
-The scripts live together. The runner starts the adjacent tool server with
-its own Python interpreter in isolated mode. The Go reference resolves relative
-to the runner. None of these paths depend on the consumer checkout layout.
-The [offline harness](../tests/offline.py) removes inherited environment settings
-before discovery, sets a temporary home and temp directory, disables system Git
-config and Git transports, and exposes only selected tools. CLI tests add their
-own synthetic launcher. This isolates the suite from normal client discovery.
-Run tests only from a trusted checkout with trusted tools.
+[Installation](installation.md) copies the contents of the runtime allowlist
+under the destination. The runner starts the adjacent tool server with its
+own interpreter in isolated mode with bytecode writing disabled. References
+resolve relative to the runner. The installer, docs and [offline test
+harness](../tests/offline.py) stay in the source checkout.
 
-## CLI contract
+## One batch
 
-Run `python3 -B skill/scripts/run.py --help` for syntax. The runner reads each
-nonempty assignment file before changing to the canonical Git root. An
-existing HEAD is required. It does not create branches, commit or publish.
+1. The operator reviews the [assessment](onboarding.md) and explicitly
+   approves a private [profile](configuration.md) or a direct [CLI
+   plan](cli.md). No checkout file can select a trusted profile.
+2. The runner checks Git identity, takes a nonblocking directory lock and
+   enters the checkout root. It resolves the plan, captures the initial
+   workspace and creates a private batch directory under
+   `QWEN_WORK_DIR/assignments/`. A second lock covers artifact routing.
+3. Each part starts a fresh client with a private brief on stdin. Each
+   attempt has a distinct log and, where enabled, a short-lived developer
+   QA plan. The client starts the MCP server. General shell tools are
+   excluded. The host must verify effective permissions.
+4. The supervisor checks completion and required [evidence](validation.md),
+   runs per-part checks and runs combined checks on the last part.
+   Eligible failures can trigger a bounded correction in a fresh context.
+   A verified handoff still needs independent review. See
+   [safeguards and recovery](safeguards.md).
 
-| Input | Effect |
-| --- | --- |
-| `assignment`, repeatable `--next FILE` | One or more sequential fresh worker contexts in one checkout |
-| `--model ID`, `--go` | Required model identifier and optional batch-wide Go instructions. No automatic language detection |
-| `--unit LABEL`, `--kind` | Correlate attempts. Defaults to batch directory name and `initial`. Also accepts `correction` or `recovery` |
-| `--check CMD`, `--final-check CMD` | Repeatable trusted argv strings parsed with shlex. Per-part checks precede final combined checks. Multiple parts require a per-part check |
-| `--inspect-first` | Single part without checks, developer QA or successful review. Worker edits remain available |
-| `--search-root DIR`, `--allow-broad-search DIR` | Repeatable explicit additional search grants, shared across attempts |
-| `--repairs N` | Supervisor validation repairs per part, 0 through 2, default 1 |
-| `--warn S`, `--idle S`, `--limit S` | Positive seconds, warning below idle. Defaults 600, 1200 and no total deadline |
+## Launch and storage
 
-A normal plan needs a final check or an exact `make qa` argv. A simple
-line match for a `qa:` target in `Makefile` requires that argv. This heuristic
-cannot understand every Make construct. A supervisor must inspect the real
-project requirements. See [validation boundaries](safeguards.md).
+The default launcher is `qwen` on a trusted PATH. A configured absolute
+executable or wrapper must accept the same argv and honor the canonical
+working directory, per-checkout `QWEN_WORK_DIR` and per-batch `TMPDIR`,
+`TMP` and `TEMP`. Client settings and most environment variables remain
+available. The portable launcher drops inherited Git overrides and
+`BASH_ENV` and `ENV`. Validation has a separate, narrower environment.
 
-## External launcher and storage
+Only `--legacy-launcher` requests the old `qwen-project` wrapper and relies
+on it to set the worker environment. That route can select `.qwen/work`
+inside the checkout or derive paths from the checkout location under
+`~/.qwen/artifacts/`. It lacks portable storage checks. Use it only after
+independently verifying the wrapper, permissions and routing.
 
-No toolkit configuration file is loaded. The runner uses the process home
-(normally `HOME`), PATH and inherited environment. The inspected external
-`qwen-project` launcher finds the Git root, or outside Git walks toward home
-for a project `.qwen`. Only Git operation is relevant to the supervisor.
-The launcher exports `QWEN_WORK_DIR`, redirects `TMPDIR`, `TMP` and `TEMP`
-to its `tmp` child, creates work directories under umask 077, changes to the
-root and calls `qwen` on PATH. It attempts terminal reset on interactive exit.
-
-The runner computes its own work directory **before** launching that child.
-Setting `QWEN_WORK_DIR` does not override it. For ordinary Git roots it follows
-the legacy layout below, in order.
-
-1. An existing project `.qwen/` selects `.qwen/work/` inside the checkout.
-2. A project under `~/Code/` maps its relative path under `~/.qwen/artifacts/`.
-3. Other projects map under `~/.qwen/artifacts/_external/` with the absolute
-   root's leading slash removed.
-
-Avoid broad roots. The launcher's special home case and exact `~/Code` edge
-can differ from the runner. Changing layout or home can change the lock path.
-The runner creates `assignments/.handoff.lock` and a private `batch-*` directory
-under the selected work directory. Each batch holds an atomically replaced
-`status.json`, optional `STOP`, assignment Markdown, per-attempt `pass-*.json`,
-worker stderr, supervisor check logs and any search timeout or QA receipt files.
-The files can contain paths, source, summaries and diagnostics. Protect the
-whole directory even when it is ignored by Git.
+Each `batch-*` directory holds atomically replaced `status.json`, optional
+`STOP`, assignment Markdown, per-attempt `pass-*.json`, worker stderr, check
+logs and any search timeout or QA receipt files. An interruption can leave
+incomplete records. Protect the directory and verify the process state.
 
 ## Qwen Code contract
 
@@ -109,22 +90,5 @@ all of the following for the actual client and model before use.
 - The only implicit output cap is the historical Qwen Code 0.30.6
   `qwen4:35b` mapping to 32,768. The code keys this fallback by exact model
   string and cannot check client version. It never sets an inference limit.
-  Reverify the mapping on upgrades. Other models require explicit limit
-  evidence. See [guard semantics](safeguards.md).
-
-## Proposed portability work
-
-Keep generic supervision independent of trusted machine and project settings,
-optional language guidance and validation, consumer-specific semantics, and
-machine integration such as launcher paths, storage, notifications and time
-preferences. Preserve the small Qwen-specific integration surface.
-
-A future design could use versioned JSON at `~/.config/qwen-handoff/user.json`
-and `~/.config/qwen-handoff/projects/example-go.json` or `example-python.json`.
-These files are proposals only. A future onboarding flow should inspect a
-repository read-only, identify conventions from guidance, manifests, Make and
-CI, propose a canonical project identity and validation plan, obtain explicit
-approval for executable steps and dependencies, store trusted settings outside
-the repository and verify compatibility. Adding a project should require no
-source changes. A later installer should deploy just the operational skill
-with a verified rollback path.
+  Reverify the mapping on upgrades. For other models, use explicit telemetry or a verified
+  `--verified-output-limit` for the selected model. See [guard semantics](safeguards.md).

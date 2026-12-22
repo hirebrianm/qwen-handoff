@@ -25,7 +25,7 @@ Omit `--apply` to preview every mutation. A preview checks prerequisites
 but cannot guarantee filesystem operations will succeed. Installation
 copies an explicit set of skill files with a private SHA-256 manifest.
 Invoke scripts with `python3 -I -B` to avoid creating bytecode in the tree.
-The manifest checks consistency, not provenance. The operator must trust
+The manifest checks local consistency. It cannot establish provenance. The operator must trust
 the source, parent directory, same-user processes and installed copy.
 
 ## Upgrade, rollback and removal
