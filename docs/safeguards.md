@@ -14,9 +14,13 @@ writes. Protect existing changes before delegation and inspect them afterwards.
 Identify the exact active batch from its status, PID, project and phase. Create
 an empty `STOP` in that batch only. The supervision loop checks for it during
 worker and check execution. Verify termination before starting anything else.
-Children start in a new session. Cleanup attempts group TERM and then KILL
-after a two-second grace period while the leader is initially live. Escaped
-descendants or an already exited leader require separate verification.
+Children start in a new session. The runner requires POSIX waitid with
+WNOWAIT. It retains the leader PID until signaling finishes, including after
+an early exit. It drains inherited pipes for up to two seconds after detecting
+leader exit. Cleanup sends group TERM, waits up to two seconds (shortened to
+half a second after leader exit), then escalates to KILL if necessary.
+Descendants that escape the group or abrupt supervisor death still require
+operator verification. Never signal a stale PID from an old status file.
 
 ## Liveness and evidence
 

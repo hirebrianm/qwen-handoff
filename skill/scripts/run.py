@@ -160,26 +160,61 @@ def context_metrics(session):
     return {}
 
 
+GRACE_S = 2      # bounded grace between SIGTERM and SIGKILL of a running group
+LINGER_S = .5    # drain window when the session leader already exited
+DRAIN_S = 2      # read window for a pipe still held after the leader exited
+
+
+def _exited(proc):
+    """Whether the direct child exited, without reaping it. WNOWAIT keeps the
+    zombie so its PID still reserves the private group for signaling."""
+    pid = getattr(proc, "pid", None)
+    if not isinstance(pid, int) or pid <= 0:
+        return False
+    try:
+        info = os.waitid(os.P_PID, pid, os.WEXITED | os.WNOHANG | os.WNOWAIT)
+    except ChildProcessError as exc:
+        raise Stop("lost ownership of supervised process") from exc
+    # macOS reports no event as None or a zero si_pid.
+    return bool(info) and info.si_pid == pid
+
+
+def _group_live(pid):
+    try:
+        os.killpg(pid, 0)
+    except (ProcessLookupError, PermissionError):
+        return False
+    return True
+
+
 def cleanup(proc):
-    # qwen-project is a shell wrapper. Signal its entire private process group.
-    if proc.poll() is not None:
+    # qwen-project is a shell wrapper. Signal its entire private process group,
+    # even when the session leader exited early and left descendants holding
+    # the inherited pipe or with closed stdout. The leader is never reaped or
+    # polled before the last signal, so its PID keeps reserving the group and
+    # an unrelated group can never be signaled.
+    pid = getattr(proc, "pid", None)
+    if not isinstance(pid, int) or pid <= 0:
         return
-    for sig in (signal.SIGTERM, signal.SIGKILL):
-        try:
-            os.killpg(proc.pid, sig)
-        except ProcessLookupError:
-            break
-        if sig == signal.SIGTERM:
-            until = time.monotonic() + 2
-            while time.monotonic() < until:
-                proc.poll()
-                try:
-                    os.killpg(proc.pid, 0)
-                except (ProcessLookupError, PermissionError):
-                    proc.wait(timeout=2)
-                    return
-                time.sleep(.1)
-    proc.wait()
+    try:
+        if not _group_live(pid):
+            return
+        # Verify that the leader is still our waitable child before signaling.
+        grace = LINGER_S if _exited(proc) else GRACE_S
+        os.killpg(pid, signal.SIGTERM)
+        until = time.monotonic() + grace
+        while time.monotonic() < until:
+            if not _group_live(pid):
+                return
+            if _exited(proc):
+                until = min(until, time.monotonic() + LINGER_S)
+            time.sleep(.05)
+        _exited(proc)
+        os.killpg(pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
+    finally:
+        proc.wait()
 
 
 class Batch:
@@ -229,7 +264,10 @@ class Batch:
         limits = OutputLimitGuard(self.state) if inference else None
         repetition = RepetitionGuard(self.state) if inference else None
         result, buf = None, b""
+        drain_until = None
         with selectors.DefaultSelector() as watch, log.open("ab") as out:
+            if (self.folder / "STOP").exists():
+                raise Stop("stop requested")
             env = getattr(self.args, "worker_env", None)
             if not inference:
                 env = validation.environment(env)
@@ -238,7 +276,9 @@ class Batch:
                             stdin=prompt if prompt else sp.DEVNULL, stdout=sp.PIPE)
             try:
                 watch.register(proc.stdout, selectors.EVENT_READ)
-                while watch.get_map() or proc.poll() is None:
+                # Never poll() or wait() here: reaping the session leader would
+                # release its PID while descendants still own the group.
+                while watch.get_map() or not _exited(proc):
                     now = time.monotonic()
                     if (self.folder / "STOP").exists():
                         raise Stop("stop requested")
@@ -259,7 +299,14 @@ class Batch:
                         warned = True
                     elif now-self.last_save >= 10:
                         self.publish()
-                    ready = watch.select(min(1, self.args.warn/4))
+                    if watch.get_map() and _exited(proc):
+                        # The leader exited but descendants still hold the pipe:
+                        # drain it briefly, then stop instead of waiting forever.
+                        if drain_until is None:
+                            drain_until = now + DRAIN_S
+                        elif now >= drain_until:
+                            raise Stop("worker exited, stream still open")
+                    ready = watch.select(min(1 if watch.get_map() else .05, self.args.warn/4))
                     if not ready and guard and guard.confirmed():
                         raise ReasoningOnly()
                     for key, _ in ready:
@@ -311,13 +358,15 @@ class Batch:
                                 self.progress = time.monotonic()
                     # Process the complete read first so progress, a final response or
                     # a cancellation in the same buffer takes precedence.
-                    if limits and result is None and limits.confirmed() and proc.poll() is None:
+                    if limits and result is None and limits.confirmed() and not _exited(proc):
                         if (self.folder / "STOP").exists():
                             raise Stop("stop requested")
                         raise OutputLimit()
             finally:
                 proc.stdout.close()
                 cleanup(proc)
+        if (self.folder / "STOP").exists():
+            raise Stop("stop requested")
         self.audit()
         if identity() != self.baseline:
             raise Stop("Git HEAD or branch changed during batch")
@@ -560,6 +609,8 @@ def main():
 
 
 def launch(parser, args, assignments, root, profile):
+    if not all(hasattr(os, key) for key in ("waitid", "P_PID", "WNOWAIT", "WEXITED")):
+        parser.error("safe worker cleanup requires waitid with WNOWAIT")
     if not 1 <= args.check_timeout <= 3600:
         parser.error("check timeout must be 1 to 3600 seconds")
     if not 0 < args.warn < args.idle or (args.limit is not None and args.limit <= 0):

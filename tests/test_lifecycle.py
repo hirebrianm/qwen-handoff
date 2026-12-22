@@ -1,0 +1,225 @@
+"""Process-group lifecycle: the session leader may exit early while descendants
+hold the inherited pipe or have closed stdout. The group must still be signalled
+and the direct child reaped, within bounded time. Descendant pids are recorded
+by the scripts themselves and probed with kill(pid, 0); no ps or shell."""
+import os
+from pathlib import Path
+import signal
+import subprocess as sp
+import sys
+import tempfile
+import threading
+import time
+from types import SimpleNamespace
+import unittest
+from unittest.mock import MagicMock, call, patch
+
+import run
+
+
+def wait_for_gone(pid, timeout=10):
+    """Wait until pid no longer exists, allowing for a short reap delay."""
+    until = time.monotonic() + timeout
+    while time.monotonic() < until:
+        try:
+            # Some CI containers have a PID 1 that does not reap orphans.
+            status = Path(f"/proc/{pid}/stat")
+            if status.exists() and status.read_text().rsplit(")", 1)[-1].split()[0] == "Z":
+                return True
+            os.kill(pid, 0)
+        except (ProcessLookupError, FileNotFoundError):
+            return True
+        time.sleep(.05)
+    return False
+
+
+class LifecycleTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.folder = Path(tmp.name)
+        patcher = patch.object(run, "identity", return_value=("head", "main"))
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.args = SimpleNamespace(limit=None, warn=60, idle=120, repairs=1,
+                                    check_timeout=60)
+        self.batch = run.Batch(self.args, self.folder)
+
+    def supervise(self, script, log="check.log"):
+        return self.batch.supervise([sys.executable, "-B", "-c", script], "check 1",
+                                    self.folder / log)
+
+    def test_group_killed_when_leader_exits_with_pipe_holder(self):
+        # The leader exits at once; its forked child keeps the inherited pipe
+        # open for 10s. The supervisor must drain briefly, stop, and signal the
+        # group even though the session leader is already a zombie.
+        script = f"""
+import os, signal, sys, time
+sentinel = {str(self.folder / "sentinel")!r}
+pidfile = {str(self.folder / "holder.pid")!r}
+pid = os.fork()
+if pid == 0:
+    def term(signum, frame):
+        open(sentinel, "w").write("terminated")
+        os._exit(0)
+    signal.signal(signal.SIGTERM, term)
+    open(pidfile, "w").write(str(os.getpid()))
+    print("holder-start", flush=True)
+    time.sleep(10)
+    os._exit(0)
+print("leader-out", flush=True)
+sys.exit(0)
+"""
+        with self.assertRaisesRegex(run.Stop, "stream still open"):
+            self.supervise(script)
+        log = (self.folder / "check.log").read_text()
+        self.assertIn("holder-start", log, "held-pipe output was not captured")
+        self.assertTrue((self.folder / "sentinel").exists(),
+                        "holder never saw SIGTERM before the group was killed")
+        holder = int((self.folder / "holder.pid").read_text())
+        self.assertTrue(wait_for_gone(holder), "pipe holder survived cleanup")
+
+    def test_group_killed_when_lingering_child_closes_pipe(self):
+        # A descendant closes stdout before lingering: the pipe reaches EOF
+        # immediately, so supervise returns normally, yet the group member is
+        # still alive and must be signalled during cleanup.
+        script = f"""
+import os, sys, time
+pidfile = {str(self.folder / "lingering.pid")!r}
+pid = os.fork()
+if pid == 0:
+    open(pidfile, "w").write(str(os.getpid()))
+    os.close(1)
+    os.close(2)
+    time.sleep(30)
+    os._exit(0)
+time.sleep(.1)
+sys.exit(0)
+"""
+        code, _ = self.supervise(script)
+        self.assertEqual(code, 0)
+        lingering = int((self.folder / "lingering.pid").read_text())
+        self.assertTrue(wait_for_gone(lingering, timeout=5),
+                        "closed-pipe descendant survived cleanup")
+
+    def test_stop_during_check_stops_group_and_raises(self):
+        # STOP arrives while a check descendant keeps streaming the pipe.
+        script = f"""
+import os, sys, time
+pidfile = {str(self.folder / "descendant.pid")!r}
+pid = os.fork()
+if pid == 0:
+    open(pidfile, "w").write(str(os.getpid()))
+    for _ in range(30):
+        print("alive", flush=True)
+        time.sleep(.1)
+    os._exit(0)
+print("check-start", flush=True)
+sys.exit(0)
+"""
+        def touch():
+            time.sleep(.25)
+            try:
+                (self.folder / "STOP").touch()
+            except OSError:
+                pass
+
+        thread = threading.Thread(target=touch, daemon=True)
+        thread.start()
+        with self.assertRaisesRegex(run.Stop, "stop requested"):
+            self.supervise(script, log="stop-check.log")
+        log = (self.folder / "stop-check.log").read_text()
+        self.assertIn("check-start", log)
+        descendant = int((self.folder / "descendant.pid").read_text())
+        self.assertTrue(wait_for_gone(descendant, timeout=5),
+                        "check descendant survived STOP cleanup")
+
+    def test_stop_present_before_spawn_avoids_spawn(self):
+        (self.folder / "STOP").touch()
+        sentinel = self.folder / "spawned"
+        script = f"open({str(sentinel)!r}, 'w').write('spawned')"
+        with self.assertRaisesRegex(run.Stop, "stop requested"):
+            self.supervise(script)
+        self.assertFalse(sentinel.exists(), "worker spawned despite STOP")
+
+    def test_normal_exit_returns_promptly(self):
+        started = time.monotonic()
+        code, _ = self.supervise("import sys; print('done', flush=True)")
+        self.assertEqual(code, 0)
+        self.assertLess(time.monotonic() - started, 2.0,
+                        "normal exit paid a full group-signalling grace delay")
+
+    def test_exited_detects_real_child_without_reaping(self):
+        # Pins the real os.waitid shape on this host: exit is detected, the
+        # child stays waitable (WNOWAIT) and is reapable exactly once.
+        proc = sp.Popen([sys.executable, "-B", "-c", "pass"], start_new_session=True,
+                        stdout=sp.DEVNULL, stderr=sp.DEVNULL)
+        try:
+            until = time.monotonic() + 5
+            while time.monotonic() < until and not run._exited(proc):
+                time.sleep(.02)
+            self.assertTrue(run._exited(proc), "child exit was not detected")
+            reaped, status = os.waitpid(proc.pid, os.WNOHANG)
+            proc.returncode = os.waitstatus_to_exitcode(status)
+            self.assertEqual(reaped, proc.pid, "WNOWAIT reaped the child or it was alive")
+        finally:
+            try:
+                os.waitpid(proc.pid, 0)
+            except ChildProcessError:
+                pass
+
+    def test_cleanup_signals_group_after_leader_exited(self):
+        calls = []
+
+        def killpg(pid, sig):
+            calls.append(sig)
+
+        proc = MagicMock()
+        proc.pid = 4242
+        with patch.object(run.os, "killpg", side_effect=killpg), \
+             patch.object(run, "_exited", return_value=True), \
+             patch.object(run, "LINGER_S", .05):
+            run.cleanup(proc)
+        self.assertEqual(calls[0], 0)
+        self.assertIn(signal.SIGTERM, calls)
+        self.assertGreater(calls.index(signal.SIGKILL), calls.index(signal.SIGTERM))
+        proc.wait.assert_called_once_with()
+
+    def test_cleanup_skips_signals_when_group_already_gone(self):
+        with patch.object(run.os, "killpg", side_effect=ProcessLookupError) as killpg, \
+             patch.object(run, "_exited") as exited:
+            proc = MagicMock()
+            proc.pid = 4242
+            run.cleanup(proc)
+        self.assertEqual(killpg.call_args_list, [call(4242, 0)])
+        exited.assert_not_called()
+        proc.wait.assert_called_once_with()
+
+    def test_waitid_no_event_and_zero_si_pid_read_as_running(self):
+        proc = SimpleNamespace(pid=12345)
+        with patch.object(run.os, "waitid", return_value=None):
+            self.assertFalse(run._exited(proc))
+        with patch.object(run.os, "waitid", return_value=SimpleNamespace(si_pid=0)):
+            self.assertFalse(run._exited(proc))
+        with patch.object(run.os, "waitid", side_effect=ChildProcessError):
+            with self.assertRaisesRegex(run.Stop, "lost ownership"):
+                run._exited(proc)
+        with patch.object(run.os, "waitid",
+                          return_value=SimpleNamespace(si_pid=12345)) as waitid:
+            self.assertTrue(run._exited(proc))
+        self.assertEqual(waitid.call_args, call(os.P_PID, 12345,
+                         os.WEXITED | os.WNOHANG | os.WNOWAIT))
+
+    def test_reaped_pid_never_signalled(self):
+        proc = MagicMock(pid=12345)
+        with patch.object(run.os, "waitid", side_effect=ChildProcessError), patch.object(
+                run.os, "killpg") as signal_group, self.assertRaises(run.Stop):
+            run.cleanup(proc)
+        self.assertEqual(signal_group.call_args_list, [call(proc.pid, 0)])
+
+    def test_mocked_handle_receives_no_signals(self):
+        with patch.object(run.os, "killpg") as killpg, \
+             patch.object(run.os, "waitid") as waitid:
+            run.cleanup(MagicMock())
+        killpg.assert_not_called()
+        waitid.assert_not_called()
