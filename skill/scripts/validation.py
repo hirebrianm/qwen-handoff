@@ -5,6 +5,7 @@ import selectors
 import stat
 import subprocess
 import time
+import unicodedata
 from pathlib import Path
 
 OUTPUT_LIMIT = 1 << 20
@@ -25,12 +26,20 @@ def environment(source=None):
     return env
 
 
-def format_paths(repo, files):
-    """Verify explicit regular single-link .go files inside the checkout.
+def fast_enabled(commands):
+    fast = [i for i, c in enumerate(commands) if Path(c[0]).name == "make" and c[1:] == ["qa-fast"]]
+    for i in fast:
+        if [commands[i][0], "qa"] not in commands[i + 1 :]:
+            raise ValueError("make qa-fast needs a later make qa with the same executable")
+    return bool(fast)
+
+
+def format_paths(repo, files, *, go=True):
+    """Verify explicit regular single-link files inside the checkout.
 
     Returns None; any absolute, hidden, dot, parent, empty or non-normalized
     component, symlinked ancestor, missing file, hard-linked file, duplicate or
-    non-.go name raises ValueError.
+    (in compatibility mode) non-.go name raises ValueError.
     """
     root = Path(os.fspath(repo)).resolve()
     seen = set()
@@ -40,17 +49,19 @@ def format_paths(repo, files):
             or not name
             or "\\" in name
             or "\0" in name
-            or name.startswith(("-", "/"))
-            or Path(name).suffix != ".go"
+            or name.startswith(("-", "/", "@"))
+            or not name.isprintable()
+            or (go and Path(name).suffix != ".go")
             or os.path.normpath(name) != name
         ):
             raise ValueError(f"invalid file name: {name!r}")
         parts = Path(name).parts
         if not parts or any(part.startswith(".") for part in parts):
             raise ValueError(f"file name must be relative without dot components: {name!r}")
-        if name in seen:
+        alias = unicodedata.normalize("NFC", name).casefold()
+        if alias in seen:
             raise ValueError(f"duplicate file: {name!r}")
-        seen.add(name)
+        seen.add(alias)
         path = Path(os.fspath(repo)) / name
         for depth in range(1, len(parts) + 1):
             current = root.joinpath(*parts[:depth])
@@ -58,6 +69,8 @@ def format_paths(repo, files):
                 info = os.lstat(current)
             except OSError as exc:
                 raise ValueError(f"cannot inspect path: {current}: {exc.strerror or exc}") from None
+            if parts[depth - 1] not in os.listdir(current.parent):
+                raise ValueError("format path must use the exact on-disk spelling")
             if stat.S_ISLNK(info.st_mode) or (depth < len(parts) and not stat.S_ISDIR(info.st_mode)):
                 raise ValueError(f"refusing symlinked or non-directory path component: {current}")
         if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:

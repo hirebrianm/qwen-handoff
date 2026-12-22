@@ -100,6 +100,14 @@ class DoctorTest(unittest.TestCase):
 
     # -- success ------------------------------------------------------------
 
+    def test_profile_fast_requires_later_full(self):
+        make = str(self.write_launcher(self.tools / "make"))
+        self.profile(checks=[[make, "qa-fast"]])
+        self.assertIn("later make qa", self.invoke("--profile", "demo", code=1))
+        self.profile(checks=[[make, "qa-fast"]], final_checks=[[make, "qa"]])
+        self.assertIn("make_qa_fast", self.invoke("--profile", "demo", code=0))
+        self.assertFalse((self.repo / "unexpected-launch").exists())
+
     def test_profile_success_is_readonly_and_secret_free(self):
         self.profile()
         output = self.invoke("--profile", "demo", code=0)

@@ -17,17 +17,75 @@ and deletions.
 import hashlib
 import json
 import os
+import re
 import stat
 import time
 import unicodedata
+from pathlib import Path
 
 MAX_ENTRIES = 50000
 MAX_TOTAL_BYTES = 256 * 1024 * 1024
 MAX_SECONDS = 15.0
 
 PROTECTED_NAMES = ("Makefile", "GNUmakefile", "makefile", ".gitmodules")
-PROTECTED_SUFFIXES = (".mk", ".mak")
-PROTECTED_ROOT = ("pyproject.toml", "go.mod", "go.sum", "package.json", ".qwen/settings.json")
+PROTECTED_SUFFIXES = (".mk", ".mak", ".lock")
+PROTECTED_ROOT = (
+    "pyproject.toml",
+    "go.mod",
+    "go.sum",
+    "package.json",
+    ".qwen/settings.json",
+    "install.py",
+    "tests/offline.py",
+    ".pymarkdown.json",
+    ".ruff.toml",
+    "ruff.toml",
+    ".mypy.ini",
+    "mypy.ini",
+    ".coveragerc",
+    "setup.cfg",
+    "tox.ini",
+    "package-lock.json",
+    "pnpm-lock.yaml",
+    "requirements.txt",
+    "Dockerfile.qa",
+    ".gitlab-ci.yml",
+    ".github/workflows/qa.yml",
+)
+
+
+def make_inputs(root):
+    """Follow only literal relative includes. Protect missing optional inputs too."""
+    todo = ["Makefile", "GNUmakefile", "makefile"]
+    seen: set[str] = set()
+    remaining = 2**20
+    while todo:
+        name = todo.pop()
+        if name in seen:
+            continue
+        seen.add(name)
+        if len(seen) > 512:
+            raise ValueError("too many Make inputs, inspect first")
+        path = Path(root) / name
+        if path.resolve() != path or path.is_symlink():
+            raise ValueError("linked Make input requires inspection")
+        if not path.exists():
+            continue
+        if not path.is_file() or path.stat().st_size > remaining:
+            raise ValueError("unsafe or oversized Make input")
+        text = path.read_bytes()
+        remaining -= len(text)
+        for line in text.decode(errors="replace").splitlines():
+            if match := re.match(r"^ *(?:-?include|sinclude)\s+(.+)", line):
+                for entry in match[1].partition("#")[0].split():
+                    if (
+                        not re.fullmatch(r"(?:\./)?[\w./+-]+", entry)
+                        or entry.startswith("/")
+                        or ".." in Path(entry).parts
+                    ):
+                        raise ValueError("dynamic or external Make include requires inspection")
+                    todo.append(str(Path(entry)))
+    return sorted(seen)
 
 
 def _ident(kind, mode, data):
@@ -65,6 +123,8 @@ def protected(state, extra=()):
         normalized = key(rel)
         if (
             normalized in exact
+            or normalized == "tools"
+            or normalized.startswith("tools/")
             or os.path.basename(normalized) in names
             or normalized.endswith(PROTECTED_SUFFIXES)
         ):

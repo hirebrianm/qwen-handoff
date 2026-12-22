@@ -149,6 +149,27 @@ class WorkspaceTest(unittest.TestCase):
                 workspace.verify(dict(state, **{name: "changed"}), rules)
         workspace.verify(dict(state, **{"other.py": "changed"}), rules)
 
+    def test_literal_include_chain_and_validation_inputs(self):
+        (self.root / "Makefile").write_text("include rules\n")
+        (self.root / "rules").write_text("-include optional\n")
+        inputs = workspace.make_inputs(self.root)
+        rules = workspace.policy(workspace.snapshot(self.root), inputs, [])
+        for file in (
+            "rules",
+            "optional",
+            "tools/qa.py",
+            "x.lock",
+            ".pymarkdown.json",
+            "tests/offline.py",
+            "install.py",
+        ):
+            with self.assertRaises(ValueError):
+                workspace.verify(dict(workspace.snapshot(self.root), **{file: "changed"}), rules)
+        for value in ("$(FILES)", "../outside", "/outside", "*.mk"):
+            (self.root / "rules").write_text("include " + value)
+            with self.assertRaises(ValueError):
+                workspace.make_inputs(self.root)
+
     def test_protected_filters_and_tracks_changes(self):
         state = {
             "Makefile": "1",

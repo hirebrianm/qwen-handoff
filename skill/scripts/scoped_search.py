@@ -273,6 +273,13 @@ QA_TOOL = {
 }
 
 
+FAST_TOOL = dict(
+    QA_TOOL,
+    name="make_qa_fast",
+    description="Optional read-only make qa-fast. Full make qa remains required.",
+)
+
+
 def makefile_id(repo):
     path = repo / "Makefile"
     for name in ("GNUmakefile", "makefile", "Makefile"):
@@ -289,6 +296,7 @@ def is_make_qa(argv):
 def qa_plan(repo, checks, inspect_first, *, rules=None, bound=None, timeout=120):
     commands = [shlex.split(c) for c in checks]
     make = [c for c in commands if is_make_qa(c)]
+    fast = validation.fast_enabled(commands)
     if inspect_first or not make:
         return None
     formats = [c for c in commands if Path(c[0]).name == "gofmt" and c[1:3] == ["-s", "-w"]]
@@ -301,6 +309,7 @@ def qa_plan(repo, checks, inspect_first, *, rules=None, bound=None, timeout=120)
             "makefile": makefile_id(repo),
             "files": [f for c in formats for f in c[3:]],
             "make": make[0][0],
+            "fast": fast,
             "gofmt": formats[0][0] if formats else None,
             "commands": commands,
             "rules": rules,
@@ -311,39 +320,73 @@ def qa_plan(repo, checks, inspect_first, *, rules=None, bound=None, timeout=120)
     )
 
 
-def make_qa(args, repo, log, plan):
+def checked_state(repo, plan):
+    if plan["checkout"]:
+        if checkout.identify(repo) != plan["checkout"]:
+            raise ValueError("checkout changed during validation")
+        if list(checkout.head(repo)) != plan["git"]:
+            raise ValueError("Git HEAD or branch changed during validation")
+    state = workspace.snapshot(repo)
+    workspace.verify(state, plan["rules"])
+    if makefile_id(repo) != plan["makefile"]:
+        raise ValueError("Makefile changed. Stop for review.")
+    return state
+
+
+def make_qa(args, repo, log, plan, *, fast=False):
     """No client-selected path, argument, environment or shell. Retain the worker process group."""
-    if args != {} or not plan:
+    if args != {} or not plan or (fast and not plan.get("fast")):
         raise ValueError("Assignment QA accepts no arguments and must be authorized.")
     receipt = log.with_suffix(".qa")
     pending = receipt.with_suffix(".pending")
-    if len(receipts.read(receipt, plan)) >= receipts.MAX_EVENTS:
-        raise ValueError("developer QA request limit reached")
     pending.touch(mode=0o600, exist_ok=False)
+    count = len(receipts.read(receipt, plan))
+    if fast and count >= receipts.MAX_EVENTS - 1:
+        pending.unlink()
+        raise ValueError("last request reserved for required full make qa")
+    if count >= receipts.MAX_EVENTS:
+        pending.unlink()
+        raise ValueError("developer QA request limit reached")
     started = time.monotonic()
     tree = None
     try:
-        files = plan["files"]
-        commands = [[plan["gofmt"], "-s", "-w", *files]] if files else []
-        commands.append([plan["make"], "qa"])
-        for cmd in commands:
-            if plan["checkout"]:
-                if checkout.identify(repo) != plan["checkout"]:
-                    raise ValueError("checkout changed before validation")
-                if list(checkout.head(repo)) != plan["git"]:
-                    raise ValueError("Git HEAD or branch changed before validation")
-            workspace.verify(workspace.snapshot(repo), plan["rules"])
-            if makefile_id(repo) != plan["makefile"]:
-                raise ValueError("Makefile changed. Stop for review.")
+        files = [] if fast else plan["files"]
+        before = checked_state(repo, plan)
+        if files:
             validation.format_paths(repo, files)
-            remaining = plan["timeout"] - (time.monotonic() - started)
-            validation.developer_command(cmd, repo, remaining)
-        state = workspace.snapshot(repo)
-        workspace.verify(state, plan["rules"])
+            try:
+                validation.developer_command(
+                    [plan["gofmt"], "-s", "-w", *files], repo, plan["timeout"] - (time.monotonic() - started)
+                )
+            finally:
+                validation.format_paths(repo, files)
+                state = checked_state(repo, plan)
+                if set(workspace.changes(before, state)) - set(files):
+                    raise ValueError("formatter wrote outside assigned files")
+            before = state
+        target = "qa-fast" if fast else "qa"
+        try:
+            validation.developer_command(
+                [plan["make"], target], repo, plan["timeout"] - (time.monotonic() - started)
+            )
+        finally:
+            state = checked_state(repo, plan)
+            if state != before:
+                raise ValueError("validation changed the workspace, review before repeating QA")
         tree = workspace.digest(state)
+        if fast:
+            return "make qa-fast passed. Full make qa still required."
         return "make qa passed. Run again after any further edits."
     finally:
-        receipts.append(receipt, plan, tree is not None, started, round(time.monotonic() - started, 3), tree)
+        receipts.append(
+            receipt,
+            plan,
+            tree is not None,
+            started,
+            round(time.monotonic() - started, 3),
+            tree,
+            event=receipts.FAST if fast else receipts.EVENT,
+        )
         pending.unlink()
 
 
@@ -358,13 +401,15 @@ def respond(request, repo, roots, log, qa=None):
     if method == "ping":
         return {}
     if method == "tools/list":
-        return {"tools": [TOOL, QA_TOOL] if qa else [TOOL]}
+        return {"tools": [TOOL, QA_TOOL] + ([FAST_TOOL] if qa.get("fast") else []) if qa else [TOOL]}
     if method != "tools/call":
         raise ValueError("Unsupported method")
     params = request["params"]
     try:
         if params["name"] == "make_qa" and qa:
             content = make_qa(params.get("arguments", {}), repo, log, qa)
+        elif params["name"] == "make_qa_fast" and qa and qa.get("fast"):
+            content = make_qa(params.get("arguments", {}), repo, log, qa, fast=True)
         elif params["name"] == "search":
             content = search(params.get("arguments"), repo, roots, log)
         else:

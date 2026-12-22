@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Bound optional fast Make feedback and full receipts to separate signed
+  events. Restricted write formatting to explicitly assigned files and
+  expanded validation input checks.
+
 - Made build the default, added isolated static checks, profiling and coverage,
   and moved real gofmt integration to an optional target.
 

@@ -172,6 +172,71 @@ class DeveloperQATest(unittest.TestCase):
     def invoke(self):
         return search.respond(self.request, self.repo, [], self.log, self.plan)
 
+    def test_fast_inventory_failure_repair_and_last_slot(self):
+        import run
+
+        listing = {"method": "tools/list"}
+
+        def names():
+            return [t["name"] for t in search.respond(listing, self.repo, [], self.log, self.plan)["tools"]]
+
+        self.request["params"]["name"] = "make_qa_fast"
+        self.assertTrue(self.invoke()["isError"])
+        self.assertNotIn("make_qa_fast", names())
+        self.file.write_text("qa-fast:\n\t@test -e valid\nqa:\n\t@test -e good\n")
+        self.plan = search.qa_plan(self.repo, ["make qa-fast", "make qa"], False)
+        self.assertEqual(names(), ["search", "make_qa", "make_qa_fast"])
+        self.request["params"]["arguments"] = {"cmd": "x"}
+        self.assertTrue(self.invoke()["isError"])
+        self.request["params"]["arguments"] = {}
+        self.assertTrue(self.invoke()["isError"])
+        (self.repo / "valid").touch()
+        self.request["params"]["name"] = "make_qa"
+        self.assertTrue(self.invoke()["isError"])
+        self.request["params"]["name"] = "make_qa_fast"
+        for _ in range(5):
+            self.assertFalse(self.invoke()["isError"])
+        with self.assertRaises(run.Stop):
+            run.verify_developer_qa(self.receipt, {}, 0, self.plan, self.repo)
+        self.assertIn("reserved", self.invoke()["content"][0]["text"])
+        self.request["params"]["name"] = "make_qa"
+        (self.repo / "good").touch()
+        self.assertFalse(self.invoke()["isError"])
+        state = {}
+        run.verify_developer_qa(self.receipt, state, 0, self.plan, self.repo)
+        self.assertEqual(state["developer_qa_fast_failures"], 1)
+        self.assertEqual(state["developer_qa_failures"], 1)
+        self.assertTrue(self.invoke()["isError"])
+
+    def test_fast_signature_pending_and_later_edit(self):
+        import run
+
+        self.file.write_text("qa-fast:\n\t@: > /dev/null\nqa:\n\t@: > /dev/null\n")
+        self.plan = search.qa_plan(self.repo, ["make qa-fast", "make qa"], False)
+        self.assertFalse(self.invoke()["isError"])
+        (self.repo / "changed").touch()
+        self.request["params"]["name"] = "make_qa_fast"
+        self.assertFalse(self.invoke()["isError"])
+        data = self.receipt.read_text()
+        for evidence in (data, data.replace("developer_qa_fast", "developer_qa"), data + data):
+            self.receipt.write_text(evidence)
+            with self.assertRaises(run.Stop):
+                run.verify_developer_qa(self.receipt, {}, 0, self.plan, self.repo)
+        self.receipt.write_text(data)
+        with self.assertRaises(run.Stop):
+            run.verify_developer_qa(self.receipt, {}, 0, dict(self.plan, attempt="other"), self.repo)
+        self.receipt.with_suffix(".pending").touch()
+        self.assertTrue(self.invoke()["isError"])
+        with self.assertRaisesRegex(run.Stop, "interrupted"):
+            run.verify_developer_qa(self.receipt, {}, 0, self.plan, self.repo)
+
+    def test_fast_refuses_writes_and_never_formats(self):
+        self.file.write_text("qa-fast:\n\t@echo changed > other\nqa:\n\t@: > /dev/null\n")
+        self.plan = search.qa_plan(self.repo, ["gofmt -s -w one.go", "make qa-fast", "make qa"], False)
+        self.request["params"]["name"] = "make_qa_fast"
+        self.assertIn("changed the workspace", self.invoke()["content"][0]["text"])
+        self.assertTrue((self.repo / "other").is_file())
+
     def test_no_qa_for_inspection_or_other_commands(self):
         for arg, inspect in [("make qa", True), ("make qa-bypass", False), ("go test", False)]:
             self.assertIsNone(search.qa_plan(self.repo, [arg], inspect))

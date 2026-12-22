@@ -28,6 +28,7 @@ import secrets
 import stat
 
 EVENT = "developer_qa"
+FAST = "developer_qa_fast"
 MAX_EVENTS = 8
 MAX_BYTES = 32 * 1024
 _HEX64 = re.compile(r"[0-9a-f]{64}")
@@ -115,7 +116,9 @@ def _parse(text: str, key: bytes, plan: dict) -> list[dict]:
             raise ValueError(f"malformed receipt line {position}") from exc
         if not isinstance(record, dict) or set(record) != _KEYS:
             raise ValueError(f"receipt line {position} has unexpected keys")
-        if record["event"] != EVENT:
+        if record["event"] != EVENT and not (
+            record["event"] == FAST and plan.get("fast") and position < MAX_EVENTS - 1
+        ):
             raise ValueError(f"receipt line {position} is not {EVENT}")
         _validate(record["passed"], record["started"], record["elapsed_s"], record["tree"])
         if json.dumps(record, sort_keys=True, separators=(",", ":")) != line:
@@ -166,7 +169,7 @@ def read(path, plan):
     return _parse(text, key, plan)
 
 
-def append(path, plan, passed, started, elapsed_s, tree):
+def append(path, plan, passed, started, elapsed_s, tree, *, event=EVENT):
     """Sign and append one QA event; valid failures never raise."""
     key = _key_of(plan)
     _validate(passed, started, elapsed_s, tree)
@@ -188,8 +191,10 @@ def append(path, plan, passed, started, elapsed_s, tree):
         records = _parse(text, key, plan)
         if len(records) >= MAX_EVENTS:
             raise ValueError(f"receipt file exceeds {MAX_EVENTS} events")
+        if event != EVENT and not (event == FAST and plan.get("fast") and len(records) < MAX_EVENTS - 1):
+            raise ValueError("unauthorized operation or final slot reserved for make qa")
         record = {
-            "event": EVENT,
+            "event": event,
             "passed": passed,
             "started": started,
             "elapsed_s": elapsed_s,

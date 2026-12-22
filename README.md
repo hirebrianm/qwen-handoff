@@ -172,6 +172,10 @@ lists every option, default and common error.
 - Batch directories, check logs and session data can contain source, paths and
   diagnostics. Keep them private and protect them from other users.
 
+An explicitly approved `make qa-fast` before `make qa` adds an optional
+developer tool. Always finish with fresh full QA. Project formatters need
+[explicit file scope](docs/validation.md).
+
 ## Develop offline
 
 Use POSIX, Git (with `init -b` and `switch`), Make and ripgrep on PATH.

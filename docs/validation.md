@@ -70,3 +70,38 @@ A valid final receipt must match the current worktree and follow the last
 observed edit. The supervisor still repeats the approved checks. Repeated
 developer requests are limited to eight recorded invocations per attempt.
 Interrupted supervisors can leave sensitive private artifacts behind.
+
+## Fast feedback and write boundaries
+
+Opt in by approving both `--check 'make qa-fast'` and
+`--final-check 'make qa'` in that order with the same executable. The
+optional `mcp__scoped__make_qa_fast` tool accepts only an empty object.
+It never formats. A signed `developer_qa_fast` event consumes one of the
+same eight requests. The last slot is reserved for `developer_qa`. Finish
+with a successful full request after any fast call or edit. Status and
+pass records separate `developer_qa_fast_*` from full `developer_qa_*`
+runs, failures and seconds. The supervisor repeats the approved commands.
+Move check outputs and caches outside the checkout. Checks that change the
+snapshot now stop verification. Preserve edits and reassess before retrying.
+
+Literal Make includes are followed recursively, including missing optional
+inputs. Linked, external or dynamic include expressions require inspection.
+This lightweight check cannot interpret Make. Review generated recipes,
+sub-makes and indirect inputs yourself. The tools directory, lock files,
+installer, offline driver, CI definitions and root lint configuration also
+receive protection. Use additional explicit protection for dependencies
+specific to your project. Codex handles validation changes separately.
+
+Prefer a read-only format check. For CLI plans a reviewed absolute
+`--formatter /opt/project/bin/format-files` receives just the ordered
+`--format-file src/item.py` values. Also specify `--allow-edit src/item.py`
+and all other assigned files. The wrapper must fix options itself, accept
+only those operands and disable discovery of extra targets. The supervisor
+runs it before validation. It checks exact names, links, boundaries and
+checkout identity. A changed developer tree requires a new full developer
+pass. For profiles use read-only checks or the existing approved
+`gofmt -s -w` path before full QA. Neither a language hint nor a blanket
+`make fmt` grants write authority. If the tool cannot respect file scope,
+withhold formatting and ask the operator to format separately before fresh
+full validation. Snapshot checks detect changes after execution and cannot
+confine arbitrary programs. Only authorize trustworthy tools.

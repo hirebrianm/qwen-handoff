@@ -38,6 +38,8 @@ worker.
 | `--legacy-launcher` | off | Opt in to the original external `qwen-project` wrapper and storage layout |
 | `--model ID` | required | Explicit Qwen Code model identifier. A selected profile can inherit it from `user.json` |
 | `--verified-output-limit N` | none | Positive operator-verified token cap, abandoned-response detection metadata only |
+| `--formatter PATH` | none | External file-scoped formatter, CLI plans only |
+| `--format-file PATH` | none | Repeat for each existing formatter target also listed in `--allow-edit` |
 | `--go` | off | Include Go guidance in every assignment |
 | `--check CMD` | none | Repeatable. Trusted argv string parsed with shlex, never a shell |
 | `--repairs N` | 1 | Supervisor check repairs per part, one of 0, 1 or 2 |
@@ -67,6 +69,9 @@ worker.
   scope.
 - `--check-timeout` must be 1 to 3600 seconds. Thresholds need
   `0 < warn < idle` and a specified `--limit` must be positive.
+- Exact `make qa-fast` followed by `make qa` with the same executable
+  also exposes `mcp__scoped__make_qa_fast`. Use [validation](validation.md)
+  for ordering, write boundaries and evidence requirements.
 - Exact `make qa` enables the fixed developer tool `mcp__scoped__make_qa`,
   which accepts no arguments and runs the assigned formatting step before
   `make qa`. Missing, failed or stale evidence blocks review.

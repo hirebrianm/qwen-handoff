@@ -137,13 +137,24 @@ def verify_developer_qa(log, state, last_edit, plan, root):
                 raise ValueError("developer validation stale after workspace changes")
     except (ValueError, OSError) as exc:
         raise Stop(f"invalid developer evidence: {exc}") from exc
+    full = [e for e in events if e["event"] == receipts.EVENT]
+    fast = [e for e in events if e["event"] == receipts.FAST]
     state.update(
-        developer_qa_runs=len(events),
-        developer_qa_failures=sum(e.get("passed") is not True for e in events),
-        developer_qa_s=round(sum(e["elapsed_s"] for e in events), 3),
+        developer_qa_fast_runs=len(fast),
+        developer_qa_fast_failures=sum(not e["passed"] for e in fast),
+        developer_qa_fast_s=round(sum(e["elapsed_s"] for e in fast), 3),
+        developer_qa_runs=len(full),
+        developer_qa_failures=sum(e.get("passed") is not True for e in full),
+        developer_qa_s=round(sum(e["elapsed_s"] for e in full), 3),
     )
-    if not events or events[-1].get("passed") is not True or events[-1].get("started", 0) < last_edit:
+    if (
+        not events
+        or events[-1]["event"] != receipts.EVENT
+        or events[-1].get("passed") is not True
+        or events[-1].get("started", 0) < last_edit
+    ):
         raise Stop("developer make qa missing, stale or failed, preserve edits and rerun before handoff")
+    return events[-1]["tree"]
 
 
 class ReasoningOnly(Stop):
@@ -255,13 +266,14 @@ class Batch:
         self.long_batch_reported = False
         self.state: dict = {"dir": str(folder), "pid": os.getpid(), "attempt": 0}
         self.baseline = identity()
+        self.developer_tree: str | None = None
         self.progress = self.start
         self.last_save = 0.0
         self.result_defect = False
 
     def audit(self):
         if not hasattr(self.args, "checkout"):
-            return
+            return None
         if checkout.identify(Path.cwd()) != self.args.checkout or identity() != self.baseline:
             raise Stop("Git HEAD or branch changed during batch")
         current = workspace.snapshot(Path.cwd())
@@ -271,6 +283,7 @@ class Batch:
             workspace.verify(current, self.args.rules)
         elif workspace.outside(current, self.args.allow_edit) != self.args.rules["rest"]:
             raise Stop("change outside assigned paths, preserve edits and review")
+        return current
 
     def publish(self, event=None, **fields):
         now = time.monotonic()
@@ -283,7 +296,14 @@ class Batch:
             print(json.dumps(dict(self.state, event=event)), flush=True)
 
     def supervise(self, cmd, phase, log, *, inference=False, prompt=None):
-        self.audit()
+        before = self.audit()
+        if (
+            not inference
+            and before is not None
+            and getattr(self, "developer_tree", None)
+            and workspace.digest(before) != self.developer_tree
+        ):
+            raise Stop("developer evidence stale before independent verification")
         self.progress = time.monotonic()
         check_limit = float("inf") if inference else self.progress + self.args.check_timeout
         if self.progress >= self.deadline:
@@ -427,8 +447,16 @@ class Batch:
                 cleanup(proc)
         if (self.folder / "STOP").exists():
             raise Stop("stop requested")
-        self.audit()
-        if identity() != self.baseline:
+        after = self.audit()
+        if before is not None and not inference:
+            files = self.format_targets(cmd)
+            if files:
+                validation.format_paths(Path.cwd(), files, go=Path(cmd[0]).name == "gofmt")
+            if set(workspace.changes(before, after)) - set(files):
+                raise Stop("validation changed files outside formatter scope, preserve edits and review")
+            if before != after and self.args.qa:
+                raise Stop("formatter changed developer evidence, repeat full developer QA on retained edits")
+        if after is None and identity() != self.baseline:
             raise Stop("Git HEAD or branch changed during batch")
         return proc.returncode, result
 
@@ -472,7 +500,7 @@ class Batch:
             qa = receipts.bind(dict(qa, git=list(self.baseline)), f"{self.folder.name}/{label}")
         if getattr(self.args, "allow_edit", None):
             scope += "Only edit these relative paths " + json.dumps(self.args.allow_edit) + "\n"
-        for key in ("developer_qa_runs", "developer_qa_failures", "developer_qa_s"):
+        for key in tuple(k for k in self.state if k.startswith("developer_qa_")):
             self.state.pop(key, None)
         if getattr(self.args, "guidance", None):
             scope += "\nProject guidance\n" + self.args.guidance + "\n"
@@ -480,6 +508,11 @@ class Batch:
             guide = Path(__file__).resolve().parents[1] / "references" / "go.md"
             scope += "\n" + guide.read_text(encoding="utf-8") + "\n"
         if qa:
+            if qa.get("fast"):
+                scope += (
+                    "Optional mcp__scoped__make_qa_fast with {} runs read-only make qa-fast. "
+                    "Eight requests shared. Last slot reserved for full QA. Always end with full QA.\n"
+                )
             formatting = "assigned gofmt then " if qa["files"] else ""
             scope += (
                 "REQUIRED before structured_output ready: call mcp__scoped__make_qa with {} "
@@ -515,6 +548,8 @@ class Batch:
         )
         if qa:
             cmd.extend(["--allowed-tools", "mcp__scoped__make_qa"])
+            if qa.get("fast"):
+                cmd.extend(["--allowed-tools", "mcp__scoped__make_qa_fast"])
         for tool in TOOLS:
             cmd.extend(["--core-tools", tool, "--allowed-tools", tool])
         # Qwen Code 0.30.6 advertises additional built-ins even with --core-tools.
@@ -587,7 +622,9 @@ class Batch:
         if report.get("status") != "ready":
             raise Stop("developer blocked")
         if qa:
-            verify_developer_qa(log.with_suffix(".qa"), self.state, self.last_edit, qa, Path.cwd())
+            self.developer_tree = verify_developer_qa(
+                log.with_suffix(".qa"), self.state, self.last_edit, qa, Path.cwd()
+            )
 
     def run(self, assignments):
         self.state.update(
@@ -658,7 +695,25 @@ class Batch:
                 return
             text = assignment + failure
 
+    def format_targets(self, argv):
+        if Path(argv[0]).name == "gofmt":
+            if argv[1:3] != ["-s", "-w"] or len(argv) < 4:
+                raise Stop("gofmt requires -s -w and explicit files")
+            return argv[3:]
+        if argv[0] == getattr(self.args, "formatter", None):
+            return self.args.format_file
+        return []
+
     def checks(self, checks, label, attempt):
+        if getattr(self.args, "formatter", None):
+            files = self.args.format_file
+            validation.format_paths(Path.cwd(), files, go=False)
+            code, _ = self.supervise(
+                [self.args.formatter, *files], "format", self.folder / f"format-{label}.log"
+            )
+            if code:
+                raise Stop(f"formatter exit {code}, review retained files")
+
         for i, check in enumerate(checks, 1):
             log = self.folder / f"check-{label}-{i}.log"
             argv = shlex.split(check)
@@ -751,6 +806,12 @@ def main():
         metavar="POSITIVE_INT",
         help="output token cap verified for --model, detection metadata only",
     )
+    parser.add_argument(
+        "--formatter", help="trusted external formatter executable receiving only assigned paths"
+    )
+    parser.add_argument(
+        "--format-file", action="append", default=[], help="exact authorized --allow-edit path to format"
+    )
     parser.add_argument("--go", action="store_true", help="include Go guidance in every assignment")
     parser.add_argument("--check", action="append", default=[], help="trusted argv, no shell")
     parser.add_argument("--repairs", type=int, default=1, choices=(0, 1, 2))
@@ -770,7 +831,14 @@ def main():
         runtime.check_path(root)
         profile = {}
         if args.profile is not None:
-            if args.legacy_launcher or args.launcher is not None or args.check or args.final_check:
+            if (
+                args.legacy_launcher
+                or args.launcher is not None
+                or args.check
+                or args.final_check
+                or args.formatter
+                or args.format_file
+            ):
                 parser.error("a profile owns launcher and validation commands")
             if checkout.touches_tree(Path.home().resolve() / config.CONFIG_ROOT, root):
                 parser.error("configuration must be external to the checkout")
@@ -810,12 +878,27 @@ def launch(parser, args, assignments, root, profile):
         parser.error("empty assignment")
     args.roots = root_policy(root, args.search_root, args.allow_broad_search)
     commands = [shlex.split(c) for c in args.check + args.final_check]
-    for cmd in commands:
+    if bool(args.formatter) != bool(args.format_file) or (args.inspect_first and args.formatter):
+        parser.error("formatter requires explicit format files and validation")
+    if args.formatter:
+        args.formatter = runtime.executable(args.formatter, root=root)
+        if Path(args.formatter).name in ("make", "gmake", "gofmt") or set(args.format_file) - set(
+            args.allow_edit
+        ):
+            parser.error("use a file-scoped formatter and explicit --allow-edit for every formatted file")
+        validation.format_paths(root, args.format_file, go=False)
+    for i, cmd in enumerate(commands):
         located = shutil.which(cmd[0]) if "/" not in cmd[0] else cmd[0]
         if not located:
             parser.error("validation executable not found")
         cmd[0] = runtime.executable(located, root=root)
+        if cmd[0] == args.formatter or (
+            Path(cmd[0]).name in ("make", "gmake") and {"fmt", "format"}.intersection(cmd[1:])
+        ):
+            parser.error("write formatting requires a separate path-scoped formatter")
         if Path(cmd[0]).name == "gofmt":
+            if not any(Path(c[0]).name != "gofmt" for c in commands[i + 1 :]):
+                parser.error("gofmt must precede full validation")
             if cmd[1:3] != ["-s", "-w"] or len(cmd) < 4:
                 parser.error("gofmt requires -s -w and explicit files")
             if args.allow_edit and set(cmd[3:]) - set(args.allow_edit):
@@ -824,7 +907,12 @@ def launch(parser, args, assignments, root, profile):
     args.check = list(map(shlex.join, commands[:n]))
     args.final_check = list(map(shlex.join, commands[n:]))
     args.initial = workspace.snapshot(root)
+    if any(Path(cmd[0]).name in ("make", "gmake") for cmd in commands):
+        args.protect.extend(workspace.make_inputs(root))
     args.rules = workspace.policy(args.initial, args.protect, args.allow_edit)
+    formatting = args.format_file + [f for c in commands if Path(c[0]).name == "gofmt" for f in c[3:]]
+    if workspace.protected(dict.fromkeys(formatting), args.protect):
+        parser.error("formatting protected inputs requires separate review")
     if args.inspect_first:
         if commands or args.next:
             parser.error("inspection must be a single part without execution")

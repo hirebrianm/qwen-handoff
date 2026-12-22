@@ -41,9 +41,9 @@ if status == "stop":
     log = Path(config["args"][-2])
     log.with_name("STOP").touch()
     time.sleep(4)
-def run_qa():
+def run_qa(tool="make_qa"):
     config = json.loads(args[args.index("--mcp-config") + 1])["mcpServers"]["scoped"]
-    request = dict(id=1, method="tools/call", params=dict(name="make_qa", arguments={}))
+    request = dict(id=1, method="tools/call", params=dict(name=tool, arguments={}))
     response = subprocess.check_output([config["command"], *config["args"]],
                                        input=json.dumps(request) + "\\n", text=True)
     if json.loads(response)["result"]["isError"]:
@@ -51,7 +51,9 @@ def run_qa():
     return Path(config["args"][-2])
 
 
-if status == "qa":
+if status in ("fast","both"):
+    run_qa("make_qa_fast")
+if status in ("qa","both"):
     run_qa()
 if status == "stale":
     run_qa()
@@ -212,7 +214,7 @@ class RunnerTest(unittest.TestCase):
         )
 
     def test_portable_excludes_implicit_client_tools(self):
-        (self.repo / "Makefile").write_text("qa:\n\t@echo tested >> checks\n")
+        (self.repo / "Makefile").write_text("qa:\n\t@echo tested >> ../checks\n")
         self.invoke(*self.model, "--final-check", "make qa", scenario="qa", legacy=False)
         args = json.loads((self.repo / "worker.json").read_text())
         excluded = {args[i + 1] for i, arg in enumerate(args) if arg == "--exclude-tools"}
@@ -240,12 +242,64 @@ class RunnerTest(unittest.TestCase):
         self.assertNotIn("mcp__scoped__make_qa", (self.repo / "worker.json").read_text())
         self.assertFalse(list(self.repo.glob("*.go")))
 
+    def test_fast_needs_later_full_and_independent_checks(self):
+        (self.repo / "Makefile").write_text("qa-fast:\n\t@: > /dev/null\nqa:\n\t@echo tested >> ../checks\n")
+        cmd = ["--check", "make qa-fast", "--final-check", "make qa"]
+        self.assertIn(
+            "later make qa",
+            self.invoke(*self.model, "--final-check", "make qa-fast", "--check", "make qa", code=2),
+        )
+        event = self.invoke(*self.model, *cmd, scenario="fast", code=1)
+        self.assertEqual(event["developer_qa_runs"], 0)
+        self.assertEqual(event["checks_passed"], 0)
+        self.assertFalse(event.get("qa_passed"))
+        event = self.invoke(*self.model, *cmd, scenario="both", legacy=False)
+        args = json.loads((self.repo / "worker.json").read_text())
+        self.assertEqual(
+            {args[i + 1] for i, x in enumerate(args) if x == "--allowed-tools"},
+            {
+                "read_file",
+                "edit",
+                "write_file",
+                "mcp__scoped__search",
+                "mcp__scoped__make_qa",
+                "mcp__scoped__make_qa_fast",
+            },
+        )
+        self.assertEqual(
+            (event["developer_qa_fast_runs"], event["developer_qa_runs"], event["checks_passed"]), (1, 1, 2)
+        )
+        self.assertEqual(event["event"], "review")
+        event = self.invoke(
+            *self.model, *cmd, "--final-check", "/usr/bin/false", "--repairs", "0", scenario="both", code=1
+        )
+        self.assertEqual(event["event"], "attention")
+        self.assertFalse(event.get("qa_passed"))
+
+    def test_format_wrapper_only_receives_scoped_paths(self):
+        formatter = self.tools / "fmt"
+        formatter.write_text(
+            '#!/bin/sh\n[ "$#" = 1 ] && [ "$1" = "example.py" ] || exit 10\necho formatted > "$1"\n'
+        )
+        formatter.chmod(0o700)
+        args = [*self.model, *self.check, "--formatter", str(formatter), "--format-file", "example.py"]
+        self.assertIn("explicit --allow-edit", self.invoke(*args, code=2))
+        for path in ("example.py", "worker.json", "worker-env.json", "prompt"):
+            args.extend(["--allow-edit", path])
+        self.assertEqual(self.invoke(*args)["event"], "review")
+        self.assertEqual(self.edit.read_text(), "formatted\n")
+        formatter.write_text("#!/bin/sh\necho bad > prompt\n")
+        event = self.invoke(*args, code=1)
+        self.assertIn("outside formatter scope", event["reason"])
+        self.assertEqual(event["checks_passed"], 0)
+        self.assertIn("separate", self.invoke(*self.model, "--final-check", "make fmt", code=2))
+
     def test_make_qa_runs_twice_without_assuming_go(self):
-        (self.repo / "Makefile").write_text("qa:\n\t@echo tested >> checks\n")
+        (self.repo / "Makefile").write_text("qa:\n\t@echo tested >> ../checks\n")
         event = self.invoke(*self.model, "--final-check", "make qa", scenario="qa")
         self.assertEqual(event["developer_qa_runs"], 1)
         self.assertEqual(event["checks_passed"], 1)
-        self.assertEqual((self.repo / "checks").read_text().splitlines(), ["tested"] * 2)
+        self.assertEqual((self.repo.parent / "checks").read_text().splitlines(), ["tested"] * 2)
         prompt = (self.repo / "prompt").read_text()
         self.assertIn("mcp__scoped__make_qa", prompt)
         self.assertNotRegex(prompt.replace(str(self.home), ""), r"(?i)\bgo\b|gofmt|\bvet\b")
@@ -371,7 +425,7 @@ class RunnerTest(unittest.TestCase):
         self.assertEqual(env["HANDOFF_LAUNCHER"], str(launcher))
 
     def test_portable_qa_profile_argv_reaches_worker_and_supervisor(self):
-        (self.repo / "Makefile").write_text("qa:\n\t@echo tested >> checks\n")
+        (self.repo / "Makefile").write_text("qa:\n\t@echo tested >> ../checks\n")
         self.profile(
             model="profile-model",
             checks=[[str(self.tools / "git"), "diff", "--check"]],
@@ -382,7 +436,7 @@ class RunnerTest(unittest.TestCase):
         self.assertEqual(event["developer_qa_runs"], 1)
         self.assertEqual(event["checks_passed"], 3)
         self.assertFalse((self.skill / "scripts/__pycache__").exists())
-        self.assertEqual((self.repo / "checks").read_text().splitlines(), ["tested"] * 2)
+        self.assertEqual((self.repo.parent / "checks").read_text().splitlines(), ["tested"] * 2)
         folder = Path(event["dir"])
         self.assertEqual((folder / "check-1-1-3.log").read_text(), "kept  exactly\n")
         self.assertIn("mcp__scoped__make_qa", (self.repo / "prompt").read_text())
@@ -481,7 +535,7 @@ class RunnerTest(unittest.TestCase):
         self.assertEqual(args[args.index("--model") + 1], "home-model")
 
     def test_receipt_failures_block_review(self):
-        (self.repo / "Makefile").write_text("qa:\n\t@echo tested >> checks\n")
+        (self.repo / "Makefile").write_text("qa:\n\t@echo tested >> ../checks\n")
         for scenario, reason in [
             ("stale", "stale after workspace changes"),
             ("tamper", "does not verify"),
@@ -489,7 +543,7 @@ class RunnerTest(unittest.TestCase):
             ("pending", "validation interrupted"),
         ]:
             with self.subTest(scenario=scenario):
-                (self.repo / "checks").unlink(missing_ok=True)
+                (self.repo.parent / "checks").unlink(missing_ok=True)
                 event = self.invoke(
                     *self.model, "--final-check", "make qa", scenario=scenario, code=1, legacy=False
                 )
@@ -498,20 +552,20 @@ class RunnerTest(unittest.TestCase):
                 self.assertIn(reason, event["reason"])
                 self.assertEqual(event["checks_passed"], 0)
                 self.assertEqual(event["repairs"], 0)
-                self.assertEqual((self.repo / "checks").read_text().splitlines(), ["tested"])
+                self.assertEqual((self.repo.parent / "checks").read_text().splitlines(), ["tested"])
                 self.assertEqual(
                     self.edit.read_text(), "value = 3\n" if scenario == "stale" else "value = 2\n"
                 )
 
     def test_qa_plan_key_stays_out_of_argv_and_is_removed(self):
-        (self.repo / "Makefile").write_text("qa:\n\t@echo tested >> checks\n")
+        (self.repo / "Makefile").write_text("qa:\n\t@echo tested >> ../checks\n")
         event = self.invoke(*self.model, "--final-check", "make qa", scenario="qa", code=0, legacy=False)
         self.assertEqual(event["developer_qa_runs"], 1)
         self.assertEqual(list(Path(event["dir"]).glob("*.plan")), [])
         self.assertNotIn("receipt_key", (self.repo / "worker.json").read_text())
 
     def test_infra_changes_block_checks_and_preserve_edits(self):
-        (self.repo / "Makefile").write_text("qa:\n\t@echo tested >> checks\n")
+        (self.repo / "Makefile").write_text("qa:\n\t@echo tested >> ../checks\n")
         (self.repo / "deploy.txt").write_text("original\n")
         cases = [("infra", []), ("mk", []), ("protect", ["--protect", "deploy.txt"])]
         for scenario, extra in cases:
@@ -523,7 +577,7 @@ class RunnerTest(unittest.TestCase):
                 self.assertIn("validation infrastructure changed", event["reason"])
                 self.assertEqual(event["checks_passed"], 0)
                 self.assertEqual(event["repairs"], 0)
-                self.assertFalse((self.repo / "checks").exists())
+                self.assertFalse((self.repo.parent / "checks").exists())
                 self.assertEqual(self.edit.read_text(), "value = 2\n")
 
     def test_allow_edit_exact_paths_scope_writes(self):

@@ -13,6 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import checkout
 import config
 import runtime
+import validation
 
 NOTE = (
     "client compatibility is not verified here; manually confirm stream-json output, "
@@ -93,6 +94,11 @@ def preflight(profile=None, model=None, launcher=None):
             break
     else:
         yield "ok", "all configured validation executables resolve"
+        try:
+            if validation.fast_enabled(commands):
+                yield "ok", "fixed make_qa_fast available alongside mandatory make_qa"
+        except ValueError as exc:
+            yield "fail", str(exc)
 
 
 def main(argv=None):
