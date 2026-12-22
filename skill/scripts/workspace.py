@@ -1,0 +1,148 @@
+"""Bounded, deterministic filesystem snapshots for validation receipts.
+
+``snapshot(root)`` maps relative POSIX paths to sha256 identifiers over entry
+type, permission mode and content: regular files contribute their bytes,
+symlinks their target spelling and directories their mode. The walk never
+follows symlinks and refuses special files. It sees existing edits, dotfiles
+and ignored or untracked files alike, skips ``.git`` entries, ``__pycache__``
+directories and the legacy root ``.qwen/work`` tree (no other ``.qwen``
+exemption), and fails closed with ValueError on walk errors, changing files
+or budget overruns (entry count, total bytes, wall time). ``digest`` hashes
+a snapshot, ``changes`` compares two snapshots and ``protected`` filters the
+validation-infrastructure subset used by receipts and out-of-scope reports;
+comparing protected views with ``changes`` tracks protected-file additions
+and deletions.
+"""
+import hashlib
+import json
+import os
+import stat
+import time
+
+MAX_ENTRIES = 50000
+MAX_TOTAL_BYTES = 256 * 1024 * 1024
+MAX_SECONDS = 15.0
+
+PROTECTED_NAMES = ("Makefile", "GNUmakefile", "makefile", ".gitmodules")
+PROTECTED_SUFFIXES = (".mk", ".mak")
+PROTECTED_ROOT = ("pyproject.toml", "go.mod", "go.sum", "package.json",
+                  ".qwen/settings.json")
+
+
+def _ident(kind, mode, data):
+    return hashlib.sha256(f"{kind}:{mode:o}\n".encode() + data).hexdigest()
+
+
+def digest(state):
+    """Stable hex digest of a snapshot mapping using sorted JSON."""
+    payload = json.dumps(state, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
+def changes(before, after):
+    """Sorted relative paths added, deleted or altered between snapshots."""
+    return sorted(path for path in set(before) | set(after)
+                  if before.get(path) != after.get(path))
+
+
+def protected(state, extra=()):
+    """Return the validation-infrastructure subset of a snapshot mapping.
+
+    Covers Makefile, GNUmakefile, makefile, ``*.mk`` and ``*.mak`` at any
+    depth, ``.gitmodules``, the root ``pyproject.toml``, ``go.mod``,
+    ``go.sum``, ``package.json`` and ``.qwen/settings.json``, plus the exact
+    additional relative paths given in ``extra``.
+    """
+    extra = set(extra)
+    return {rel: ident for rel, ident in state.items()
+            if rel in extra or rel in PROTECTED_ROOT
+            or os.path.basename(rel) in PROTECTED_NAMES
+            or os.path.basename(rel).endswith(PROTECTED_SUFFIXES)}
+
+
+def _walk_error(error):
+    raise error
+
+
+def _stamp(info):
+    return (info.st_dev, info.st_ino, info.st_size, info.st_mode,
+            info.st_mtime_ns, info.st_ctime_ns)
+
+
+def snapshot(root):
+    """Return ``{relative POSIX path: sha256 identifier}`` for a checkout.
+
+    Never follows symlinks and refuses special files; fails closed with
+    ValueError on errors, changing files or budget overruns.
+    """
+    top = os.fspath(root)
+    try:
+        root_info = os.lstat(top)
+    except OSError as exc:
+        raise ValueError(f"snapshot root cannot be inspected: {exc}") from None
+    if stat.S_ISLNK(root_info.st_mode) or not stat.S_ISDIR(root_info.st_mode):
+        raise ValueError(f"snapshot root must be a real directory: {top}")
+    state = {}
+    total = 0
+    count = 0
+    deadline = time.monotonic() + MAX_SECONDS
+    flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
+    try:
+        for dirpath, dirnames, filenames, fd in os.fwalk(
+                top, topdown=True, follow_symlinks=False, onerror=_walk_error):
+            if time.monotonic() > deadline:
+                raise ValueError(f"snapshot exceeded {MAX_SECONDS:g}s deadline")
+            base = os.path.relpath(dirpath, top).replace(os.sep, "/")
+            keep = []
+            for name in dirnames:
+                rel = name if base == "." else f"{base}/{name}"
+                if name in (".git", "__pycache__") or rel == ".qwen/work":
+                    continue
+                info = os.lstat(name, dir_fd=fd)
+                count += 1
+                if count > MAX_ENTRIES:
+                    raise ValueError(f"snapshot exceeded {MAX_ENTRIES} entries")
+                if stat.S_ISLNK(info.st_mode):
+                    target = os.readlink(name, dir_fd=fd)
+                    state[rel] = _ident("symlink", info.st_mode & 0o7777,
+                                        os.fsencode(target))
+                else:
+                    state[rel] = _ident("dir", info.st_mode & 0o7777, b"")
+                keep.append(name)
+            dirnames[:] = keep
+            for name in filenames:
+                if name == ".git":
+                    continue
+                if time.monotonic() > deadline:
+                    raise ValueError(f"snapshot exceeded {MAX_SECONDS:g}s deadline")
+                rel = name if base == "." else f"{base}/{name}"
+                info = os.lstat(name, dir_fd=fd)
+                count += 1
+                if count > MAX_ENTRIES:
+                    raise ValueError(f"snapshot exceeded {MAX_ENTRIES} entries")
+                mode = info.st_mode & 0o7777
+                if stat.S_ISLNK(info.st_mode):
+                    target = os.readlink(name, dir_fd=fd)
+                    state[rel] = _ident("symlink", mode, os.fsencode(target))
+                    continue
+                if not stat.S_ISREG(info.st_mode):
+                    raise ValueError(f"refusing special file: {rel}")
+                if total + info.st_size > MAX_TOTAL_BYTES:
+                    raise ValueError(f"snapshot exceeded {MAX_TOTAL_BYTES} bytes")
+                checksum = hashlib.sha256(f"file:{mode:o}\n".encode())
+                with os.fdopen(os.open(name, flags, dir_fd=fd), "rb") as handle:
+                    if _stamp(os.fstat(handle.fileno())) != _stamp(info):
+                        raise ValueError(f"file changed before snapshot: {rel}")
+                    while chunk := handle.read(65536):
+                        total += len(chunk)
+                        if total > MAX_TOTAL_BYTES:
+                            raise ValueError(f"snapshot exceeded {MAX_TOTAL_BYTES} bytes")
+                        if time.monotonic() > deadline:
+                            raise ValueError(f"snapshot exceeded {MAX_SECONDS:g}s deadline")
+                        checksum.update(chunk)
+                    if _stamp(os.lstat(name, dir_fd=fd)) != _stamp(info):
+                        raise ValueError(f"file changed during snapshot: {rel}")
+                state[rel] = checksum.hexdigest()
+    except OSError as exc:
+        raise ValueError(f"snapshot failed: {exc}") from None
+    return state
