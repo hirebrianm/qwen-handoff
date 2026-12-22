@@ -14,6 +14,7 @@ from pathlib import Path
 
 import checkout
 import run
+import test_repos
 
 WORKER = """
 import json
@@ -120,10 +121,7 @@ class RunnerTest(unittest.TestCase):
         # Portable mode selects qwen on PATH; reuse the same synthetic worker.
         (tools / "qwen").symlink_to(client)
         self.edit = self.repo / "example.py"
-        self.edit.write_text("value = 1\n")
-        self.git("init", "-q", "-b", "main")
-        self.git("add", "example.py")
-        self.git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "fixture")
+        test_repos.initialize(self.repo, with_file=True)
         self.edit.write_text("existing work\n")
         self.model = ["--model", "synthetic"]
         self.check = ["--final-check", "git diff --check"]

@@ -8,6 +8,7 @@ import unittest
 from pathlib import Path
 
 import checkout
+import test_repos
 
 
 class CheckoutTest(unittest.TestCase):
@@ -17,8 +18,7 @@ class CheckoutTest(unittest.TestCase):
         self.base = Path(temp.name).resolve()
         self.repo = self.base / "Code" / "example project"
         self.repo.mkdir(parents=True)
-        self.git("init", "-q", "-b", "main")
-        self.commit("fixture")
+        test_repos.initialize(self.repo)
 
     def git(self, *args, cwd=None):
         subprocess.run(["git", *args], cwd=cwd or self.repo, check=True)

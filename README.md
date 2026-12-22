@@ -228,7 +228,7 @@ make qa
 | `lint`, `security`, `typecheck` | Run Ruff lint, Ruff security and mypy respectively |
 | `docs-lint`, `docs-links`, `docs-fix-preview` | Check Markdown and links or preview changes on copies |
 | `whitespace-check` | Check local edits, index and CI range |
-| `test`, `test-profile`, `test-coverage` | Run all regressions normally, timed or with coverage |
+| `test`, `test-profile`, `test-coverage` | Run all regressions normally, timed or with parallel subprocess and branch coverage |
 | `test-gates`, `test-integration-go` | Inject gate failures or test optional real gofmt separately |
 | `qa-fast`, `qa` | Static checks only, or static checks followed by the covered suite once |
 | `clean` | Remove only known module bytecode |

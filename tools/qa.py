@@ -34,7 +34,7 @@ HELP = {
     "whitespace-check": "Check index, workspace and CI change range",
     "test": "Run all isolated offline regressions",
     "test-profile": "Time tests and count direct subprocesses",
-    "test-coverage": "Run suite once and report in-process coverage",
+    "test-coverage": "Run isolated shards once and combine branch and CLI coverage",
     "test-integration-go": "Exercise optional real gofmt compatibility",
     "test-gates": "Inject failures into a disposable copy of the QA inputs",
     "qa-fast": "Run all static checks and verify payload",
@@ -241,10 +241,7 @@ def step(target, folder, scratch):
     elif target.startswith("docs-"):
         markdown(target, folder, scratch)
     elif target == "test-coverage":
-        command = [folder / "python", "-I", "-B", "-m", "coverage"]
-        data = f"--data-file={scratch / 'coverage'}"
-        run(*command, "run", data, "tests/offline.py")
-        run(*command, "report", data, "--include=skill/scripts/*.py,install.py")
+        run(folder / "python", "-I", "-B", "tools/measure.py", scratch)
     elif target == "test-gates":
         run(sys.executable, "-I", "-B", "tools/gates.py", scratch)
     else:

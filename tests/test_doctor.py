@@ -10,6 +10,7 @@ import unittest
 from pathlib import Path
 
 import checkout
+import test_repos
 
 GUIDANCE = "TOPSECRET guidance that must never be echoed"
 MODEL = "secret-model-id"
@@ -41,17 +42,7 @@ class DoctorTest(unittest.TestCase):
         for folder in (self.home / ".config", self.config, self.projects):
             folder.chmod(0o700)
         self.doctor = Path(__file__).resolve().parents[1] / "skill" / "scripts" / "doctor.py"
-        self.git("init", "-q", "-b", "main")
-        self.git(
-            "-c",
-            "user.name=Test",
-            "-c",
-            "user.email=test@example.invalid",
-            "commit",
-            "--allow-empty",
-            "-qm",
-            "fixture",
-        )
+        test_repos.initialize(self.repo)
         self.launcher = self.write_launcher(self.tools / "qwen")
         self.checker = self.write_launcher(self.tools / "checker")
 

@@ -7,7 +7,7 @@ and `skill/scripts/config.py`, `assess.py` and `doctor.py` next to the
 runner. In an installed copy, replace `skill/` with the installation
 directory, for example `"$DEST/scripts/run.py"`.
 
-For development Make commands see [development](development.md).
+For development Make commands and isolated coverage see [development](development.md).
 
 ## Runner
 

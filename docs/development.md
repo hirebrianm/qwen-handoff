@@ -46,8 +46,18 @@ Use `make test-gates` to exercise injected failures in disposable copies.
 - Whitespace checks cover staged, unstaged and nonignored new files.
   Set QA_BASE to the full comparison SHA in CI. Missing history fails.
   Initial pushes and manual runs without a base check the full committed tree.
-- Test profiling reports slowest cases including waits and counts direct child
-  launches. Coverage measures the test interpreter only. CLI, installer,
-  preflight and worker subprocess paths can show zero despite behavioral
-  coverage. Investigate missing branches with failure fixtures. There is no
-  percentage threshold. Never substitute a percentage for running the suite.
+- Test profiling measures the original sequential runner, including waits
+  and counts of direct subprocesses. `make test` also remains sequential.
+  Full QA runs four isolated processes. Each discovers the suite, selects
+  a disjoint ordered slice, and creates a private home, tool path and
+  temporary repositories. A successful run requires identical discovery
+  and exact execution counts for all four. No timing margins are changed.
+- The covered runner creates a disposable venv with the pinned coverage
+  library and a startup hook. It follows isolated Python CLI invocations
+  even when child environments are cleared. Only recognized entry points
+  are traced. Relocated entry scripts must match the source bytes. The
+  report combines data from the test interpreters and child CLIs against
+  the production sources and includes missing branches and lines. No
+  percentage threshold applies. Synthetic client snippets, external tools
+  and other interpreters are outside measurement. A killed child can lose
+  its final events. Integration assertions remain authoritative.

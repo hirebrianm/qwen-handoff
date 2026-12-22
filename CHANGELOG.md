@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Split covered regressions across isolated processes, reuse copies of
+  pristine Git fixtures and combine branch coverage from isolated CLIs.
+
 - Check advertised startup tools and require a complete inventory for the
   new fast plan. Document consumer Make and non-Make validation workflows.
 
