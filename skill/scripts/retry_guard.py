@@ -67,7 +67,7 @@ def responses(session, model, path=None, *, strict=False):
         yield None
 
 
-def thoughts_only(event):
+def thoughts_only(event: dict | None) -> bool:
     if not event:
         return False
     count = event.get("output_token_count")
@@ -297,7 +297,7 @@ class OutputLimitGuard:
         self.blocked = set()
         self.matched = set()
         self.last_read = None
-        self.next_check = 0
+        self.next_check = 0.0
         self.reset()
 
     def reset(self):
@@ -375,7 +375,7 @@ class OutputLimitGuard:
         self.retries = (self.retries + [reason])[-2:]
         self.tool = False
         self.finish = self.last_read = None
-        self.next_check = 0
+        self.next_check = 0.0
 
     def confirmed(self):
         # No sidecar I/O during normal work. Poll only while a retry is unpaired,
@@ -397,8 +397,9 @@ class OutputLimitGuard:
                 return False
             fallback = self.verified_limit if self.verified_model == model else None
             events = deque(responses(session, model, path, strict=True), maxlen=2)
-            streak, evidence = [], []
-            for item, reason in zip(reversed(events), reversed(self.retries)):
+            streak: list[dict] = []
+            evidence = []
+            for item, reason in zip(reversed(events), reversed(self.retries), strict=False):
                 if (
                     not item
                     or item["execution_id"] in self.blocked

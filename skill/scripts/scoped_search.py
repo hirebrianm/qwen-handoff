@@ -20,7 +20,7 @@ import workspace
 
 TIMEOUT = 60
 OUTPUT_LIMIT = 24000
-TOOL = {
+TOOL: dict = {
     "name": "search",
     "description": (
         "Search an authorized directory, relative to the repository or absolute. "
@@ -136,7 +136,7 @@ def execute(argv, cwd, repo):
     data = bytearray()
     # Keep the search in the supervisor's process group for STOP and interrupts.
     with (
-        subprocess.Popen(
+        subprocess.Popen(  # noqa: S603 - reviewed argv, no shell
             argv,
             cwd=cwd,
             stdin=subprocess.DEVNULL,
@@ -147,6 +147,8 @@ def execute(argv, cwd, repo):
         selectors.DefaultSelector() as sel,
     ):
         try:
+            if proc.stdout is None:
+                raise ValueError("missing subprocess pipe")
             sel.register(proc.stdout, selectors.EVENT_READ)
             while True:
                 remaining = deadline - time.monotonic()
@@ -384,7 +386,7 @@ def main():
         args = args[3:]
     repo, log, *roots = map(Path, args)
     for line in sys.stdin:
-        reply = {"jsonrpc": "2.0", "id": None}
+        reply: dict = {"jsonrpc": "2.0", "id": None}
         try:
             request = json.loads(line)
             if "id" not in request:

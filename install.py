@@ -412,7 +412,7 @@ def main(argv=None):
     parser.add_argument("--apply", action="store_true", help="perform the mutation instead of previewing")
     parser.add_argument("--version", action="store_true", help="print the skill version and exit")
     args = parser.parse_args(argv)
-    if sys.version_info < (3, 10):
+    if sys.version_info < (3, 10):  # noqa: UP036 - explicit installation floor
         refuse("Python 3.10 or newer required")
     if args.version:
         try:

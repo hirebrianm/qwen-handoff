@@ -89,7 +89,7 @@ def _check_file(info):
         raise ValueError("receipt file must be owner-only (0600)")
 
 
-def _signature(key, record, plan):
+def _signature(key: bytes, record: dict, plan: dict) -> str:
     payload = {name: record[name] for name in ("event", "passed", "started", "elapsed_s", "tree")}
     payload.update(
         index=record["index"],
@@ -101,7 +101,7 @@ def _signature(key, record, plan):
     return hmac.digest(key, message.encode("utf-8"), "sha256").hex()
 
 
-def _parse(text, key, plan):
+def _parse(text: str, key: bytes, plan: dict) -> list[dict]:
     if text and not text.endswith("\n"):
         raise ValueError("truncated receipt")
     records = []

@@ -174,20 +174,33 @@ lists every option, default and common error.
 
 ## Develop offline
 
-Use a POSIX environment with Python 3.10+, Git (with `init -b` and `switch`),
-Make and ripgrep (`rg`) on PATH. Normal tests simulate the optional formatter.
-Run `make test-integration-go` separately with real `gofmt` on PATH.
-It needs no model, credentials, Qwen installation or network connection.
+Use POSIX, Git (with `init -b` and `switch`), Make and ripgrep on PATH.
+Python 3.10+ alone suffices for syntax and payload checks. Provision
+development tools once with Python 3.11+ including venv and pip.
 
-From the checkout root, run `make qa`. To select a Python interpreter, use
-`make qa PYTHON=python3` with the desired executable name.
+```sh
+make
+make install-tools
+make qa-fast
+make qa
+```
 
 | Target | Purpose |
 | --- | --- |
-| `make help` | List available checks |
-| `make check` | Check Python version and compile sources in memory |
-| `make test` | Run unittest discovery with a disposable home and restricted tool path |
-| `make qa` | Run both compilation and the full offline suite |
+| `help` | List public targets |
+| `build` (default), `check` | Verify installer payload and version, or just compile Python in memory |
+| `install-tools` | Set up pinned tools outside the checkout |
+| `fmt`, `fmt-check` | Apply Ruff formatting or check only |
+| `lint`, `security`, `typecheck` | Run Ruff lint, Ruff security and mypy respectively |
+| `docs-lint`, `docs-links`, `docs-fix-preview` | Check Markdown and links or preview changes on copies |
+| `whitespace-check` | Check local edits, index and CI range |
+| `test`, `test-profile`, `test-coverage` | Run all regressions normally, timed or with coverage |
+| `test-gates`, `test-integration-go` | Inject gate failures or test optional real gofmt separately |
+| `qa-fast`, `qa` | Static checks only, or static checks followed by the covered suite once |
+| `clean` | Remove only known module bytecode |
+
+See [development](docs/development.md) for environment selection, coverage
+limits and diagnostics. Ordinary QA is offline and uses a simulated formatter.
 
 GitLab CI and GitHub Actions are configured for the same offline suite.
 The offline suite has been exercised on macOS and in an Ubuntu 24.04

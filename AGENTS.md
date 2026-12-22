@@ -10,8 +10,9 @@ delegation or live inference.
   at the repository root, optional language guidance in its references and
   development tests outside it. Use Python 3.10+ and the standard library.
   Obtain approval for new dependencies.
-- Run `make help` for targets, `make check` for syntax, `make test` for isolated
-  regressions and `make qa` for both before acceptance. Use Git, Make and ripgrep
+- Provision pinned tools with `make install-tools` on Python 3.11+ outside the checkout.
+  Run `make help` for targets, `make check` for syntax, `make test` for isolated
+  regressions and `make qa` for static checks and covered tests before acceptance. Use Git, Make and ripgrep
   on PATH. Only `make test-integration-go` requires gofmt. Keep tests offline with temporary homes and checkouts,
   synthetic workers and synthetic session records. Exercise failure paths,
   partial edits and negative cases for each behavior change.

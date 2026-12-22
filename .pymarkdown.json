@@ -1,0 +1,7 @@
+{
+  "extensions": {"markdown-tables": {"enabled":true}, "front-matter": {"enabled": true}},
+  "plugins": {
+    "md013": {"line_length": 120, "heading_line_length": 120, "code_blocks": false, "tables": false},
+    "md024": {"siblings_only": true}
+  }
+}

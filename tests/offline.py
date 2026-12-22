@@ -6,14 +6,45 @@ import shlex
 import shutil
 import sys
 import tempfile
+import time
 import unittest
+from collections import Counter
 from pathlib import Path
 
 
+class TimedResult(unittest.TextTestResult):
+    def startTest(self, test):
+        self.started = time.monotonic()
+        super().startTest(test)
+
+    def stopTest(self, test):
+        self.durations.append((time.monotonic() - self.started, test.id()))
+        super().stopTest(test)
+
+    def startTestRun(self):
+        self.durations = []
+        super().startTestRun()
+
+    def stopTestRun(self):
+        super().stopTestRun()
+        for seconds, name in sorted(self.durations, reverse=True)[:15]:
+            print(f"{seconds:7.3f}s  {name}")
+
+
 def main():
+    start = time.monotonic()
     parser = argparse.ArgumentParser()
     parser.add_argument("--integration-go", action="store_true")
+    parser.add_argument("--profile", action="store_true")
     args = parser.parse_args()
+    counts = Counter()
+    if args.profile:
+
+        def count(event, values):
+            if event == "subprocess.Popen":
+                counts[Path(values[0]).name] += 1
+
+        sys.addaudithook(count)
     # Name the active test in CI even if the runner stops before the summary.
     verbosity = 2 if os.environ.get("CI") else 1
     tests = Path(__file__).resolve().parent
@@ -61,7 +92,14 @@ target.write_text("package demo\\n")
             suite = unittest.defaultTestLoader.discover(str(tests))
         if not suite.countTestCases():
             sys.exit("No offline tests found")
-        return not unittest.TextTestRunner(verbosity=verbosity).run(suite).wasSuccessful()
+        if args.profile:
+            print(f"Isolation and discovery {time.monotonic() - start:.3f}s")
+        result = unittest.TextTestRunner(
+            verbosity=verbosity, resultclass=TimedResult if args.profile else None
+        ).run(suite)
+        if args.profile:
+            print("Direct subprocesses", dict(counts))
+        return not result.wasSuccessful()
 
 
 if __name__ == "__main__":

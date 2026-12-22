@@ -26,7 +26,7 @@ def git_environment():
     return env
 
 
-def touches_tree(path, root):
+def touches_tree(path: str | Path, root: str | Path) -> bool:
     """Deny paths within a protected tree, including aliases and missing leaves.
 
     resolve() can retain alternate case or Unicode spellings on macOS.
@@ -49,7 +49,7 @@ def touches_tree(path, root):
     return False
 
 
-def trusted_git(directory):
+def trusted_git(directory: str | Path) -> str:
     """Reject local tools before asking Git for the repository root."""
     if any(not os.path.isabs(d) for d in os.environ.get("PATH", "").split(os.pathsep)):
         raise ValueError("PATH must contain only absolute entries")
@@ -67,7 +67,7 @@ def trusted_git(directory):
 
 def _rev_parse(cwd, *flags, count=None):
     try:
-        proc = sp.run(
+        proc = sp.run(  # noqa: S603 - reviewed argv, no shell
             [trusted_git(cwd), *_REV_PARSE, *flags],
             cwd=cwd,
             env=git_environment(),

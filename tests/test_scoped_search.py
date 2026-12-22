@@ -195,7 +195,7 @@ class DeveloperQATest(unittest.TestCase):
     def test_rejects_unsafe_format_paths(self):
         (self.repo / "link.go").symlink_to(self.file)
         with patch.object(search.subprocess, "run") as command:
-            for name in ("../x.go", "/tmp/f.go", "-w", "link.go", ".git/x.go", "."):
+            for name in ("../x.go", "/tmp/f.go", "-w", "link.go", ".git/x.go", "."):  # noqa: S108 - synthetic regression fixture
                 self.plan["files"] = [name]
                 self.assertTrue(self.invoke()["isError"])
             command.assert_not_called()

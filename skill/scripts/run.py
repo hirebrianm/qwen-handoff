@@ -100,7 +100,7 @@ class Stop(Exception):
     pass
 
 
-def requests_edit(msg):
+def requests_edit(msg: dict) -> bool:
     if msg.get("type") != "assistant":
         return False
     message = msg.get("message")
@@ -113,7 +113,7 @@ def requests_edit(msg):
     )
 
 
-def _strict_json_object(raw):
+def _strict_json_object(raw: bytes) -> dict | None:
     """Parse one stream line as an object. Duplicate keys make a record ambiguous."""
 
     def unique(pairs):
@@ -206,7 +206,7 @@ def _exited(proc):
     except ChildProcessError as exc:
         raise Stop("lost ownership of supervised process") from exc
     # macOS reports no event as None or a zero si_pid.
-    return bool(info) and info.si_pid == pid
+    return info is not None and info.si_pid == pid
 
 
 def _group_live(pid):
@@ -253,10 +253,10 @@ class Batch:
         self.start = time.monotonic()
         self.deadline = self.start + args.limit if args.limit else float("inf")
         self.long_batch_reported = False
-        self.state = {"dir": str(folder), "pid": os.getpid(), "attempt": 0}
+        self.state: dict = {"dir": str(folder), "pid": os.getpid(), "attempt": 0}
         self.baseline = identity()
         self.progress = self.start
-        self.last_save = 0
+        self.last_save = 0.0
         self.result_defect = False
 
     def audit(self):
@@ -310,7 +310,7 @@ class Batch:
             env = getattr(self.args, "worker_env", None)
             if not inference:
                 env = validation.environment(env)
-            proc = sp.Popen(
+            proc = sp.Popen(  # noqa: S603 - reviewed argv, no shell
                 cmd,
                 start_new_session=True,
                 env=env,
@@ -319,6 +319,8 @@ class Batch:
                 stdout=sp.PIPE,
             )
             try:
+                if proc.stdout is None:
+                    raise Stop("missing subprocess pipe")
                 watch.register(proc.stdout, selectors.EVENT_READ)
                 # Never poll() or wait() here: reaping the session leader would
                 # release its PID while descendants still own the group.
@@ -392,6 +394,8 @@ class Batch:
                                 else:
                                     # An edit request cannot follow the completion record.
                                     self.result_defect = True
+                            if repetition is None or guard is None or limits is None:
+                                raise Stop("missing inference guards")
                             if repetition.observe(msg):
                                 if (self.folder / "STOP").exists():
                                     raise Stop("stop requested")
@@ -418,7 +422,8 @@ class Batch:
                             raise Stop("stop requested")
                         raise OutputLimit()
             finally:
-                proc.stdout.close()
+                if proc.stdout is not None:
+                    proc.stdout.close()
                 cleanup(proc)
         if (self.folder / "STOP").exists():
             raise Stop("stop requested")
@@ -859,7 +864,7 @@ def launch(parser, args, assignments, root, profile):
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
-            raise Stop("another handoff owns this checkout")
+            raise Stop("another handoff owns this checkout") from None
         folder = Path(tempfile.mkdtemp(prefix="batch-", dir=parent))
         if not args.legacy_launcher:
             args.worker_env = runtime.worker_environment(work, folder)

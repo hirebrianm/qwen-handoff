@@ -165,7 +165,7 @@ class CheckoutTest(unittest.TestCase):
             self.assertEqual(held, identity)
         stale = dict(identity, ino=identity["ino"] + 1)
         self.assertRefused(self.repo, expected=stale)
-        self.assertRefused(self.repo, expected=dict(identity, root="/tmp/other"))
+        self.assertRefused(self.repo, expected=dict(identity, root="/tmp/other"))  # noqa: S108 - synthetic regression fixture
         self.assertRefused(self.repo, expected=dict(identity, extra_key=1))
 
     def test_same_name_checkouts_and_replacement_are_distinct(self):

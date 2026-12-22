@@ -160,7 +160,7 @@ def _known(label, where, fields, allowed):
         raise _error(label, where, "has unknown fields " + ", ".join(_show(key) for key in sorted(unknown)))
 
 
-def _string(value, label, where):
+def _string(value: object, label: str, where: str) -> str:
     if (
         not isinstance(value, str)
         or not value.strip()
@@ -171,8 +171,8 @@ def _string(value, label, where):
     return value
 
 
-def _abs_path(value, label, where):
-    _string(value, label, where)
+def _abs_path(value: object, label: str, where: str) -> str:
+    value = _string(value, label, where)
     if not value.startswith("/") or value.startswith("//") or posixpath.normpath(value) != value:
         raise _error(label, where, "must be an absolute normalized path string")
     return value
@@ -190,7 +190,7 @@ def _version(value, label, where):
     return value
 
 
-def _argv_list(value, label, where):
+def _argv_list(value: object, label: str, where: str) -> list[list[str]]:
     if not isinstance(value, list):
         raise _error(label, where, "must be a list of argv lists")
     for index, argv in enumerate(value):

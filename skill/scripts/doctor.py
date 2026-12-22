@@ -9,9 +9,7 @@ import subprocess as sp
 import sys
 from pathlib import Path
 
-_SCRIPTS = str(Path(__file__).resolve().parent)
-if _SCRIPTS not in sys.path:
-    sys.path.insert(0, _SCRIPTS)
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import checkout
 import config
 import runtime
@@ -27,7 +25,7 @@ def _head(root):
     """Return (True, "") when HEAD exists, else (False, reason)."""
     try:
         git = checkout.trusted_git(root)
-        proc = sp.run(
+        proc = sp.run(  # noqa: S603 - reviewed argv, no shell
             [git, "rev-parse", "HEAD"],
             cwd=root,
             env=checkout.git_environment(),

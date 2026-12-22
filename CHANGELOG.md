@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Made build the default, added isolated static checks, profiling and coverage,
+  and moved real gofmt integration to an optional target.
+
 - Explicitly excluded eight additional built-in tools advertised by Qwen
   Code 0.30.6 during compatibility testing.
 - Checked directory identity for aliases of restricted paths and protected

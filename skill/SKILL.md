@@ -1,6 +1,9 @@
 ---
 name: qwen-handoff
-description: Supervise an explicitly authorized Qwen Code development assignment or resumption under Codex review. Use for delegated coding, including authorized Auto Mode. Ordinary coding, status and setup requests do not authorize inference.
+description: >-
+  Supervise an explicitly authorized Qwen Code development assignment or resumption under Codex
+  review. Use for delegated coding, including authorized Auto Mode. Ordinary coding, status and
+  setup requests do not authorize inference.
 ---
 
 # Qwen Handoff

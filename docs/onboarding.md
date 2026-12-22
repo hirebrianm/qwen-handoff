@@ -1,6 +1,7 @@
 # Onboarding an unfamiliar project
 
-Onboarding starts with a passive, read-only assessment. Use a trusted Python and Git on a trusted absolute PATH. Run the assessment from outside the checkout.
+Onboarding starts with a passive, read-only assessment. Use a trusted Python and Git on a trusted
+absolute PATH. Run the assessment from outside the checkout.
 
 ```sh
 python3 -I -B /path/to/skill/scripts/assess.py "/path/to/project"
@@ -8,7 +9,8 @@ python3 -I -B /path/to/skill/scripts/assess.py "/path/to/project"
 
 If omitted, the directory defaults to the current working directory. The report includes the following fields.
 
-- `profile` holds just version 1 and the identity. The same `identity` field provides the canonical checkout identity exactly as
+- `profile` holds just version 1 and the identity. The same `identity` field provides the canonical
+  checkout identity exactly as
   `checkout.identify` computes it (root, per-worktree and common Git
   directories, plus device and inode numbers for the root and Git
   directory). The profile proposal is **identity-only**. It never contains

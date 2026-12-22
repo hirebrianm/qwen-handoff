@@ -180,7 +180,7 @@ class InstallTest(unittest.TestCase):
         self.assertFalse((real / "qwen-handoff").exists())
 
     def test_install_rejects_public_parent(self):
-        os.chmod(self.home, 0o755)
+        os.chmod(self.home, 0o755)  # noqa: S103 - synthetic regression fixture
         code, _, err = self.run_cli(["install", "--dest", str(self.dest), "--apply"])
         self.assertEqual(code, 1)
         self.assertIn("private", err)

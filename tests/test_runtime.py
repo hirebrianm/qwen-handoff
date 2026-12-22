@@ -219,8 +219,8 @@ class RuntimeTest(unittest.TestCase):
         work = self.base / "work"
         batch = self.base / "batch"
         extra = {
-            "GIT_DIR": "/tmp/evil",
-            "GIT_WORK_TREE": "/tmp/tree",
+            "GIT_DIR": "/tmp/evil",  # noqa: S108 - synthetic regression fixture
+            "GIT_WORK_TREE": "/tmp/tree",  # noqa: S108 - synthetic regression fixture
             "BASH_ENV": "/b",
             "ENV": "/e",
             "KEEP": "1",
@@ -229,7 +229,7 @@ class RuntimeTest(unittest.TestCase):
         with mock.patch.dict(os.environ, extra):
             env = runtime.worker_environment(work, batch)
             self.assertIsNot(env, os.environ)
-            self.assertEqual(os.environ["GIT_DIR"], "/tmp/evil")
+            self.assertEqual(os.environ["GIT_DIR"], "/tmp/evil")  # noqa: S108 - synthetic regression fixture
         self.assertNotIn("GIT_DIR", env)
         self.assertNotIn("GIT_WORK_TREE", env)
         self.assertNotIn("BASH_ENV", env)

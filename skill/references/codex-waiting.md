@@ -1,6 +1,8 @@
 # Waiting in Codex Code Mode
 
-In Codex Code Mode, keep the wait loop within one tool call. Adapt the command and required permission fields to the actual batch. Use a long yield for both exec and wait. A host time cap can still return early.
+In Codex Code Mode, keep the wait loop within one tool call. Adapt the command and required permission
+fields to the actual batch. Use a long yield for both exec and wait. A host time cap can still return
+early.
 
 ```js
 // @exec: {"yield_time_ms": 9000000}
@@ -15,4 +17,6 @@ while (r.session_id) {
 text([r.exit_code, r.output])
 ```
 
-Continue a yielded cell with `functions.wait` and a long yield. Do not relaunch, request transcripts, or make periodic model calls for normal progress. This relies on a live Codex turn. No hook, background service or chat notification can be assumed to reopen a closed turn.
+Continue a yielded cell with `functions.wait` and a long yield. Do not relaunch, request transcripts,
+or make periodic model calls for normal progress. This relies on a live Codex turn. No hook,
+background service or chat notification can be assumed to reopen a closed turn.

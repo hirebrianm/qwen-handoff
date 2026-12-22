@@ -64,7 +64,7 @@ def format_paths(repo, files):
             raise ValueError(f"must be a regular single-link file: {path}")
         if not path.resolve().is_relative_to(root):
             raise ValueError(f"file escapes the checkout: {path}")
-    return None
+    return
 
 
 def _failure(argv, code, data):
@@ -96,7 +96,7 @@ def developer_command(argv, repo, timeout):
     data = bytearray()
     # No start_new_session: keep the child in the supervisor's process group.
     with (
-        subprocess.Popen(
+        subprocess.Popen(  # noqa: S603 - reviewed argv, no shell
             [os.fspath(a) for a in argv],
             cwd=os.fspath(repo),
             stdin=subprocess.DEVNULL,
@@ -107,6 +107,8 @@ def developer_command(argv, repo, timeout):
         selectors.DefaultSelector() as sel,
     ):
         try:
+            if proc.stdout is None:
+                raise ValueError("missing subprocess pipe")
             sel.register(proc.stdout, selectors.EVENT_READ)
             while True:
                 remaining = deadline - time.monotonic()
@@ -124,7 +126,7 @@ def developer_command(argv, repo, timeout):
                 raise ValueError(f"command timed out after {timeout}s") from None
             if code:
                 raise ValueError(_failure(argv, code, bytes(data)))
-            return None
+            return
         finally:
             if proc.poll() is None:
                 proc.kill()

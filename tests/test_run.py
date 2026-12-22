@@ -454,7 +454,7 @@ class OutputLimitTest(GuardFixture):
         for kw in [
             dict(output_token_count=None),
             dict(output_token_count=32767),
-            dict(output_token_count="32768"),
+            dict(output_token_count="32768"),  # noqa: S106 - synthetic regression fixture
             dict(max_output_tokens=None),
             dict(prompt_id="wrong"),
             dict(model="fast"),

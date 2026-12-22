@@ -94,7 +94,7 @@ def _workflows(directory, risks):
 
 
 def _indicators(root, risks):
-    indicators = {
+    indicators: dict = {
         "ci": {"files": [], "workflows": []},
         "make": {"present": False, "targets": [], "plausible": []},
     }
@@ -106,9 +106,11 @@ def _indicators(root, risks):
                 indicators[group].append(name)
             elif info is not None:
                 risks.append(f"refusing symlinked or non-regular manifest: {name}")
-    for key, names in (("guidance", GUIDANCE), ("formatting", FORMATTERS)):
+    for key, candidates in (("guidance", GUIDANCE), ("formatting", FORMATTERS)):
         indicators[key] = [
-            n for n in names if (_i := _lstat(os.path.join(root, n))) is not None and stat.S_ISREG(_i.st_mode)
+            n
+            for n in candidates
+            if (_i := _lstat(os.path.join(root, n))) is not None and stat.S_ISREG(_i.st_mode)
         ]
     indicators["tests"] = []
     for name in TEST_DIRS:

@@ -1,4 +1,4 @@
-## Go assignment guidance
+# Go assignment guidance
 
 Use the project's Go version and existing helpers. Keep formatting to the
 explicitly assigned files. When the supervisor includes `gofmt -s -w` in the
