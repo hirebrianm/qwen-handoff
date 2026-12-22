@@ -6,6 +6,7 @@ strict and local; settings existence, command execution and identity matching
 are checked later by the supervisor. Nothing is created automatically; the
 opt-in ``--init [--apply]`` CLI only prepares the private tree on request.
 """
+
 import argparse
 import json
 import os
@@ -36,9 +37,11 @@ def _show(key):
 
 def _profile_name(name):
     if not isinstance(name, str) or not NAME.fullmatch(name):
-        raise ValueError("Profile name must start with an ASCII letter or digit and "
-                         "contain only ASCII letters, digits, underscore or hyphen, "
-                         "at most 64 characters.")
+        raise ValueError(
+            "Profile name must start with an ASCII letter or digit and "
+            "contain only ASCII letters, digits, underscore or hyphen, "
+            "at most 64 characters."
+        )
     return name
 
 
@@ -89,8 +92,12 @@ def _read_file(path, label):
     chunks = []
     try:
         opened = os.fstat(fd)
-        if (not stat.S_ISREG(opened.st_mode) or opened.st_nlink != 1
-                or opened.st_uid != os.getuid() or opened.st_mode & 0o077):
+        if (
+            not stat.S_ISREG(opened.st_mode)
+            or opened.st_nlink != 1
+            or opened.st_uid != os.getuid()
+            or opened.st_mode & 0o077
+        ):
             raise _error(label, "file", "changed while opening; refusing to read it")
         while size <= MAX_FILE_BYTES:
             chunk = os.read(fd, MAX_FILE_BYTES + 1 - size)
@@ -129,8 +136,9 @@ def _parse(data, label):
     try:
         node = json.loads(text, object_pairs_hook=_unique_fields, parse_constant=_reject_constant)
     except json.JSONDecodeError as exc:
-        raise _error(label, "file",
-                     f"must be JSON, but line {exc.lineno} column {exc.colno} is malformed") from None
+        raise _error(
+            label, "file", f"must be JSON, but line {exc.lineno} column {exc.colno} is malformed"
+        ) from None
     except ValueError as exc:
         raise _error(label, "file", f"must be JSON, but {exc}") from None
     except RecursionError:
@@ -149,15 +157,17 @@ def _fields(node, label, where):
 def _known(label, where, fields, allowed):
     unknown = fields.keys() - allowed
     if unknown:
-        raise _error(label, where,
-                     "has unknown fields " + ", ".join(_show(key) for key in sorted(unknown)))
+        raise _error(label, where, "has unknown fields " + ", ".join(_show(key) for key in sorted(unknown)))
 
 
 def _string(value, label, where):
-    if (not isinstance(value, str) or not value.strip() or "\0" in value
-            or any("\ud800" <= char <= "\udfff" for char in value)):
-        raise _error(label, where,
-                     "must be a non-blank string without NUL or unpaired surrogate characters")
+    if (
+        not isinstance(value, str)
+        or not value.strip()
+        or "\0" in value
+        or any("\ud800" <= char <= "\udfff" for char in value)
+    ):
+        raise _error(label, where, "must be a non-blank string without NUL or unpaired surrogate characters")
     return value
 
 
@@ -201,8 +211,9 @@ def _identity(node, label):
     expected = set(IDENTITY_PATHS) | set(IDENTITY_NUMBERS)
     missing = expected - fields.keys()
     if missing:
-        raise _error(label, "identity", "is missing fields "
-                     + ", ".join(_show(key) for key in sorted(missing)))
+        raise _error(
+            label, "identity", "is missing fields " + ", ".join(_show(key) for key in sorted(missing))
+        )
     _known(label, "identity", fields, expected)
     identity = {}
     for key in IDENTITY_PATHS:
@@ -213,8 +224,7 @@ def _identity(node, label):
 
 
 def _optional(value, label, where):
-    return {"model": _string, "launcher": _abs_path, "artifact_root": _abs_path}[where](
-        value, label, where)
+    return {"model": _string, "launcher": _abs_path, "artifact_root": _abs_path}[where](value, label, where)
 
 
 def _validate_user(node, label):
@@ -269,8 +279,9 @@ def load_profile(name):
         profile = _validate_user(_parse(user_data, USER_FILE), USER_FILE)
     project_data = _read_file(config / label, label)
     if project_data is None:
-        raise _error(label, "file",
-                     "project profile is missing; create it with version 1 and an identity object")
+        raise _error(
+            label, "file", "project profile is missing; create it with version 1 and an identity object"
+        )
     profile.update(_validate_project(_parse(project_data, label), label))
     return profile
 
@@ -293,9 +304,11 @@ def init_config(apply):
     home = Path.home().resolve()
     config = home / CONFIG_ROOT
     plan = []
-    for path, label, private in ((home / ".config", ".config", False),
-                                 (config, CONFIG_ROOT, True),
-                                 (config / PROJECTS_DIR, f"{CONFIG_ROOT}/{PROJECTS_DIR}", True)):
+    for path, label, private in (
+        (home / ".config", ".config", False),
+        (config, CONFIG_ROOT, True),
+        (config / PROJECTS_DIR, f"{CONFIG_ROOT}/{PROJECTS_DIR}", True),
+    ):
         if _absent(path):
             plan.append((path, label, 0o700))
         else:
@@ -309,9 +322,11 @@ def init_config(apply):
     if not plan:
         return ["config tree is present and valid; nothing to do"]
     verb = "created" if apply else "would create"
-    lines = [f"{verb} {label} as a {mode:04o} {'directory' if mode == 0o700 else 'file'}"
-             + ("" if mode == 0o700 else f" containing {INIT_USER.decode().strip()}")
-             for _, label, mode in plan]
+    lines = [
+        f"{verb} {label} as a {mode:04o} {'directory' if mode == 0o700 else 'file'}"
+        + ("" if mode == 0o700 else f" containing {INIT_USER.decode().strip()}")
+        for _, label, mode in plan
+    ]
     if apply:
         for path, _, mode in plan:
             if mode == 0o700:
@@ -330,10 +345,10 @@ def init_config(apply):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
-    parser.add_argument("--init", action="store_true",
-                        help="validate and prepare the private config tree")
-    parser.add_argument("--apply", action="store_true",
-                        help="with --init, create missing directories and user.json")
+    parser.add_argument("--init", action="store_true", help="validate and prepare the private config tree")
+    parser.add_argument(
+        "--apply", action="store_true", help="with --init, create missing directories and user.json"
+    )
     args = parser.parse_args(argv)
     if not args.init:
         parser.error("--init is required; --apply alone does nothing")

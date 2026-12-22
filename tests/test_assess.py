@@ -1,11 +1,12 @@
 """Offline regressions for the passive read-only assessment CLI."""
+
 import json
 import os
-from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 
 import checkout
 
@@ -25,9 +26,15 @@ class AssessTest(unittest.TestCase):
         return repo
 
     def run_cli(self, *args, env=None, cwd=None):
-        return subprocess.run([sys.executable, "-I", "-B", str(SCRIPT), *args],
-                              env=env, cwd=cwd or self.base, capture_output=True,
-                              text=True, timeout=60, check=False)
+        return subprocess.run(
+            [sys.executable, "-I", "-B", str(SCRIPT), *args],
+            env=env,
+            cwd=cwd or self.base,
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=False,
+        )
 
     def report(self, *args, **kwargs):
         proc = self.run_cli(*args, **kwargs)
@@ -50,8 +57,10 @@ class AssessTest(unittest.TestCase):
                 path = Path(root) / name
                 info = path.lstat()
                 state[str(path.relative_to(repo))] = (
-                    info.st_mode, info.st_size,
-                    path.read_bytes() if info.st_size <= 4096 else None)
+                    info.st_mode,
+                    info.st_size,
+                    path.read_bytes() if info.st_size <= 4096 else None,
+                )
         return state, sorted(os.listdir(repo))
 
     def assert_unchanged(self, repo, before):
@@ -62,7 +71,7 @@ class AssessTest(unittest.TestCase):
         (repo / "go.mod").write_text("module example.invalid\n\ngo 1.22\n")
         (repo / "package.json").write_text("{}\n")
         (repo / "AGENTS.md").write_text("# guidance\n")
-        (repo / ".golangci.yml").write_text("version: \"2\"\n")
+        (repo / ".golangci.yml").write_text('version: "2"\n')
         (repo / "tests").mkdir()
         (repo / ".github" / "workflows").mkdir(parents=True)
         (repo / ".github" / "workflows" / "ci.yml").write_text("on: push\n")
@@ -71,13 +80,14 @@ class AssessTest(unittest.TestCase):
             "all:\n\t@echo all\n"
             "test:\n\t@echo test\n"
             "qa:\n\t@echo qa\n"
-            "weird-target:\n\t@echo weird\n")
+            "weird-target:\n\t@echo weird\n"
+        )
         report = self.report(str(repo))
         self.assertEqual(report["version"], 1)
         self.assertEqual(report["identity"], checkout.identify(repo))
-        self.assertEqual(set(report["identity"]),
-                         {"root", "git_dir", "common_dir", "dev", "ino",
-                          "git_dev", "git_ino"})
+        self.assertEqual(
+            set(report["identity"]), {"root", "git_dir", "common_dir", "dev", "ino", "git_dev", "git_ino"}
+        )
         self.assertEqual(report["profile"], {"version": 1, "identity": report["identity"]})
         self.assertNotIn("checks", report["identity"])
         self.assertNotIn("guidance", report["identity"])
@@ -124,8 +134,7 @@ class AssessTest(unittest.TestCase):
         before = self.snapshot(repo)
         report = self.report(str(repo))
         self.assertFalse(report["indicators"]["make"]["plausible"])
-        self.assertTrue(any("Makefile" in risk and "symlink" in risk
-                            for risk in report["risks"]))
+        self.assertTrue(any("Makefile" in risk and "symlink" in risk for risk in report["risks"]))
         self.assert_unchanged(repo, before)
         self.assertFalse((repo / "EXECUTED").exists())
 
@@ -133,8 +142,7 @@ class AssessTest(unittest.TestCase):
         os.mkfifo(fifo_repo / "Makefile")
         report = self.report(str(fifo_repo))
         self.assertFalse(report["indicators"]["make"]["plausible"])
-        self.assertTrue(any("Makefile" in risk and "non-regular" in risk
-                            for risk in report["risks"]))
+        self.assertTrue(any("Makefile" in risk and "non-regular" in risk for risk in report["risks"]))
 
     def test_ci_symlink_parents_are_refused(self):
         repo = self.make_repo("ci-symlink")
@@ -144,8 +152,7 @@ class AssessTest(unittest.TestCase):
         (repo / ".github").symlink_to("elsewhere", target_is_directory=True)
         report = self.report(str(repo))
         self.assertEqual(report["indicators"]["ci"]["workflows"], [])
-        self.assertTrue(any(".github" in risk and "symlink" in risk
-                            for risk in report["risks"]))
+        self.assertTrue(any(".github" in risk and "symlink" in risk for risk in report["risks"]))
 
         linked = self.make_repo("ci-linked-file")
         (linked / ".github" / "workflows").mkdir(parents=True)
@@ -154,14 +161,12 @@ class AssessTest(unittest.TestCase):
         (linked / ".github" / "workflows" / "link.yml").symlink_to("../../ci.yml")
         report = self.report(str(linked))
         self.assertNotIn("link.yml", report["indicators"]["ci"]["workflows"])
-        self.assertTrue(any("workflow" in risk and "symlink" in risk
-                            for risk in report["risks"]))
+        self.assertTrue(any("workflow" in risk and "symlink" in risk for risk in report["risks"]))
 
     def test_malicious_project_files_are_never_executed(self):
         repo = self.make_repo("malicious")
         marker = repo / "MARKER"
-        (repo / "Makefile").write_text(
-            "test:\n\t@: > MARKER\nqa:\n\t@: > MARKER\n")
+        (repo / "Makefile").write_text("test:\n\t@: > MARKER\nqa:\n\t@: > MARKER\n")
         scripts = repo / "scripts"
         scripts.mkdir()
         evil = scripts / "evil.sh"
@@ -226,7 +231,7 @@ class AssessTest(unittest.TestCase):
         vscode = repo / ".vscode"
         vscode.mkdir()
         (vscode / "settings.json").write_text("{}\n")
-        (repo / ".gitmodules").write_text("[submodule \"x\"]\n")
+        (repo / ".gitmodules").write_text('[submodule "x"]\n')
         (repo / "deps.mk").write_text("dep:\n\t@echo dep\n")
         (repo / "Makefile").write_text("include deps.mk\ntest:\n\t@echo test\n")
         report = self.report(str(repo))
@@ -243,8 +248,7 @@ class AssessTest(unittest.TestCase):
         make = report["indicators"]["make"]
         self.assertTrue(make["present"])
         self.assertEqual(make["targets"], [])
-        self.assertTrue(any("Makefile" in risk and "65536" in risk
-                            for risk in report["risks"]))
+        self.assertTrue(any("Makefile" in risk and "65536" in risk for risk in report["risks"]))
 
 
 if __name__ == "__main__":

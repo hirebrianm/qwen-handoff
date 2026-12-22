@@ -1,10 +1,11 @@
 """Offline regressions for canonical checkout identity and its root lock."""
+
 import fcntl
 import os
-from pathlib import Path
 import subprocess
 import tempfile
 import unittest
+from pathlib import Path
 
 import checkout
 
@@ -23,8 +24,16 @@ class CheckoutTest(unittest.TestCase):
         subprocess.run(["git", *args], cwd=cwd or self.repo, check=True)
 
     def commit(self, message):
-        self.git("-c", "user.name=Test", "-c", "user.email=test@example.invalid",
-                 "commit", "--allow-empty", "-qm", message)
+        self.git(
+            "-c",
+            "user.name=Test",
+            "-c",
+            "user.email=test@example.invalid",
+            "commit",
+            "--allow-empty",
+            "-qm",
+            message,
+        )
 
     def external_lock(self, path):
         """Take the same nonblocking flock another writer would take."""
@@ -44,9 +53,11 @@ class CheckoutTest(unittest.TestCase):
         alias = self.base / "alias-ünïcode"
         alias.symlink_to(self.repo, target_is_directory=True)
         expected = {
-            "root": str(self.repo), "git_dir": str(self.repo / ".git"),
+            "root": str(self.repo),
+            "git_dir": str(self.repo / ".git"),
             "common_dir": str(self.repo / ".git"),
-            "dev": self.repo.stat().st_dev, "ino": self.repo.stat().st_ino,
+            "dev": self.repo.stat().st_dev,
+            "ino": self.repo.stat().st_ino,
             "git_dev": (self.repo / ".git").stat().st_dev,
             "git_ino": (self.repo / ".git").stat().st_ino,
         }
@@ -56,8 +67,7 @@ class CheckoutTest(unittest.TestCase):
 
     def test_identity_values_are_canonical_absolute(self):
         identity = checkout.identify(self.repo)
-        self.assertEqual(set(identity), {"root", "git_dir", "common_dir", "dev", "ino",
-                                         "git_dev", "git_ino"})
+        self.assertEqual(set(identity), {"root", "git_dir", "common_dir", "dev", "ino", "git_dev", "git_ino"})
         for key in ("root", "git_dir", "common_dir"):
             value = identity[key]
             self.assertIsInstance(value, str)
@@ -97,11 +107,9 @@ class CheckoutTest(unittest.TestCase):
     def test_detached_head_keeps_identity(self):
         before = checkout.identify(self.repo)
         self.commit("second")
-        sha = subprocess.check_output(["git", "rev-parse", "HEAD~1"],
-                                      cwd=self.repo, text=True).strip()
+        sha = subprocess.check_output(["git", "rev-parse", "HEAD~1"], cwd=self.repo, text=True).strip()
         self.git("checkout", "-q", "--detach", sha)
-        detached = subprocess.run(["git", "symbolic-ref", "-q", "HEAD"],
-                                  cwd=self.repo, check=False)
+        detached = subprocess.run(["git", "symbolic-ref", "-q", "HEAD"], cwd=self.repo, check=False)
         self.assertNotEqual(detached.returncode, 0)
         self.assertEqual(checkout.identify(self.repo), before)
         with checkout.locked_checkout(self.repo) as identity:

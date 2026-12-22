@@ -1,10 +1,11 @@
 """Offline regressions for the signed validation receipt helpers."""
+
 import json
 import os
-from pathlib import Path
 import stat
 import tempfile
 import unittest
+from pathlib import Path
 
 import receipts
 
@@ -15,8 +16,7 @@ class ReceiptTest(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name).resolve()
         self.path = self.root / "receipts.jsonl"
-        self.plan = receipts.bind({"args": ["make", "qa"], "infra": "a" * 64},
-                                  "attempt-1")
+        self.plan = receipts.bind({"args": ["make", "qa"], "infra": "a" * 64}, "attempt-1")
 
     def patch(self, name, value):
         original = getattr(receipts, name)
@@ -47,8 +47,9 @@ class ReceiptTest(unittest.TestCase):
         text = self.path.read_text()
         stored = json.loads(text)
         self.assertEqual(text.count("\n"), 1)
-        self.assertEqual(set(stored), {"event", "passed", "started", "elapsed_s",
-                                       "tree", "index", "prev", "sig"})
+        self.assertEqual(
+            set(stored), {"event", "passed", "started", "elapsed_s", "tree", "index", "prev", "sig"}
+        )
         self.assertEqual(stored["event"], "developer_qa")
         self.assertEqual(stored["index"], 0)
         self.assertIsNone(stored["prev"])
@@ -73,11 +74,17 @@ class ReceiptTest(unittest.TestCase):
         self.assertEqual(len(receipts.read(self.path, self.plan)), 1)
 
     def test_bad_field_types_and_values_refused(self):
-        cases = [dict(passed=1), dict(passed="true"),
-                 dict(started=-1.0), dict(started=float("inf")),
-                 dict(started=float("nan")), dict(started=True),
-                 dict(started="10.0"), dict(elapsed_s=-0.5),
-                 dict(elapsed_s=float("inf"))]
+        cases = [
+            dict(passed=1),
+            dict(passed="true"),
+            dict(started=-1.0),
+            dict(started=float("inf")),
+            dict(started=float("nan")),
+            dict(started=True),
+            dict(started="10.0"),
+            dict(elapsed_s=-0.5),
+            dict(elapsed_s=float("inf")),
+        ]
         for case in cases:
             fields = dict(passed=True, started=10.0, elapsed_s=1.5, tree="b" * 64)
             fields.update(case)
@@ -109,10 +116,17 @@ class ReceiptTest(unittest.TestCase):
             self.path.write_text(bad)
             with self.assertRaises(ValueError):
                 receipts.read(self.path, self.plan)
-        for field, value in (("passed", False), ("tree", "c" * 64),
-                             ("started", 11.0), ("sig", "c" * 64),
-                             ("event", "other"), ("index", 1)):
-            self.path.write_text(json.dumps(dict(good, **{field: value}), sort_keys=True, separators=(",", ":")) + "\n")
+        for field, value in (
+            ("passed", False),
+            ("tree", "c" * 64),
+            ("started", 11.0),
+            ("sig", "c" * 64),
+            ("event", "other"),
+            ("index", 1),
+        ):
+            self.path.write_text(
+                json.dumps(dict(good, **{field: value}), sort_keys=True, separators=(",", ":")) + "\n"
+            )
             with self.assertRaises(ValueError):
                 receipts.read(self.path, self.plan)
         self.path.write_text(json.dumps(dict(good, attempt="attempt-1")) + "\n")
@@ -130,27 +144,28 @@ class ReceiptTest(unittest.TestCase):
 
     def test_wrong_plan_key_and_attempt_refuse(self):
         receipts.append(self.path, self.plan, True, 10.0, 1.5, "b" * 64)
-        same_attempt = receipts.bind({"args": ["make", "qa"], "infra": "a" * 64},
-                                     "attempt-1")
-        other_attempt = receipts.bind({"args": ["make", "qa"], "infra": "a" * 64},
-                                      "attempt-2")
+        same_attempt = receipts.bind({"args": ["make", "qa"], "infra": "a" * 64}, "attempt-1")
+        other_attempt = receipts.bind({"args": ["make", "qa"], "infra": "a" * 64}, "attempt-2")
         wrong_plan = receipts.bind({"args": ["make", "test"]}, "attempt-1")
-        for plan in (same_attempt, other_attempt, wrong_plan, dict(self.plan, attempt="new"),
-                     dict(self.plan, args=["make", "test"])):
+        for plan in (
+            same_attempt,
+            other_attempt,
+            wrong_plan,
+            dict(self.plan, attempt="new"),
+            dict(self.plan, args=["make", "test"]),
+        ):
             with self.assertRaises(ValueError):
                 receipts.read(self.path, plan)
         with self.assertRaisesRegex(ValueError, "not bound"):
             receipts.read(self.path, {"attempt": "attempt-1"})
         with self.assertRaises(ValueError):
-            receipts.append(self.path, {"attempt": "attempt-1"},
-                            True, 10.0, 1.5, "b" * 64)
+            receipts.append(self.path, {"attempt": "attempt-1"}, True, 10.0, 1.5, "b" * 64)
         self.assertEqual(len(self.path.read_text().splitlines()), 1)
 
     def test_event_and_byte_limits_fail_closed(self):
         for i in range(receipts.MAX_EVENTS):
             receipts.append(self.path, self.plan, True, float(i), 0.25, "b" * 64)
-        self.assertEqual(len(receipts.read(self.path, self.plan)),
-                         receipts.MAX_EVENTS)
+        self.assertEqual(len(receipts.read(self.path, self.plan)), receipts.MAX_EVENTS)
         with self.assertRaisesRegex(ValueError, "events"):
             receipts.append(self.path, self.plan, True, 9.0, 0.25, "b" * 64)
         self.patch("MAX_EVENTS", 2)

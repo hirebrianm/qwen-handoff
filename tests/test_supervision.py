@@ -1,11 +1,12 @@
 """Boundary checks using a controlled clock and no external worker."""
-from contextlib import redirect_stdout
+
 import io
 import json
-from pathlib import Path
 import tempfile
-from types import SimpleNamespace
 import unittest
+from contextlib import redirect_stdout
+from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import run
@@ -17,13 +18,16 @@ class SupervisionTest(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.folder = Path(tmp.name)
         with patch.object(run, "identity", return_value=("head", "main")):
-            self.batch = run.Batch(SimpleNamespace(warn=600, idle=1200, limit=None, repairs=1),
-                                   self.folder)
+            self.batch = run.Batch(SimpleNamespace(warn=600, idle=1200, limit=None, repairs=1), self.folder)
 
     def timeline(self, ticks, reason):
         output = io.StringIO()
-        with patch.object(run, "time") as clock, patch.object(run.sp, "Popen") as spawn, \
-                patch.object(run.selectors, "DefaultSelector") as selector, redirect_stdout(output):
+        with (
+            patch.object(run, "time") as clock,
+            patch.object(run.sp, "Popen") as spawn,
+            patch.object(run.selectors, "DefaultSelector") as selector,
+            redirect_stdout(output),
+        ):
             start = self.batch.start
             clock.monotonic.return_value = start
             # Each poll can simulate continuing deltas without a completed turn.
@@ -43,8 +47,10 @@ class SupervisionTest(unittest.TestCase):
         return [(e["event"], e["elapsed_s"]) for e in map(json.loads, output.getvalue().splitlines())]
 
     def test_quiet_then_idle(self):
-        self.assertEqual(self.timeline([(599, False), (600, False), (1199, False), (1200, False)],
-                                       "idle limit"), [("quiet", 600)])
+        self.assertEqual(
+            self.timeline([(599, False), (600, False), (1199, False), (1200, False)], "idle limit"),
+            [("quiet", 600)],
+        )
 
     def test_streaming_warnings_and_deadline(self):
         self.batch.deadline = self.batch.start + 7300

@@ -1,8 +1,9 @@
 """Offline regressions for the bounded workspace snapshot helpers."""
+
 import os
-from pathlib import Path
 import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 import workspace
@@ -132,19 +133,16 @@ class WorkspaceTest(unittest.TestCase):
         first = {"b": "2", "a": "1"}
         second = {"a": "1", "b": "2"}
         self.assertEqual(workspace.digest(first), workspace.digest(second))
-        self.assertNotEqual(workspace.digest(first),
-                            workspace.digest({"a": "1", "b": "3"}))
+        self.assertNotEqual(workspace.digest(first), workspace.digest({"a": "1", "b": "3"}))
         self.assertRegex(workspace.digest(first), r"^[0-9a-f]{64}$")
 
     def test_changes_reports_added_modified_removed(self):
         before = {"keep": "1", "gone": "2", "edit": "3"}
         after = {"keep": "1", "edit": "4", "new": "5"}
-        self.assertEqual(workspace.changes(before, after),
-                         ["edit", "gone", "new"])
+        self.assertEqual(workspace.changes(before, after), ["edit", "gone", "new"])
 
     def test_protection_freezes_case_and_unicode_variants(self):
-        state = {"MAKEFILE": "1", "repo/RULES.MK": "2", "GO.MOD": "3",
-                 "cafe\u0301.py": "4", "other.py": "5"}
+        state = {"MAKEFILE": "1", "repo/RULES.MK": "2", "GO.MOD": "3", "cafe\u0301.py": "4", "other.py": "5"}
         rules = workspace.policy(state, ["Café.py"], [])
         for name in list(state)[:4]:
             with self.subTest(name=name), self.assertRaisesRegex(ValueError, "infrastructure"):
@@ -152,26 +150,34 @@ class WorkspaceTest(unittest.TestCase):
         workspace.verify(dict(state, **{"other.py": "changed"}), rules)
 
     def test_protected_filters_and_tracks_changes(self):
-        state = {"Makefile": "1", "sub/Makefile": "2", "rules.mk": "3",
-                 "sub/a.mak": "4", "GNUmakefile": "5", "makefile": "6",
-                 ".gitmodules": "7", "pyproject.toml": "8", "go.mod": "9",
-                 "go.sum": "10", "package.json": "11",
-                 ".qwen/settings.json": "12", "README.md": "13",
-                 "src/main.py": "14", "sub/pyproject.toml": "15"}
+        state = {
+            "Makefile": "1",
+            "sub/Makefile": "2",
+            "rules.mk": "3",
+            "sub/a.mak": "4",
+            "GNUmakefile": "5",
+            "makefile": "6",
+            ".gitmodules": "7",
+            "pyproject.toml": "8",
+            "go.mod": "9",
+            "go.sum": "10",
+            "package.json": "11",
+            ".qwen/settings.json": "12",
+            "README.md": "13",
+            "src/main.py": "14",
+            "sub/pyproject.toml": "15",
+        }
         view = workspace.protected(state)
         self.assertNotIn("README.md", view)
         self.assertNotIn("src/main.py", view)
         self.assertNotIn("sub/pyproject.toml", view)
-        self.assertEqual(set(view), set(state) - {"README.md", "src/main.py",
-                                                  "sub/pyproject.toml"})
-        self.assertEqual(set(workspace.protected(state, extra=["README.md"])),
-                         set(view) | {"README.md"})
+        self.assertEqual(set(view), set(state) - {"README.md", "src/main.py", "sub/pyproject.toml"})
+        self.assertEqual(set(workspace.protected(state, extra=["README.md"])), set(view) | {"README.md"})
         after = dict(view)
         del after["Makefile"]
         after["Makefile"] = "changed"
         after["new.mk"] = "16"
-        self.assertEqual(workspace.changes(view, after),
-                         ["Makefile", "new.mk"])
+        self.assertEqual(workspace.changes(view, after), ["Makefile", "new.mk"])
 
 
 if __name__ == "__main__":

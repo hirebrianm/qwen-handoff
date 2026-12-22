@@ -1,12 +1,13 @@
 """Run discovery with a disposable home, Git environment and tool path."""
+
 import argparse
 import os
 import shlex
-from pathlib import Path
 import shutil
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 
 
 def main():
@@ -37,8 +38,9 @@ if target.read_text() != "package  demo\\n":
     sys.exit("invalid fixture input")
 target.write_text("package demo\\n")
 """
-            formatter.write_text("#!/bin/sh\nexec " + shlex.join(
-                [sys.executable, "-I", "-B", "-c", script]) + ' "$@"\n')
+            formatter.write_text(
+                "#!/bin/sh\nexec " + shlex.join([sys.executable, "-I", "-B", "-c", script]) + ' "$@"\n'
+            )
             formatter.chmod(0o700)
         for name in names:
             binary = shutil.which(name)
@@ -46,13 +48,15 @@ target.write_text("package demo\\n")
                 sys.exit(f"Offline tests require {name} on PATH")
             (tools / name).symlink_to(Path(binary).absolute())
         os.environ.clear()
-        os.environ.update(HOME=str(base), PATH=str(tools), TMPDIR=str(base),
-                          GIT_CONFIG_NOSYSTEM="1", GIT_ALLOW_PROTOCOL="")
+        os.environ.update(
+            HOME=str(base), PATH=str(tools), TMPDIR=str(base), GIT_CONFIG_NOSYSTEM="1", GIT_ALLOW_PROTOCOL=""
+        )
         tempfile.tempdir = str(base)
         if args.integration_go:
             sys.path.insert(0, str(tests))
             suite = unittest.defaultTestLoader.loadTestsFromName(
-                "test_scoped_search.DeveloperQATest.test_stdio_formats_only_declared_files_before_qa")
+                "test_scoped_search.DeveloperQATest.test_stdio_formats_only_declared_files_before_qa"
+            )
         else:
             suite = unittest.defaultTestLoader.discover(str(tests))
         if not suite.countTestCases():

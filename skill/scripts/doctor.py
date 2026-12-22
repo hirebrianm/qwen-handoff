@@ -2,11 +2,12 @@
 [--profile NAME] [--model ID] [--launcher PATH] inside a trusted checkout. Exits nonzero
 on missing requirements or a bad profile; absent validation commands are warnings only.
 """
+
 import argparse
-from pathlib import Path
 import shutil
 import subprocess as sp
 import sys
+from pathlib import Path
 
 _SCRIPTS = str(Path(__file__).resolve().parent)
 if _SCRIPTS not in sys.path:
@@ -15,17 +16,26 @@ import checkout
 import config
 import runtime
 
-NOTE = ("client compatibility is not verified here; manually confirm stream-json output, "
-        "partial message deltas, structured results, tool exclusions, workspace trust and "
-        "any telemetry or verified output caps")
+NOTE = (
+    "client compatibility is not verified here; manually confirm stream-json output, "
+    "partial message deltas, structured results, tool exclusions, workspace trust and "
+    "any telemetry or verified output caps"
+)
 
 
 def _head(root):
     """Return (True, "") when HEAD exists, else (False, reason)."""
     try:
         git = checkout.trusted_git(root)
-        proc = sp.run([git, "rev-parse", "HEAD"], cwd=root, env=checkout.git_environment(),
-                      text=True, capture_output=True, timeout=checkout.TIMEOUT, check=False)
+        proc = sp.run(
+            [git, "rev-parse", "HEAD"],
+            cwd=root,
+            env=checkout.git_environment(),
+            text=True,
+            capture_output=True,
+            timeout=checkout.TIMEOUT,
+            check=False,
+        )
     except ValueError as exc:
         return False, str(exc)
     except (sp.TimeoutExpired, OSError) as exc:
@@ -63,8 +73,11 @@ def preflight(profile=None, model=None, launcher=None):
             return
         yield "ok", "external profile loaded; identity matches"
     effective = model if model is not None else loaded.get("model")
-    yield (("ok", "model supplied") if isinstance(effective, str) and effective.strip()
-           else ("fail", "specify --model or --profile with a configured model"))
+    yield (
+        ("ok", "model supplied")
+        if isinstance(effective, str) and effective.strip()
+        else ("fail", "specify --model or --profile with a configured model")
+    )
     try:
         runtime.executable(launcher if launcher is not None else loaded.get("launcher"), root=root)
         yield "ok", "launcher resolves"
@@ -78,8 +91,7 @@ def preflight(profile=None, model=None, launcher=None):
         try:
             runtime.executable(command[0], root=root)
         except (ValueError, OSError, RuntimeError):
-            yield ("fail", f"validation command {number} is not an executable file "
-                           "outside the checkout")
+            yield ("fail", f"validation command {number} is not an executable file outside the checkout")
             break
     else:
         yield "ok", "all configured validation executables resolve"

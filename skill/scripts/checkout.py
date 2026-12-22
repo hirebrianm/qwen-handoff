@@ -7,21 +7,20 @@ overrides, no fsmonitor, no optional locks, no hooks and no working-tree
 status. ``locked_checkout`` holds a nonblocking exclusive ``flock`` on the
 canonical root directory itself, so no lock file or artifact is ever created.
 """
+
 import contextlib
 import fcntl
 import os
-import subprocess as sp
 import shutil
+import subprocess as sp
 from pathlib import Path
 
 TIMEOUT = 10
-_REV_PARSE = ("--no-optional-locks", "-c", "core.fsmonitor=false",
-              "rev-parse", "--path-format=absolute")
+_REV_PARSE = ("--no-optional-locks", "-c", "core.fsmonitor=false", "rev-parse", "--path-format=absolute")
 
 
 def git_environment():
-    env = {key: value for key, value in os.environ.items()
-           if not key.startswith("GIT_")}
+    env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
     env["GIT_CONFIG_NOSYSTEM"] = "1"
     env["GIT_CONFIG_GLOBAL"] = os.devnull
     return env
@@ -68,8 +67,15 @@ def trusted_git(directory):
 
 def _rev_parse(cwd, *flags, count=None):
     try:
-        proc = sp.run([trusted_git(cwd), *_REV_PARSE, *flags], cwd=cwd, env=git_environment(), text=True,
-                      capture_output=True, timeout=TIMEOUT, check=False)
+        proc = sp.run(
+            [trusted_git(cwd), *_REV_PARSE, *flags],
+            cwd=cwd,
+            env=git_environment(),
+            text=True,
+            capture_output=True,
+            timeout=TIMEOUT,
+            check=False,
+        )
     except sp.TimeoutExpired:
         raise ValueError("git rev-parse timed out") from None
     except OSError as exc:
@@ -87,8 +93,7 @@ def _rev_parse(cwd, *flags, count=None):
 
 
 def head(root):
-    return (_rev_parse(root, "HEAD")[0],
-            _rev_parse(root, "--abbrev-ref", "HEAD", count=1)[0])
+    return (_rev_parse(root, "HEAD")[0], _rev_parse(root, "--abbrev-ref", "HEAD", count=1)[0])
 
 
 def identify(path):
@@ -117,9 +122,15 @@ def identify(path):
         git_info = os.stat(git_dir)
     except OSError as exc:
         raise ValueError(f"checkout paths cannot be inspected: {exc.strerror or exc}") from None
-    return {"root": top, "git_dir": git_dir, "common_dir": common,
-            "dev": top_info.st_dev, "ino": top_info.st_ino,
-            "git_dev": git_info.st_dev, "git_ino": git_info.st_ino}
+    return {
+        "root": top,
+        "git_dir": git_dir,
+        "common_dir": common,
+        "dev": top_info.st_dev,
+        "ino": top_info.st_ino,
+        "git_dev": git_info.st_dev,
+        "git_ino": git_info.st_ino,
+    }
 
 
 @contextlib.contextmanager

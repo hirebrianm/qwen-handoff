@@ -5,11 +5,12 @@ without running it. ``work_directory`` maps a checkout identity onto a private
 per-checkout artifact area outside the checkout and its Git directories.
 ``worker_environment`` returns a sanitized copy of the environment for one batch.
 """
+
 import hashlib
 import json
 import os
-from pathlib import Path
 import stat
+from pathlib import Path
 
 import checkout
 
@@ -32,8 +33,7 @@ def _safe_components(path):
             continue
         if stat.S_ISLNK(info.st_mode):
             raise ValueError(f"refusing symlinked path component: {part}")
-        if (stat.S_ISDIR(info.st_mode) and info.st_mode & 0o022
-                and not info.st_mode & stat.S_ISVTX):
+        if stat.S_ISDIR(info.st_mode) and info.st_mode & 0o022 and not info.st_mode & stat.S_ISVTX:
             raise ValueError(f"refusing group or other writable ancestor: {part}")
 
 
@@ -52,8 +52,7 @@ def _private_dir(path):
         except OSError as exc:
             raise ValueError(f"cannot create work directory {part}: {exc.strerror or exc}") from None
     info = _lstat(path)
-    if (info is None or not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid()
-            or info.st_mode & 0o077):
+    if info is None or not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
         raise ValueError(f"must be a directory owned 0700 by the current user: {path}")
     return path
 
@@ -132,8 +131,7 @@ def work_directory(identity, artifact_root=None):
         if checkout.touches_tree(base, value) or checkout.touches_tree(value, base):
             raise ValueError("artifact root overlaps the checkout or its Git directories")
     _private_dir(base)
-    digest = hashlib.sha256(
-        json.dumps(identity, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    digest = hashlib.sha256(json.dumps(identity, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
     work = _private_dir(base / digest)
     for name in WORK_DIRS:
         _private_dir(work / name)
@@ -146,8 +144,11 @@ def worker_environment(work, batch):
     Inherited ``GIT_*`` overrides and shell startup variables are dropped; the
     global environment is never mutated.
     """
-    env = {key: value for key, value in os.environ.items()
-           if not key.startswith("GIT_") and key not in ("BASH_ENV", "ENV")}
+    env = {
+        key: value
+        for key, value in os.environ.items()
+        if not key.startswith("GIT_") and key not in ("BASH_ENV", "ENV")
+    }
     env["QWEN_WORK_DIR"] = str(work)
     try:
         batch = Path(os.fspath(batch))

@@ -1,12 +1,13 @@
 """Offline regressions for the read-only portable preflight doctor."""
+
 import json
 import os
-from pathlib import Path
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 
 import checkout
 
@@ -27,8 +28,13 @@ class DoctorTest(unittest.TestCase):
         self.tools.mkdir()
         for name in ("git", "rg"):
             (self.tools / name).symlink_to(Path(shutil.which(name)).absolute())
-        self.env = dict(HOME=str(self.home), PATH=str(self.tools), TMPDIR=str(self.base),
-                        GIT_CONFIG_NOSYSTEM="1", GIT_ALLOW_PROTOCOL="")
+        self.env = dict(
+            HOME=str(self.home),
+            PATH=str(self.tools),
+            TMPDIR=str(self.base),
+            GIT_CONFIG_NOSYSTEM="1",
+            GIT_ALLOW_PROTOCOL="",
+        )
         self.config = self.home / ".config" / "qwen-handoff"
         self.projects = self.config / "projects"
         self.projects.mkdir(parents=True)
@@ -36,14 +42,21 @@ class DoctorTest(unittest.TestCase):
             folder.chmod(0o700)
         self.doctor = Path(__file__).resolve().parents[1] / "skill" / "scripts" / "doctor.py"
         self.git("init", "-q", "-b", "main")
-        self.git("-c", "user.name=Test", "-c", "user.email=test@example.invalid",
-                 "commit", "--allow-empty", "-qm", "fixture")
+        self.git(
+            "-c",
+            "user.name=Test",
+            "-c",
+            "user.email=test@example.invalid",
+            "commit",
+            "--allow-empty",
+            "-qm",
+            "fixture",
+        )
         self.launcher = self.write_launcher(self.tools / "qwen")
         self.checker = self.write_launcher(self.tools / "checker")
 
     def git(self, *args, cwd=None, **kwargs):
-        return subprocess.run(["git", *args], cwd=cwd or self.repo, env=self.env,
-                              check=True, **kwargs)
+        return subprocess.run(["git", *args], cwd=cwd or self.repo, env=self.env, check=True, **kwargs)
 
     def write_launcher(self, path):
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -60,14 +73,21 @@ class DoctorTest(unittest.TestCase):
         return path
 
     def invoke(self, *args, cwd=None, env=None, code):
-        process = subprocess.run([sys.executable, "-I", "-B", str(self.doctor), *args],
-                                 cwd=cwd or self.repo, env=env or self.env,
-                                 text=True, capture_output=True, timeout=15)
+        process = subprocess.run(
+            [sys.executable, "-I", "-B", str(self.doctor), *args],
+            cwd=cwd or self.repo,
+            env=env or self.env,
+            text=True,
+            capture_output=True,
+            timeout=15,
+        )
         self.assertEqual(process.returncode, code, process.stdout + process.stderr)
         self.assertEqual(process.stderr, "", process.stdout)
-        self.assertTrue(process.stdout.startswith("ok: checkout identity verified")
-                        or process.stdout.startswith("fail: not a trusted Git checkout"),
-                        process.stdout)
+        self.assertTrue(
+            process.stdout.startswith("ok: checkout identity verified")
+            or process.stdout.startswith("fail: not a trusted Git checkout"),
+            process.stdout,
+        )
         return process.stdout
 
     def profile(self, **overrides):
@@ -83,22 +103,32 @@ class DoctorTest(unittest.TestCase):
     def test_profile_success_is_readonly_and_secret_free(self):
         self.profile()
         output = self.invoke("--profile", "demo", code=0)
-        for line in ("ok: checkout identity verified", "ok: ripgrep available",
-                     "ok: git HEAD exists", "ok: external profile loaded; identity matches",
-                     "ok: model supplied", "ok: launcher resolves",
-                     "ok: all configured validation executables resolve"):
+        for line in (
+            "ok: checkout identity verified",
+            "ok: ripgrep available",
+            "ok: git HEAD exists",
+            "ok: external profile loaded; identity matches",
+            "ok: model supplied",
+            "ok: launcher resolves",
+            "ok: all configured validation executables resolve",
+        ):
             self.assertIn(line, output.splitlines())
         self.assertNotIn(GUIDANCE, output)
         self.assertNotIn(MODEL, output)
         self.assertNotIn(str(self.launcher), output)
         self.assertNotIn(str(self.checker), output)
         self.assertIn("note:", output.splitlines()[-1])
-        for keyword in ("stream-json", "partial message deltas", "structured results",
-                        "tool exclusions", "workspace trust", "telemetry",
-                        "verified output caps"):
+        for keyword in (
+            "stream-json",
+            "partial message deltas",
+            "structured results",
+            "tool exclusions",
+            "workspace trust",
+            "telemetry",
+            "verified output caps",
+        ):
             self.assertIn(keyword, output)
-        self.assertEqual(self.git("status", "--porcelain", capture_output=True,
-                                  text=True).stdout, "")
+        self.assertEqual(self.git("status", "--porcelain", capture_output=True, text=True).stdout, "")
 
     def test_model_only_success_warns_about_missing_validation(self):
         output = self.invoke("--model", "synthetic", code=0)
@@ -112,15 +142,14 @@ class DoctorTest(unittest.TestCase):
         for args in (("--model", ""), ("--model", "   ")):
             with self.subTest(args=args):
                 output = self.invoke(*args, code=1)
-                self.assertIn("fail: specify --model or --profile with a configured model",
-                              output.splitlines())
+                self.assertIn(
+                    "fail: specify --model or --profile with a configured model", output.splitlines()
+                )
 
     def test_profile_without_model_is_refused(self):
-        self.write_profile("demo", identity=checkout.identify(self.repo),
-                           launcher=str(self.launcher))
+        self.write_profile("demo", identity=checkout.identify(self.repo), launcher=str(self.launcher))
         output = self.invoke("--profile", "demo", code=1)
-        self.assertIn("fail: specify --model or --profile with a configured model",
-                      output.splitlines())
+        self.assertIn("fail: specify --model or --profile with a configured model", output.splitlines())
 
     def test_not_a_git_checkout(self):
         output = self.invoke("--model", "synthetic", cwd=self.base, code=1)
@@ -131,8 +160,7 @@ class DoctorTest(unittest.TestCase):
         repo.mkdir()
         self.git("init", "-q", "-b", "main", cwd=repo)
         output = self.invoke("--model", "synthetic", cwd=repo, code=1)
-        self.assertIn("fail: git HEAD missing: no commit yet; make an initial commit",
-                      output.splitlines())
+        self.assertIn("fail: git HEAD missing: no commit yet; make an initial commit", output.splitlines())
 
     def test_missing_ripgrep(self):
         tools = self.base / "bin-no-rg"
@@ -148,15 +176,19 @@ class DoctorTest(unittest.TestCase):
     def test_unresolvable_launcher(self):
         self.launcher.unlink()
         output = self.invoke("--model", "synthetic", code=1)
-        self.assertIn("fail: launcher must be an absolute normalized executable file "
-                      "outside the checkout", output.splitlines())
+        self.assertIn(
+            "fail: launcher must be an absolute normalized executable file outside the checkout",
+            output.splitlines(),
+        )
 
     def test_bad_cli_launchers(self):
         for value in ("qwen", str(self.repo / "qwen"), str(self.repo), "bin/qwen"):
             with self.subTest(value=value):
                 output = self.invoke("--model", "synthetic", "--launcher", value, code=1)
-                self.assertIn("fail: launcher must be an absolute normalized executable file "
-                              "outside the checkout", output.splitlines())
+                self.assertIn(
+                    "fail: launcher must be an absolute normalized executable file outside the checkout",
+                    output.splitlines(),
+                )
 
     def test_checkout_path_warning_is_fatal(self):
         env = dict(self.env, PATH=os.pathsep.join(map(str, (self.tools, self.repo))))
@@ -166,8 +198,9 @@ class DoctorTest(unittest.TestCase):
     def test_missing_validation_executable(self):
         self.profile(checks=[[str(self.base / "missing" / "checker"), "--fast"]])
         output = self.invoke("--profile", "demo", code=1)
-        self.assertIn("fail: validation command 1 is not an executable file outside the "
-                      "checkout", output.splitlines())
+        self.assertIn(
+            "fail: validation command 1 is not an executable file outside the checkout", output.splitlines()
+        )
         self.assertIn("ok: launcher resolves", output.splitlines())
         self.assertNotIn("ok: all configured validation executables resolve", output)
 
@@ -196,26 +229,37 @@ class DoctorTest(unittest.TestCase):
     def test_identity_mismatch(self):
         self.profile(identity={**checkout.identify(self.repo), "root": "/srv/other"})
         output = self.invoke("--profile", "demo", code=1)
-        self.assertIn("fail: profile identity does not match this checkout",
-                      output.splitlines())
+        self.assertIn("fail: profile identity does not match this checkout", output.splitlines())
 
     def test_launcher_conflicts_with_profile(self):
         output = self.invoke("--profile", "demo", "--launcher", str(self.launcher), code=1)
-        self.assertIn("fail: a profile owns launcher and validation commands; drop --launcher",
-                      output.splitlines())
+        self.assertIn(
+            "fail: a profile owns launcher and validation commands; drop --launcher", output.splitlines()
+        )
 
     def test_configuration_inside_checkout_is_refused(self):
         repo = self.base / "overlap"
         repo.mkdir()
         self.git("init", "-q", "-b", "main", cwd=repo)
-        self.git("-c", "user.name=Test", "-c", "user.email=test@example.invalid",
-                 "commit", "--allow-empty", "-qm", "fixture", cwd=repo)
+        self.git(
+            "-c",
+            "user.name=Test",
+            "-c",
+            "user.email=test@example.invalid",
+            "commit",
+            "--allow-empty",
+            "-qm",
+            "fixture",
+            cwd=repo,
+        )
         home = repo / "home"
         home.mkdir()
         env = dict(self.env, HOME=str(home))
         output = self.invoke("--profile", "demo", cwd=repo, env=env, code=1)
-        self.assertIn("fail: external profile rejected: configuration must be external to "
-                      "the checkout", output.splitlines())
+        self.assertIn(
+            "fail: external profile rejected: configuration must be external to the checkout",
+            output.splitlines(),
+        )
 
 
 if __name__ == "__main__":

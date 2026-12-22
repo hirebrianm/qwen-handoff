@@ -3,6 +3,7 @@
 mutations only with --apply, an explicit runtime file list, an owner-only
 sha256 manifest, staged writes serialized on the destination parent, a
 private sibling backup and verified rollback."""
+
 import argparse
 import contextlib
 import fcntl
@@ -20,12 +21,24 @@ PRODUCT = "qwen-handoff"
 MANIFEST, BACKUP = ".qwen-handoff.json", ".qwen-handoff.backup"
 STAGING, VERSION_FILE = ".qwen-handoff.staging", "VERSION"
 DIR_MODE, FILE_MODE, MAX_SIZE = 0o700, 0o600, 8 * 1024 * 1024
-FILES = ("SKILL.md", "VERSION", "agents/openai.yaml",
-         "references/codex-waiting.md", "references/go.md",
-         "scripts/assess.py", "scripts/checkout.py", "scripts/config.py",
-         "scripts/doctor.py", "scripts/receipts.py", "scripts/retry_guard.py",
-         "scripts/run.py", "scripts/runtime.py", "scripts/scoped_search.py",
-         "scripts/validation.py", "scripts/workspace.py")
+FILES = (
+    "SKILL.md",
+    "VERSION",
+    "agents/openai.yaml",
+    "references/codex-waiting.md",
+    "references/go.md",
+    "scripts/assess.py",
+    "scripts/checkout.py",
+    "scripts/config.py",
+    "scripts/doctor.py",
+    "scripts/receipts.py",
+    "scripts/retry_guard.py",
+    "scripts/run.py",
+    "scripts/runtime.py",
+    "scripts/scoped_search.py",
+    "scripts/validation.py",
+    "scripts/workspace.py",
+)
 
 
 def refuse(message):
@@ -116,8 +129,13 @@ def load_manifest(root):
         info = path.lstat()
     except OSError:
         return None
-    if (not stat.S_ISREG(info.st_mode) or info.st_mode & 0o077 or info.st_nlink != 1
-            or info.st_size > MAX_SIZE or info.st_uid != os.geteuid()):
+    if (
+        not stat.S_ISREG(info.st_mode)
+        or info.st_mode & 0o077
+        or info.st_nlink != 1
+        or info.st_size > MAX_SIZE
+        or info.st_uid != os.geteuid()
+    ):
         refuse(f"manifest must be an owner-only regular file: {path}")
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
@@ -127,19 +145,20 @@ def load_manifest(root):
         refuse(f"unrecognized manifest: {path}")
     # bool is a subclass of int, so True == 1 must be rejected explicitly.
     version_field = data.get("version")
-    if isinstance(version_field, bool) \
-            or not isinstance(version_field, int) or version_field != 1 \
-            or data.get("product") != PRODUCT:
+    if (
+        isinstance(version_field, bool)
+        or not isinstance(version_field, int)
+        or version_field != 1
+        or data.get("product") != PRODUCT
+    ):
         refuse(f"unrecognized manifest: {path}")
     files, version = data.get("files"), data.get("skill_version")
-    if not isinstance(files, dict) or not files \
-            or not isinstance(version, str) or not version:
+    if not isinstance(files, dict) or not files or not isinstance(version, str) or not version:
         refuse(f"unrecognized manifest fields: {path}")
     if set(files) != set(FILES):
         refuse(f"manifest file list does not match the known tree: {path}")
     for sha in files.values():
-        if not isinstance(sha, str) or len(sha) != 64 \
-                or any(c not in "0123456789abcdef" for c in sha):
+        if not isinstance(sha, str) or len(sha) != 64 or any(c not in "0123456789abcdef" for c in sha):
             refuse(f"malformed hash in manifest: {path}")
     return data
 
@@ -159,8 +178,7 @@ def verify_tree(root, *, saved=False):
         if rel != "." and rel not in expected:
             refuse(f"unexpected directory in tree: {rel}")
         info = base.lstat()
-        if not stat.S_ISDIR(info.st_mode) or info.st_mode & 0o077 \
-                or info.st_uid != os.geteuid():
+        if not stat.S_ISDIR(info.st_mode) or info.st_mode & 0o077 or info.st_uid != os.geteuid():
             refuse(f"tree directories must be owned and owner-only: {rel}")
         for name in dirnames + filenames:
             if (base / name).is_symlink():
@@ -177,8 +195,12 @@ def verify_tree(root, *, saved=False):
             if rel not in files:
                 refuse(f"unexpected file in tree: {rel}")
             info = path.lstat()
-            if (not stat.S_ISREG(info.st_mode) or info.st_mode & 0o077
-                    or info.st_nlink != 1 or info.st_uid != os.geteuid()):
+            if (
+                not stat.S_ISREG(info.st_mode)
+                or info.st_mode & 0o077
+                or info.st_nlink != 1
+                or info.st_uid != os.geteuid()
+            ):
                 refuse(f"tree files must be owned, regular and owner-only: {rel}")
             if digest(path) != files[rel]:
                 refuse(f"tampered file: {rel}")
@@ -199,11 +221,8 @@ def write_tree(root, hashes):
     skill_version = (SOURCE / VERSION_FILE).read_text().strip()
     if not skill_version:
         refuse(f"source VERSION is empty: {SOURCE / VERSION_FILE}")
-    payload = {"version": 1, "product": PRODUCT,
-               "skill_version": skill_version,
-               "files": hashes}
-    handle = os.open(root / MANIFEST, os.O_WRONLY | os.O_CREAT | os.O_EXCL,
-                     FILE_MODE)
+    payload = {"version": 1, "product": PRODUCT, "skill_version": skill_version, "files": hashes}
+    handle = os.open(root / MANIFEST, os.O_WRONLY | os.O_CREAT | os.O_EXCL, FILE_MODE)
     with os.fdopen(handle, "w", encoding="utf-8") as stream:
         json.dump(payload, stream, indent=1, sort_keys=True)
         stream.write("\n")
@@ -374,28 +393,24 @@ def do_status(dest):
         except (SystemExit, OSError):
             print(f"unrecognized or tampered tree: {dest}")
             return 1
-        state = (f"installed {manifest['skill_version']} verified "
-                 f"({len(manifest['files'])} files)")
+        state = f"installed {manifest['skill_version']} verified ({len(manifest['files'])} files)"
     else:
         state = "not installed"
     backup = dest.parent / BACKUP
-    print(f"{dest}: {state}; backup: "
-          f"{'available' if backup.exists() else 'none'}")
+    print(f"{dest}: {state}; backup: {'available' if backup.exists() else 'none'}")
     return 0
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(
-        description="Preview or apply isolated qwen-handoff installs.",
-        prog="install.py", allow_abbrev=False)
-    parser.add_argument("command", nargs="?",
-                        choices=("install", "upgrade", "rollback",
-                                 "uninstall", "status"))
+        description="Preview or apply isolated qwen-handoff installs.", prog="install.py", allow_abbrev=False
+    )
+    parser.add_argument(
+        "command", nargs="?", choices=("install", "upgrade", "rollback", "uninstall", "status")
+    )
     parser.add_argument("--dest", help="absolute installation directory")
-    parser.add_argument("--apply", action="store_true",
-                        help="perform the mutation instead of previewing")
-    parser.add_argument("--version", action="store_true",
-                        help="print the skill version and exit")
+    parser.add_argument("--apply", action="store_true", help="perform the mutation instead of previewing")
+    parser.add_argument("--version", action="store_true", help="print the skill version and exit")
     args = parser.parse_args(argv)
     if sys.version_info < (3, 10):
         refuse("Python 3.10 or newer required")
@@ -420,9 +435,12 @@ def main(argv=None):
         return do_status(dest)
     try:
         with dest_lock(dest.parent):
-            {"install": do_install, "upgrade": do_upgrade,
-             "rollback": do_rollback, "uninstall": do_uninstall}[
-                 args.command](dest, args.apply)
+            {
+                "install": do_install,
+                "upgrade": do_upgrade,
+                "rollback": do_rollback,
+                "uninstall": do_uninstall,
+            }[args.command](dest, args.apply)
     except OSError as error:
         refuse(f"operation failed: {error}")
     return 0

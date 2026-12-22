@@ -2,11 +2,12 @@
 
 Run with make test. Uses disposable repositories and logs outside the repo.
 """
+
 import os
-from pathlib import Path
 import subprocess
 import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 import scoped_search as search
@@ -22,8 +23,15 @@ class SearchPrivacyTest(unittest.TestCase):
         self.log = self.base / "logs" / "search-events.jsonl"
         self.git("init", "-q")
         # Tracked mix of public and private names, including case variants.
-        for rel in ("src/ok.go", "src/keep.txt", ".env.local", ".aws/credentials",
-                    ".gnupg/pub", "deep/.QWEN/x.go", "sub/.AWS/key"):
+        for rel in (
+            "src/ok.go",
+            "src/keep.txt",
+            ".env.local",
+            ".aws/credentials",
+            ".gnupg/pub",
+            "deep/.QWEN/x.go",
+            "sub/.AWS/key",
+        ):
             self.write(rel, "content\n")
         self.git("add", "-A")
 
@@ -37,8 +45,9 @@ class SearchPrivacyTest(unittest.TestCase):
         return path
 
     def call(self, mode="files", directory=".", roots=None, log=None, **kw):
-        return search.search(dict(mode=mode, directory=str(directory), **kw),
-                             self.repo, roots or [self.repo], log or self.log)
+        return search.search(
+            dict(mode=mode, directory=str(directory), **kw), self.repo, roots or [self.repo], log or self.log
+        )
 
     def test_protected_work_derivation(self):
         self.assertIsNone(search.protected_work(self.log))
@@ -74,14 +83,12 @@ class SearchPrivacyTest(unittest.TestCase):
 
     def test_private_directory_targets_rejected(self):
         # One spelling per env case family: macOS filesystems are case-insensitive.
-        names = [".SSH", ".Codex", ".QWEN", ".git", ".GNUPG", ".aws",
-                 ".Env", ".env.local"]
+        names = [".SSH", ".Codex", ".QWEN", ".git", ".GNUPG", ".aws", ".Env", ".env.local"]
         for name in names:
             (self.repo / "src" / name).mkdir(exist_ok=True)
             for mode in ("files", "text", "tracked"):
                 kw = {"pattern": "x"} if mode == "text" else {}
-                with self.subTest(name=name, mode=mode), \
-                        patch.object(search, "execute") as execute:
+                with self.subTest(name=name, mode=mode), patch.object(search, "execute") as execute:
                     with self.assertRaises(ValueError):
                         self.call(mode, f"src/{name}", **kw)
                     execute.assert_not_called()
@@ -91,9 +98,16 @@ class SearchPrivacyTest(unittest.TestCase):
             execute.assert_not_called()
 
     def test_files_and_text_exclude_private(self):
-        for rel in (".ssh/id_rsa", ".codex/auth.json", ".env", ".qwen/private.txt",
-                    ".gnupg/untracked.txt", ".aws/untracked/keys.txt",
-                    "src/.ENV.local", "sub/.GIT/config"):
+        for rel in (
+            ".ssh/id_rsa",
+            ".codex/auth.json",
+            ".env",
+            ".qwen/private.txt",
+            ".gnupg/untracked.txt",
+            ".aws/untracked/keys.txt",
+            "src/.ENV.local",
+            "sub/.GIT/config",
+        ):
             self.write(rel, "TOKEN-secret\n")
         self.write("src/new.txt", "public\n")
         files = self.call("files")
@@ -112,8 +126,7 @@ class SearchPrivacyTest(unittest.TestCase):
             "GIT_CONFIG_PARAMETERS": "'core.bare=true'",
             "RIPGREP_CONFIG_PATH": str(self.base / "evil.rgcfg"),
             "MAKEFLAGS": "--evil",
-            "PATH": os.pathsep.join(
-                [str(self.repo / "bin"), "relative-bin", os.environ["PATH"]]),
+            "PATH": os.pathsep.join([str(self.repo / "bin"), "relative-bin", os.environ["PATH"]]),
         }
         real_popen = subprocess.Popen
         seen = {}
@@ -122,8 +135,7 @@ class SearchPrivacyTest(unittest.TestCase):
             seen["env"] = kwargs.get("env")
             return real_popen(*args, **kwargs)
 
-        with patch.dict(os.environ, overrides), \
-                patch.object(search.subprocess, "Popen", side_effect=capture):
+        with patch.dict(os.environ, overrides), patch.object(search.subprocess, "Popen", side_effect=capture):
             result = self.call("tracked", ".")
         env = seen["env"]
         # The inherited GIT_DIR override did not leak, so the search still worked.
@@ -157,11 +169,9 @@ class SearchPrivacyTest(unittest.TestCase):
         alias.mkdir()
         for tool in ("git", "rg"):
             (alias / tool).symlink_to(evil / tool)
-        with patch.dict(os.environ,
-                        {"PATH": os.pathsep.join([str(alias), os.environ["PATH"]])}):
+        with patch.dict(os.environ, {"PATH": os.pathsep.join([str(alias), os.environ["PATH"]])}):
             for mode in ("tracked", "files"):
-                with self.subTest(mode=mode), \
-                        self.assertRaisesRegex(ValueError, "inside the repository"):
+                with self.subTest(mode=mode), self.assertRaisesRegex(ValueError, "inside the repository"):
                     self.call(mode)
         self.assertFalse(marker.exists())
 

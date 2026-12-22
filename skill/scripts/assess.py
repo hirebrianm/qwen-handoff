@@ -12,35 +12,33 @@ bounded to root-level names plus one level of CI workflow file names. A
 Makefile is parsed only when it is a regular non-symlink file within the
 byte limit; symlinks, FIFOs and oversized files are refused, never followed.
 """
+
 import itertools
 import json
 import os
-from pathlib import Path
 import re
 import stat
 import sys
+from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import checkout
 
 MAX_MAKE_BYTES = 64 * 1024
 MAX_WORKFLOWS = 50
-PLAUSIBLE_TARGETS = ("test", "tests", "qa", "check", "checks", "lint", "fmt",
-                     "format", "build", "vet")
+PLAUSIBLE_TARGETS = ("test", "tests", "qa", "check", "checks", "lint", "fmt", "format", "build", "vet")
 TARGET = re.compile(r"(?m)^([A-Za-z0-9][A-Za-z0-9_.-]*):(?!=)")
 INCLUDED = re.compile(r"(?m)^[ \t]*-?include\b")
-MANIFESTS = (("go", ("go.mod",)),
-             ("python", ("pyproject.toml", "setup.py", "setup.cfg",
-                         "requirements.txt", "Pipfile")),
-             ("generic", ("package.json", "Cargo.toml", "Gemfile", "pom.xml",
-                          "build.gradle", "composer.json")))
+MANIFESTS = (
+    ("go", ("go.mod",)),
+    ("python", ("pyproject.toml", "setup.py", "setup.cfg", "requirements.txt", "Pipfile")),
+    ("generic", ("package.json", "Cargo.toml", "Gemfile", "pom.xml", "build.gradle", "composer.json")),
+)
 GUIDANCE = ("AGENTS.md", "CLAUDE.md", "GEMINI.md", "README.md")
-FORMATTERS = (".editorconfig", ".golangci.yml", ".golangci.yaml",
-              "rustfmt.toml", ".clang-format")
+FORMATTERS = (".editorconfig", ".golangci.yml", ".golangci.yaml", "rustfmt.toml", ".clang-format")
 TEST_DIRS = ("tests", "test", "spec")
 CI_FILES = (".gitlab-ci.yml", "Jenkinsfile", ".travis.yml")
-WORKSPACE = (".vscode/settings.json", ".qwen/settings.json", ".devcontainer",
-             ".gitmodules")
+WORKSPACE = (".vscode/settings.json", ".qwen/settings.json", ".devcontainer", ".gitmodules")
 
 
 def _lstat(path):
@@ -53,8 +51,7 @@ def _lstat(path):
 def _read_makefile(path):
     """Return the Makefile text; refuse symlinks, FIFOs and oversized files."""
     info = _lstat(path)
-    if info is not None and (stat.S_ISLNK(info.st_mode)
-                             or not stat.S_ISREG(info.st_mode)):
+    if info is not None and (stat.S_ISLNK(info.st_mode) or not stat.S_ISREG(info.st_mode)):
         raise ValueError(f"refusing non-regular or symlinked Makefile: {path}")
     if info is None or info.st_size > MAX_MAKE_BYTES:
         raise ValueError(f"Makefile must be a regular file within {MAX_MAKE_BYTES} bytes")
@@ -97,8 +94,10 @@ def _workflows(directory, risks):
 
 
 def _indicators(root, risks):
-    indicators = {"ci": {"files": [], "workflows": []},
-                  "make": {"present": False, "targets": [], "plausible": []}}
+    indicators = {
+        "ci": {"files": [], "workflows": []},
+        "make": {"present": False, "targets": [], "plausible": []},
+    }
     for group, names in MANIFESTS:
         indicators[group] = []
         for name in names:
@@ -108,9 +107,9 @@ def _indicators(root, risks):
             elif info is not None:
                 risks.append(f"refusing symlinked or non-regular manifest: {name}")
     for key, names in (("guidance", GUIDANCE), ("formatting", FORMATTERS)):
-        indicators[key] = [n for n in names
-                           if (_i := _lstat(os.path.join(root, n))) is not None
-                           and stat.S_ISREG(_i.st_mode)]
+        indicators[key] = [
+            n for n in names if (_i := _lstat(os.path.join(root, n))) is not None and stat.S_ISREG(_i.st_mode)
+        ]
     indicators["tests"] = []
     for name in TEST_DIRS:
         info = _lstat(os.path.join(root, name))
@@ -118,9 +117,9 @@ def _indicators(root, risks):
             indicators["tests"].append(name)
         elif info is not None:
             risks.append(f"refusing symlinked or non-directory test path: {name}")
-    indicators["ci"]["files"] = [n for n in CI_FILES
-                                 if (_i := _lstat(os.path.join(root, n))) is not None
-                                 and stat.S_ISREG(_i.st_mode)]
+    indicators["ci"]["files"] = [
+        n for n in CI_FILES if (_i := _lstat(os.path.join(root, n))) is not None and stat.S_ISREG(_i.st_mode)
+    ]
     indicators["ci"]["workflows"] = _workflows(root, risks)
     makefile = os.path.join(root, "Makefile")
     if _lstat(makefile) is not None:
@@ -132,11 +131,11 @@ def _indicators(root, risks):
         else:
             targets = [match.group(1) for match in TARGET.finditer(text)]
             indicators["make"]["targets"] = targets
-            indicators["make"]["plausible"] = [t for t in dict.fromkeys(targets)
-                                               if t in PLAUSIBLE_TARGETS]
+            indicators["make"]["plausible"] = [t for t in dict.fromkeys(targets) if t in PLAUSIBLE_TARGETS]
             if INCLUDED.search(text):
-                risks.append("Makefile includes other makefiles; "
-                             "transitive make dependencies were not assessed")
+                risks.append(
+                    "Makefile includes other makefiles; transitive make dependencies were not assessed"
+                )
     return indicators
 
 
@@ -146,11 +145,15 @@ def _suggestions(indicators):
         argv.append(["go", "test", "./..."])
     if indicators["python"]:
         argv.append(["python3", "-m", "pytest"])
-    return {"trusted": False,
-            "note": ("Untrusted argv hints for supervisor review; never an "
-                     "executable approval. Verify every tool and dependency "
-                     "before authorizing a command."),
-            "argv": argv}
+    return {
+        "trusted": False,
+        "note": (
+            "Untrusted argv hints for supervisor review; never an "
+            "executable approval. Verify every tool and dependency "
+            "before authorizing a command."
+        ),
+        "argv": argv,
+    }
 
 
 def _risks(root):
@@ -161,8 +164,9 @@ def _risks(root):
             risks.append(f"refusing symlinked workspace path: {parent.name}")
             continue
         if _lstat(os.path.join(root, name)) is not None:
-            risks.append(f"workspace configuration present: {name}; repository "
-                         "files cannot opt themselves into trust")
+            risks.append(
+                f"workspace configuration present: {name}; repository files cannot opt themselves into trust"
+            )
     return risks
 
 
@@ -175,9 +179,14 @@ def assess(directory):
         raise ValueError("reported checkout root does not contain the directory")
     risks = _risks(root)
     indicators = _indicators(root, risks)
-    return {"version": 1, "identity": identity, "profile": {"version": 1, "identity": identity},
-            "indicators": indicators,
-            "suggestions": _suggestions(indicators), "risks": risks}
+    return {
+        "version": 1,
+        "identity": identity,
+        "profile": {"version": 1, "identity": identity},
+        "indicators": indicators,
+        "suggestions": _suggestions(indicators),
+        "risks": risks,
+    }
 
 
 def main(argv):

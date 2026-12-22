@@ -1,12 +1,13 @@
 """Offline regressions for the portable worker-launch support library."""
+
 import hashlib
 import json
 import os
-from pathlib import Path
 import stat
 import subprocess
 import tempfile
 import unittest
+from pathlib import Path
 from unittest import mock
 
 import checkout
@@ -217,8 +218,14 @@ class RuntimeTest(unittest.TestCase):
     def test_worker_environment_sanitizes_copy_without_global_mutation(self):
         work = self.base / "work"
         batch = self.base / "batch"
-        extra = {"GIT_DIR": "/tmp/evil", "GIT_WORK_TREE": "/tmp/tree", "BASH_ENV": "/b",
-                 "ENV": "/e", "KEEP": "1", "GITDIR": "not-prefixed"}
+        extra = {
+            "GIT_DIR": "/tmp/evil",
+            "GIT_WORK_TREE": "/tmp/tree",
+            "BASH_ENV": "/b",
+            "ENV": "/e",
+            "KEEP": "1",
+            "GITDIR": "not-prefixed",
+        }
         with mock.patch.dict(os.environ, extra):
             env = runtime.worker_environment(work, batch)
             self.assertIsNot(env, os.environ)

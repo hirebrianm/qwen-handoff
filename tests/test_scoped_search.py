@@ -1,10 +1,11 @@
 """Offline regressions for the assignment search boundary. Run with python3 -B."""
+
 import json
-from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 import scoped_search as search
@@ -37,13 +38,24 @@ class SearchTest(unittest.TestCase):
         subprocess.run(["git", *args], cwd=self.repo, check=True)
 
     def call(self, mode="files", directory=".", roots=None, **kw):
-        return search.search(dict(mode=mode, directory=str(directory), **kw),
-                             self.repo, roots or [self.repo], self.log)
+        return search.search(
+            dict(mode=mode, directory=str(directory), **kw), self.repo, roots or [self.repo], self.log
+        )
 
     def test_boundaries(self):
         with patch.object(search, "execute") as execute:
-            for d in ["/", "/Users", "~", Path.home(), "..", self.extra,
-                      "src/escape", "src/../../repo-other", ".qwen", ".git"]:
+            for d in [
+                "/",
+                "/Users",
+                "~",
+                Path.home(),
+                "..",
+                self.extra,
+                "src/escape",
+                "src/../../repo-other",
+                ".qwen",
+                ".git",
+            ]:
                 with self.subTest(d=d), self.assertRaises(ValueError):
                     self.call(directory=d)
             for glob in ["../*", "/**", "!*.go"]:
@@ -92,10 +104,12 @@ class SearchTest(unittest.TestCase):
     def test_retries(self):
         original = search.execute
         for mode in ["files", "tracked", "text"]:
+
             def slow_once(argv, cwd, repo):
                 if runner.call_count == 1:
                     raise TimeoutError
                 return original(argv, cwd, repo)
+
             with patch.object(search, "execute", side_effect=slow_once) as runner:
                 result = self.call(mode, "src", **({"pattern": "."} if mode == "text" else {}))
                 self.assertEqual(runner.call_count, 2)
@@ -112,21 +126,30 @@ class SearchTest(unittest.TestCase):
 
     def test_bounded_stall(self):
         cmd = [sys.executable, "-c", "import time; time.sleep(10)"]
-        with patch.object(search, "TIMEOUT", .1), patch.object(
-                search, "command", return_value=(cmd, self.src)):
+        with (
+            patch.object(search, "TIMEOUT", 0.1),
+            patch.object(search, "command", return_value=(cmd, self.src)),
+        ):
             with self.assertRaisesRegex(ValueError, "timed out"):
                 self.call()
         self.assertEqual(self.edit.read_text(), "existing edit")
-        self.assertEqual([json.loads(line)["action"] for line in self.log.read_text().splitlines()],
-                         ["retry_depth_1", "return_error"])
+        self.assertEqual(
+            [json.loads(line)["action"] for line in self.log.read_text().splitlines()],
+            ["retry_depth_1", "return_error"],
+        )
 
     def test_stdio(self):
         cases = [{"mode": "files", "directory": "/"}, {"mode": "tracked"}]
-        requests = [dict(jsonrpc="2.0", id=i, method="tools/call",
-                         params=dict(name="search", arguments=case)) for i, case in enumerate(cases)]
+        requests = [
+            dict(jsonrpc="2.0", id=i, method="tools/call", params=dict(name="search", arguments=case))
+            for i, case in enumerate(cases)
+        ]
         output = subprocess.check_output(
             [sys.executable, "-I", "-B", search.__file__, self.repo, self.log, self.repo],
-            input="".join(json.dumps(r)+"\n" for r in requests), text=True, timeout=5)
+            input="".join(json.dumps(r) + "\n" for r in requests),
+            text=True,
+            timeout=5,
+        )
         error, success = [json.loads(line)["result"] for line in output.splitlines()]
         self.assertTrue(error["isError"])
         self.assertFalse(success["isError"])
@@ -179,6 +202,7 @@ class DeveloperQATest(unittest.TestCase):
 
     def test_missing_failure_success_stale_and_regression(self):
         import run
+
         state = {}
         with self.assertRaises(run.Stop):
             run.verify_developer_qa(self.receipt, state, 0, self.plan, self.repo)
@@ -202,6 +226,7 @@ class DeveloperQATest(unittest.TestCase):
 
     def test_stdio_formats_only_declared_files_before_qa(self):
         import run
+
         (self.repo / "good").touch()
         target = self.repo / "one.go"
         other = self.repo / "two.go"
@@ -211,8 +236,12 @@ class DeveloperQATest(unittest.TestCase):
         with patch.object(run.Path, "cwd", return_value=self.repo):
             config = json.loads(run.search_config([self.repo], self.log, plan))["mcpServers"]["scoped"]
         req = [{"id": 1, "method": "tools/list"}, dict(self.request, id=2)]
-        output = subprocess.check_output([config["command"], *config["args"]],
-            input="".join(json.dumps(r)+"\n" for r in req), text=True, timeout=10)
+        output = subprocess.check_output(
+            [config["command"], *config["args"]],
+            input="".join(json.dumps(r) + "\n" for r in req),
+            text=True,
+            timeout=10,
+        )
         tools, result = [json.loads(line)["result"] for line in output.splitlines()]
         self.assertEqual([t["name"] for t in tools["tools"]], ["search", "make_qa"])
         self.assertFalse(result["isError"], result)
@@ -230,10 +259,11 @@ class DeveloperQATest(unittest.TestCase):
 
     def test_only_actual_edit_requests_invalidate_last_pass(self):
         import run
+
         for name in ("edit", "write_file", "read_file", "mcp__scoped__make_qa"):
-            msg = {"type":"assistant", "message":{"content":[{"type":"tool_use","name":name}]}}
+            msg = {"type": "assistant", "message": {"content": [{"type": "tool_use", "name": name}]}}
             self.assertEqual(run.requests_edit(msg), name in ("edit", "write_file"))
-        self.assertFalse(run.requests_edit({"type":"assistant","message":None}))
+        self.assertFalse(run.requests_edit({"type": "assistant", "message": None}))
 
 
 if __name__ == "__main__":

@@ -2,6 +2,7 @@
 detection, upgrade with failure injection and interrupted rollback. Every
 case runs against a synthetic checkout in a disposable directory; the real
 source tree is never written to."""
+
 import importlib.util
 import io
 import json
@@ -21,14 +22,24 @@ INSTALL_PY = REPO / "install.py"
 BACKUP = ".qwen-handoff.backup"
 STAGING = ".qwen-handoff.staging"
 MANIFEST = ".qwen-handoff.json"
-REAL_SOURCE_FILES = {"SKILL.md", "VERSION", "agents/openai.yaml",
-                     "references/codex-waiting.md", "references/go.md",
-                     "scripts/assess.py", "scripts/checkout.py",
-                     "scripts/config.py", "scripts/doctor.py",
-                     "scripts/receipts.py", "scripts/retry_guard.py",
-                     "scripts/run.py", "scripts/runtime.py",
-                     "scripts/scoped_search.py", "scripts/validation.py",
-                     "scripts/workspace.py"}
+REAL_SOURCE_FILES = {
+    "SKILL.md",
+    "VERSION",
+    "agents/openai.yaml",
+    "references/codex-waiting.md",
+    "references/go.md",
+    "scripts/assess.py",
+    "scripts/checkout.py",
+    "scripts/config.py",
+    "scripts/doctor.py",
+    "scripts/receipts.py",
+    "scripts/retry_guard.py",
+    "scripts/run.py",
+    "scripts/runtime.py",
+    "scripts/scoped_search.py",
+    "scripts/validation.py",
+    "scripts/workspace.py",
+}
 
 
 def load_install():
@@ -93,8 +104,7 @@ class InstallTest(unittest.TestCase):
         return self.run_cli(["install", "--dest", str(self.dest), "--apply"])
 
     def manifest(self, root=None):
-        return json.loads((root or self.dest).joinpath(MANIFEST)
-                          .read_text())
+        return json.loads((root or self.dest).joinpath(MANIFEST).read_text())
 
     def test_version_flag_prints_skill_version(self):
         code, out, err = self.run_cli(["--version"])
@@ -102,8 +112,7 @@ class InstallTest(unittest.TestCase):
         self.assertEqual(out.strip(), "0.2.0-dev")
 
     def test_version_file_matches_manifest_payload(self):
-        self.assertEqual((REPO / "skill" / "VERSION").read_text().strip(),
-                         "0.2.0-dev")
+        self.assertEqual((REPO / "skill" / "VERSION").read_text().strip(), "0.2.0-dev")
 
     def test_install_requires_apply(self):
         code, out, err = self.run_cli(["install", "--dest", str(self.dest)])
@@ -140,15 +149,13 @@ class InstallTest(unittest.TestCase):
         self.assertIn("absolute", err)
 
     def test_install_rejects_hidden_basename(self):
-        code, _, err = self.run_cli(
-            ["install", "--dest", str(self.home / ".hidden"), "--apply"])
+        code, _, err = self.run_cli(["install", "--dest", str(self.home / ".hidden"), "--apply"])
         self.assertEqual(code, 1)
         self.assertIn("basename", err)
 
     def test_install_rejects_arbitrary_basename(self):
         other = self.home / "other-name"
-        code, _, err = self.run_cli(
-            ["install", "--dest", str(other), "--apply"])
+        code, _, err = self.run_cli(["install", "--dest", str(other), "--apply"])
         self.assertEqual(code, 1)
         self.assertIn("basename", err)
         self.assertFalse(other.exists())
@@ -157,8 +164,7 @@ class InstallTest(unittest.TestCase):
         # normpath would collapse the ".." and turn this into a valid
         # install path; the raw argument must be refused instead.
         sneaky = self.home / "nope" / ".." / "qwen-handoff"
-        code, _, err = self.run_cli(["install", "--dest", str(sneaky),
-                                     "--apply"])
+        code, _, err = self.run_cli(["install", "--dest", str(sneaky), "--apply"])
         self.assertEqual(code, 1)
         self.assertIn("traversal", err)
         self.assertFalse(self.dest.exists())
@@ -168,31 +174,26 @@ class InstallTest(unittest.TestCase):
         real.mkdir(mode=0o700)
         link = self.home / "link"
         link.symlink_to(real)
-        code, _, err = self.run_cli(
-            ["install", "--dest", str(link / "qwen-handoff"), "--apply"])
+        code, _, err = self.run_cli(["install", "--dest", str(link / "qwen-handoff"), "--apply"])
         self.assertEqual(code, 1)
         self.assertIn("symlink component", err)
         self.assertFalse((real / "qwen-handoff").exists())
 
     def test_install_rejects_public_parent(self):
         os.chmod(self.home, 0o755)
-        code, _, err = self.run_cli(["install", "--dest", str(self.dest),
-                                     "--apply"])
+        code, _, err = self.run_cli(["install", "--dest", str(self.dest), "--apply"])
         self.assertEqual(code, 1)
         self.assertIn("private", err)
         self.assertFalse(self.dest.exists())
 
     def test_install_rejects_missing_parent(self):
         missing = self.home / "nope"
-        code, _, err = self.run_cli(["install", "--dest",
-                                     str(missing / "qwen-handoff"), "--apply"])
+        code, _, err = self.run_cli(["install", "--dest", str(missing / "qwen-handoff"), "--apply"])
         self.assertEqual(code, 1)
         self.assertIn("parent directory missing", err)
 
     def test_install_rejects_overlap_with_source(self):
-        code, _, err = self.run_cli(
-            ["install", "--dest", str(self.source.root / "qwen-handoff"),
-             "--apply"])
+        code, _, err = self.run_cli(["install", "--dest", str(self.source.root / "qwen-handoff"), "--apply"])
         self.assertEqual(code, 1)
         self.assertIn("overlaps", err)
 
@@ -200,8 +201,7 @@ class InstallTest(unittest.TestCase):
         inner = self.home / "qwen-handoff"
         inner.mkdir(mode=0o700)
         self.install.SOURCE = inner / "source"
-        code, _, err = self.run_cli(["install", "--dest", str(inner),
-                                     "--apply"])
+        code, _, err = self.run_cli(["install", "--dest", str(inner), "--apply"])
         self.assertEqual(code, 1)
         self.assertIn("overlaps", err)
 
@@ -211,16 +211,14 @@ class InstallTest(unittest.TestCase):
         taken = other / "qwen-handoff"
         taken.mkdir(mode=0o700)
         (taken / "keep.txt").write_text("keep\n")
-        code, _, err = self.run_cli(["install", "--dest", str(taken),
-                                     "--apply"])
+        code, _, err = self.run_cli(["install", "--dest", str(taken), "--apply"])
         self.assertEqual(code, 1)
         self.assertIn("already exists", err)
         self.assertTrue((taken / "keep.txt").exists())
 
     def test_install_refuses_missing_source_file(self):
         (self.source.root / "scripts" / "run.py").unlink()
-        code, _, err = self.run_cli(["install", "--dest", str(self.dest),
-                                     "--apply"])
+        code, _, err = self.run_cli(["install", "--dest", str(self.dest), "--apply"])
         self.assertEqual(code, 1)
         self.assertIn("missing source file", err)
         self.assertFalse(self.dest.exists())
@@ -231,8 +229,7 @@ class InstallTest(unittest.TestCase):
         target = self.source.root / "scripts" / "run.py"
         target.unlink()
         target.symlink_to(outside)
-        code, _, err = self.run_cli(["install", "--dest", str(self.dest),
-                                     "--apply"])
+        code, _, err = self.run_cli(["install", "--dest", str(self.dest), "--apply"])
         self.assertEqual(code, 1)
         self.assertIn("unsafe source file", err)
         self.assertFalse(self.dest.exists())
@@ -244,8 +241,7 @@ class InstallTest(unittest.TestCase):
         scripts = self.source.root / "scripts"
         shutil.rmtree(scripts)
         scripts.symlink_to(outside)
-        code, _, err = self.run_cli(["install", "--dest", str(self.dest),
-                                     "--apply"])
+        code, _, err = self.run_cli(["install", "--dest", str(self.dest), "--apply"])
         self.assertEqual(code, 1)
         self.assertIn("symlinked source directory", err)
         self.assertFalse(self.dest.exists())
@@ -254,23 +250,23 @@ class InstallTest(unittest.TestCase):
         target = self.source.root / "scripts" / "run.py"
         target.unlink()
         os.mkfifo(target)
-        code, _, err = self.run_cli(["install", "--dest", str(self.dest),
-                                     "--apply"])
+        code, _, err = self.run_cli(["install", "--dest", str(self.dest), "--apply"])
         self.assertEqual(code, 1)
         self.assertIn("not regular", err)
         self.assertFalse(self.dest.exists())
 
     def test_install_refuses_foreign_source_owner(self):
-        with patch.object(self.install.os, "geteuid", return_value=os.geteuid() + 1), \
-                redirect_stderr(io.StringIO()) as err, self.assertRaises(SystemExit):
+        with (
+            patch.object(self.install.os, "geteuid", return_value=os.geteuid() + 1),
+            redirect_stderr(io.StringIO()) as err,
+            self.assertRaises(SystemExit),
+        ):
             self.install.check_source()
         self.assertIn("source file must be owned", err.getvalue())
 
     def test_install_refuses_multi_linked_source_file(self):
-        os.link(self.source.root / "scripts" / "run.py",
-                self.source.root / "scripts" / "run.py.dup")
-        code, _, err = self.run_cli(["install", "--dest", str(self.dest),
-                                     "--apply"])
+        os.link(self.source.root / "scripts" / "run.py", self.source.root / "scripts" / "run.py.dup")
+        code, _, err = self.run_cli(["install", "--dest", str(self.dest), "--apply"])
         self.assertEqual(code, 1)
         self.assertIn("single-link", err)
         self.assertFalse(self.dest.exists())
@@ -289,15 +285,14 @@ class InstallTest(unittest.TestCase):
             path = self.dest / name
             self.assertTrue(path.is_file())
             self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
-        self.assertEqual(stat.S_IMODE((self.dest / MANIFEST).stat().st_mode),
-                         0o600)
-        self.assertEqual((self.dest / "scripts" / "run.py").read_text(),
-                         "content of scripts/run.py 0.2.0-dev\n")
+        self.assertEqual(stat.S_IMODE((self.dest / MANIFEST).stat().st_mode), 0o600)
+        self.assertEqual(
+            (self.dest / "scripts" / "run.py").read_text(), "content of scripts/run.py 0.2.0-dev\n"
+        )
 
     def test_install_never_departs_from_explicit_list(self):
         (self.source.root / "scripts" / "__pycache__").mkdir()
-        (self.source.root / "scripts" / "__pycache__" / "run.pyc").write_bytes(
-            b"\x00")
+        (self.source.root / "scripts" / "__pycache__" / "run.pyc").write_bytes(b"\x00")
         (self.source.root / "tests").mkdir()
         (self.source.root / "tests" / "test_secret.py").write_text("secret\n")
         self.apply_install()
@@ -362,8 +357,7 @@ class InstallTest(unittest.TestCase):
         data = json.loads(path.read_text())
         data["files"]["scripts/extra.py"] = "0" * 64
         path.write_text(json.dumps(data))
-        code, _, err = self.run_cli(["uninstall", "--dest", str(self.dest),
-                                     "--apply"])
+        code, _, err = self.run_cli(["uninstall", "--dest", str(self.dest), "--apply"])
         self.assertEqual(code, 1)
         self.assertIn("does not match the known tree", err)
         self.assertTrue(self.dest.exists())
@@ -371,22 +365,19 @@ class InstallTest(unittest.TestCase):
     def test_upgrade_refuses_unrecognized_tree(self):
         self.dest.mkdir(mode=0o700)
         (self.dest / "junk.txt").write_text("not ours\n")
-        code, _, err = self.run_cli(["upgrade", "--dest", str(self.dest),
-                                     "--apply"])
+        code, _, err = self.run_cli(["upgrade", "--dest", str(self.dest), "--apply"])
         self.assertEqual(code, 1)
         self.assertIn("not a recognized", err)
         self.assertTrue((self.dest / "junk.txt").exists())
 
     def test_upgrade_preview_leaves_state_untouched(self):
         self.apply_install()
-        before = sorted(str(p.relative_to(self.dest))
-                        for p in self.dest.rglob("*"))
+        before = sorted(str(p.relative_to(self.dest)) for p in self.dest.rglob("*"))
         self.source.edit(text="upgraded\n")
         code, out, err = self.run_cli(["upgrade", "--dest", str(self.dest)])
         self.assertEqual((code, err), (0, ""))
         self.assertIn("would stage", out)
-        after = sorted(str(p.relative_to(self.dest))
-                       for p in self.dest.rglob("*"))
+        after = sorted(str(p.relative_to(self.dest)) for p in self.dest.rglob("*"))
         self.assertEqual(before, after)
         self.assertIn("0.2.0-dev", (self.dest / "VERSION").read_text())
         self.assertFalse(self.backup.exists())
@@ -395,8 +386,7 @@ class InstallTest(unittest.TestCase):
     def test_upgrade_replaces_tree_and_keeps_backup(self):
         self.apply_install()
         self.source.edit(text="upgraded\n")
-        code, out, err = self.run_cli(["upgrade", "--dest", str(self.dest),
-                                       "--apply"])
+        code, out, err = self.run_cli(["upgrade", "--dest", str(self.dest), "--apply"])
         self.assertEqual((code, err), (0, ""))
         self.assertIn("upgraded", out)
         self.assertIn("previous version kept", out)
@@ -404,8 +394,7 @@ class InstallTest(unittest.TestCase):
         self.assertEqual(stat.S_IMODE(self.backup.stat().st_mode), 0o700)
         self.assertFalse((self.backup / "SKILL.md").exists())
         self.assertTrue((self.backup / "SKILL.saved").is_file())
-        self.assertEqual((self.dest / "scripts" / "run.py").read_text(),
-                         "upgraded\n")
+        self.assertEqual((self.dest / "scripts" / "run.py").read_text(), "upgraded\n")
         self.assertEqual(set(self.manifest()["files"]), REAL_SOURCE_FILES)
         self.assertFalse(self.stage.exists())
 
@@ -413,8 +402,7 @@ class InstallTest(unittest.TestCase):
         self.apply_install()
         self.backup.mkdir(mode=0o700)
         (self.backup / "keep.txt").write_text("keep\n")
-        code, _, err = self.run_cli(["upgrade", "--dest", str(self.dest),
-                                     "--apply"])
+        code, _, err = self.run_cli(["upgrade", "--dest", str(self.dest), "--apply"])
         self.assertEqual(code, 1)
         self.assertIn("clobber", err)
         self.assertTrue((self.backup / "keep.txt").exists())
@@ -424,8 +412,7 @@ class InstallTest(unittest.TestCase):
         self.apply_install()
         self.stage.mkdir(mode=0o700)
         (self.stage / "junk.txt").write_text("junk\n")
-        code, _, err = self.run_cli(["upgrade", "--dest", str(self.dest),
-                                     "--apply"])
+        code, _, err = self.run_cli(["upgrade", "--dest", str(self.dest), "--apply"])
         self.assertEqual(code, 1)
         self.assertIn("not a recognized", err)
         self.assertTrue((self.stage / "junk.txt").exists())
@@ -442,8 +429,7 @@ class InstallTest(unittest.TestCase):
             return original(src, dst)
 
         with patch.object(self.install.os, "rename", side_effect=failing_rename):
-            code, _, err = self.run_cli(["upgrade", "--dest", str(self.dest),
-                                         "--apply"])
+            code, _, err = self.run_cli(["upgrade", "--dest", str(self.dest), "--apply"])
         self.assertEqual(code, 1)
         self.assertIn("previous state restored", err)
         self.assertFalse(self.backup.exists())
@@ -460,8 +446,7 @@ class InstallTest(unittest.TestCase):
         self.assertEqual((code, err), (0, ""))
         self.assertIn("would restore", out)
         self.assertIn("0.2.0-dev", (self.dest / "VERSION").read_text())
-        code, out, err = self.run_cli(["rollback", "--dest", str(self.dest),
-                                       "--apply"])
+        code, out, err = self.run_cli(["rollback", "--dest", str(self.dest), "--apply"])
         self.assertEqual((code, err), (0, ""))
         self.assertIn("rolled back", out)
         self.assertIn("0.2.0-dev", (self.dest / "VERSION").read_text())
@@ -477,8 +462,7 @@ class InstallTest(unittest.TestCase):
         # Simulate an interrupted rollback: the live tree was already set
         # aside as staging and the backup was never moved into place.
         os.rename(self.dest, self.stage)
-        code, out, err = self.run_cli(["rollback", "--dest", str(self.dest),
-                                       "--apply"])
+        code, out, err = self.run_cli(["rollback", "--dest", str(self.dest), "--apply"])
         self.assertEqual((code, err), (0, ""))
         self.assertIn("rolled back", out)
         self.assertTrue((self.dest / "SKILL.md").exists())
@@ -490,8 +474,7 @@ class InstallTest(unittest.TestCase):
 
     def test_rollback_refuses_without_backup(self):
         self.apply_install()
-        code, _, err = self.run_cli(["rollback", "--dest", str(self.dest),
-                                     "--apply"])
+        code, _, err = self.run_cli(["rollback", "--dest", str(self.dest), "--apply"])
         self.assertEqual(code, 1)
         self.assertIn("no backup", err)
 
@@ -500,8 +483,7 @@ class InstallTest(unittest.TestCase):
         self.source.edit(text="upgraded\n")
         self.run_cli(["upgrade", "--dest", str(self.dest), "--apply"])
         (self.backup / "VERSION").write_text("tampered\n")
-        code, _, err = self.run_cli(["rollback", "--dest", str(self.dest),
-                                     "--apply"])
+        code, _, err = self.run_cli(["rollback", "--dest", str(self.dest), "--apply"])
         self.assertEqual(code, 1)
         self.assertIn("tampered", err)
         self.assertIn("0.2.0-dev", (self.dest / "VERSION").read_text())
@@ -517,8 +499,7 @@ class InstallTest(unittest.TestCase):
                 code, _, _ = self.run_cli(["rollback", "--dest", str(self.dest), *flags])
                 self.assertEqual(code, 1)
             rename.assert_not_called()
-        code, _, err = self.run_cli(["rollback", "--dest", str(self.dest),
-                                     "--apply"])
+        code, _, err = self.run_cli(["rollback", "--dest", str(self.dest), "--apply"])
         self.assertEqual(code, 1)
         self.assertIn("backup failed verification", err)
         self.assertIn("0.2.0-dev", (self.dest / "VERSION").read_text())
@@ -539,8 +520,7 @@ class InstallTest(unittest.TestCase):
             return original(src, dst)
 
         with patch.object(self.install.os, "rename", side_effect=failing_rename):
-            code, _, err = self.run_cli(["rollback", "--dest", str(self.dest),
-                                         "--apply"])
+            code, _, err = self.run_cli(["rollback", "--dest", str(self.dest), "--apply"])
         self.assertEqual(code, 1)
         self.assertIn("previous state kept", err)
         # The backup keeps its pre-rollback shape: saved marker back.
@@ -548,8 +528,7 @@ class InstallTest(unittest.TestCase):
         self.assertFalse((self.backup / "SKILL.md").exists())
         # The previous live tree was restored from staging, not the backup.
         self.assertTrue(self.dest.is_dir())
-        self.assertEqual((self.dest / "scripts" / "run.py").read_text(),
-                         "upgraded\n")
+        self.assertEqual((self.dest / "scripts" / "run.py").read_text(), "upgraded\n")
         self.assertFalse(self.stage.exists())
 
     def test_uninstall_removes_only_verified_install(self):
@@ -563,8 +542,7 @@ class InstallTest(unittest.TestCase):
         self.assertEqual((code, err), (0, ""))
         self.assertIn("would remove", out)
         self.assertTrue(self.dest.exists())
-        code, out, err = self.run_cli(["uninstall", "--dest", str(self.dest),
-                                       "--apply"])
+        code, out, err = self.run_cli(["uninstall", "--dest", str(self.dest), "--apply"])
         self.assertEqual((code, err), (0, ""))
         self.assertIn("uninstalled", out)
         self.assertFalse(self.dest.exists())
@@ -575,30 +553,36 @@ class InstallTest(unittest.TestCase):
         self.apply_install()
         stray = self.dest / "stray.txt"
         stray.write_text("not managed\n")
-        code, _, err = self.run_cli(["uninstall", "--dest", str(self.dest),
-                                     "--apply"])
+        code, _, err = self.run_cli(["uninstall", "--dest", str(self.dest), "--apply"])
         self.assertEqual(code, 1)
         self.assertIn("unexpected file", err)
         self.assertTrue(stray.exists())
         self.assertTrue(self.dest.exists())
 
     def test_uninstall_refuses_missing_destination(self):
-        code, _, err = self.run_cli(["uninstall", "--dest", str(self.dest),
-                                     "--apply"])
+        code, _, err = self.run_cli(["uninstall", "--dest", str(self.dest), "--apply"])
         self.assertEqual(code, 1)
         self.assertIn("nothing to uninstall", err)
 
     def test_installer_serializes_concurrent_operations(self):
         holder = subprocess.Popen(
-            [sys.executable, "-I", "-B", "-c",
-             "import fcntl, os, sys\n"
-             "fd = os.open(sys.argv[1], os.O_RDONLY)\n"
-             "fcntl.flock(fd, fcntl.LOCK_EX)\n"
-             "print('locked', flush=True)\n"
-             "sys.stdin.read()\n",
-             str(self.home)],
-            stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE, text=True)
+            [
+                sys.executable,
+                "-I",
+                "-B",
+                "-c",
+                "import fcntl, os, sys\n"
+                "fd = os.open(sys.argv[1], os.O_RDONLY)\n"
+                "fcntl.flock(fd, fcntl.LOCK_EX)\n"
+                "print('locked', flush=True)\n"
+                "sys.stdin.read()\n",
+                str(self.home),
+            ],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
         try:
             self.assertEqual(holder.stdout.readline().strip(), "locked")
             code, _, err = self.apply_install()
@@ -614,20 +598,25 @@ class InstallTest(unittest.TestCase):
         # installer from an owned temporary copy, as required for installation.
         installer = self.base / "install.py"
         shutil.copyfile(INSTALL_PY, installer)
-        shutil.copytree(REPO / "skill", self.base / "skill", symlinks=True,
-                        ignore=shutil.ignore_patterns("__pycache__"))
+        shutil.copytree(
+            REPO / "skill", self.base / "skill", symlinks=True, ignore=shutil.ignore_patterns("__pycache__")
+        )
         result = subprocess.run(
-            [sys.executable, "-I", "-B", str(installer), "install",
-             "--dest", str(self.dest), "--apply"],
-            capture_output=True, text=True, timeout=60)
+            [sys.executable, "-I", "-B", str(installer), "install", "--dest", str(self.dest), "--apply"],
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertTrue((self.dest / "SKILL.md").is_file())
         for name in REAL_SOURCE_FILES:
             self.assertEqual((self.dest / name).read_bytes(), (REPO / "skill" / name).read_bytes())
         result = subprocess.run(
-            [sys.executable, "-I", "-B", str(installer), "status",
-             "--dest", str(self.dest)],
-            capture_output=True, text=True, timeout=60)
+            [sys.executable, "-I", "-B", str(installer), "status", "--dest", str(self.dest)],
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("installed 0.2.0-dev verified", result.stdout)
 

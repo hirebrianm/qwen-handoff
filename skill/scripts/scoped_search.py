@@ -1,15 +1,16 @@
 """Scoped search and optional fixed project validation for a single supervised Qwen pass."""
-from datetime import datetime, timezone
+
 import hashlib
 import json
-import shlex
 import os
-from pathlib import Path
 import selectors
+import shlex
 import shutil
 import subprocess
 import sys
 import time
+from datetime import datetime, timezone
+from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import checkout
@@ -30,7 +31,9 @@ TOOL = {
     ),
     "annotations": {"readOnlyHint": True},
     "inputSchema": {
-        "type": "object", "additionalProperties": False, "required": ["mode"],
+        "type": "object",
+        "additionalProperties": False,
+        "required": ["mode"],
         "properties": {
             "mode": {"type": "string", "enum": ["tracked", "files", "text"]},
             "directory": {"type": "string", "default": "."},
@@ -122,8 +125,7 @@ def tracked_names(result):
         names.pop()  # git -z terminates every name, leaving one empty trailing segment.
     elif truncated and names:
         names.pop()  # The final name was cut mid-byte, so it cannot be reported whole.
-    kept = [name for name in names
-            if not any(private_component(part) for part in name.split("/"))]
+    kept = [name for name in names if not any(private_component(part) for part in name.split("/"))]
     output = "\n".join(kept) or "No matches."
     return output + TRUNCATED if truncated else output
 
@@ -133,10 +135,17 @@ def execute(argv, cwd, repo):
     deadline = time.monotonic() + TIMEOUT
     data = bytearray()
     # Keep the search in the supervisor's process group for STOP and interrupts.
-    with subprocess.Popen(argv, cwd=cwd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                          stderr=subprocess.DEVNULL,
-                          env=subprocess_env(argv[0], repo)) as proc, \
-            selectors.DefaultSelector() as sel:
+    with (
+        subprocess.Popen(
+            argv,
+            cwd=cwd,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            env=subprocess_env(argv[0], repo),
+        ) as proc,
+        selectors.DefaultSelector() as sel,
+    ):
         try:
             sel.register(proc.stdout, selectors.EVENT_READ)
             while True:
@@ -174,8 +183,10 @@ def command(repo, directory, mode, pattern, glob, shallow):
             spec = ":(top,glob)" + prefix + "*"
         else:
             spec = ":(top,literal)" + str(rel) if directory != repo else "."
-        return (["git", "-c", "core.fsmonitor=false", "ls-files", "--cached",
-                 "--full-name", "-z", "--", spec], repo)
+        return (
+            ["git", "-c", "core.fsmonitor=false", "ls-files", "--cached", "--full-name", "-z", "--", spec],
+            repo,
+        )
     argv = ["rg", "--no-config", "--no-follow", "--no-ignore-global", "--no-ignore-parent"]
     if shallow:
         argv += ["--max-depth", "1"]
@@ -205,9 +216,11 @@ def search(args, repo, roots, log):
     if not any(directory.is_relative_to(r) for r in roots):
         raise ValueError("Search denied. Use an authorized directory.")
     directory = canonical_dir(directory)
-    if ((directory in broad_roots() and directory not in roots)
-            or not any(directory.is_relative_to(r) for r in roots)
-            or any(private_component(part) for part in directory.parts)):
+    if (
+        (directory in broad_roots() and directory not in roots)
+        or not any(directory.is_relative_to(r) for r in roots)
+        or any(private_component(part) for part in directory.parts)
+    ):
         raise ValueError("Search denied. Use an authorized directory.")
     work = protected_work(log)
     if work is not None:
@@ -215,8 +228,9 @@ def search(args, repo, roots, log):
         # Supervisor work artifacts, including external portable storage, are never
         # searched or exposed by an ancestor grant. The repository itself is exempt
         # only when the work directory is the filtered .qwen/work location.
-        if ((checkout.touches_tree(directory, work) or checkout.touches_tree(work, directory))
-                and not (directory == repo and work == repo / ".qwen" / "work")):
+        if (checkout.touches_tree(directory, work) or checkout.touches_tree(work, directory)) and not (
+            directory == repo and work == repo / ".qwen" / "work"
+        ):
             raise ValueError("Search denied. The target would expose supervisor work artifacts.")
     for attempt in (1, 2):
         argv, cwd = command(repo, directory, mode, pattern, args.get("glob", ""), attempt == 2)
@@ -224,19 +238,30 @@ def search(args, repo, roots, log):
         try:
             result = execute(argv, cwd, repo)
         except TimeoutError:
-            event = dict(event="search_timeout", timestamp=datetime.now(timezone.utc).isoformat(),
-                         tool=argv[0], mode=mode, directory=str(directory), attempt=attempt,
-                         timeout_s=TIMEOUT, elapsed_s=round(time.monotonic()-started, 3),
-                         action="retry_depth_1" if attempt == 1 else "return_error")
+            event = dict(
+                event="search_timeout",
+                timestamp=datetime.now(timezone.utc).isoformat(),
+                tool=argv[0],
+                mode=mode,
+                directory=str(directory),
+                attempt=attempt,
+                timeout_s=TIMEOUT,
+                elapsed_s=round(time.monotonic() - started, 3),
+                action="retry_depth_1" if attempt == 1 else "return_error",
+            )
             with log.open("a", encoding="utf-8") as out:
                 print(json.dumps(event), file=out)
             continue
         if mode == "tracked":
             result = tracked_names(result)
         if attempt == 2:
-            return "Partial results after timeout. Direct children only. Narrow directory if needed.\n" + result
+            return (
+                "Partial results after timeout. Direct children only. Narrow directory if needed.\n" + result
+            )
         return result
-    raise ValueError("Search and depth-one retry timed out. Preserve edits. Use an exact file or smaller directory.")
+    raise ValueError(
+        "Search and depth-one retry timed out. Preserve edits. Use an exact file or smaller directory."
+    )
 
 
 QA_TOOL = {
@@ -269,11 +294,19 @@ def qa_plan(repo, checks, inspect_first, *, rules=None, bound=None, timeout=120)
         raise ValueError("Use one executable per validation tool")
     if rules is None:
         rules = workspace.policy(workspace.snapshot(repo), [], [])
-    return receipts.bind({
-        "makefile": makefile_id(repo), "files": [f for c in formats for f in c[3:]],
-        "make": make[0][0], "gofmt": formats[0][0] if formats else None,
-        "commands": commands, "rules": rules, "checkout": bound, "timeout": timeout,
-    }, "initial")
+    return receipts.bind(
+        {
+            "makefile": makefile_id(repo),
+            "files": [f for c in formats for f in c[3:]],
+            "make": make[0][0],
+            "gofmt": formats[0][0] if formats else None,
+            "commands": commands,
+            "rules": rules,
+            "checkout": bound,
+            "timeout": timeout,
+        },
+        "initial",
+    )
 
 
 def make_qa(args, repo, log, plan):
@@ -308,16 +341,18 @@ def make_qa(args, repo, log, plan):
         tree = workspace.digest(state)
         return "make qa passed. Run again after any further edits."
     finally:
-        receipts.append(receipt, plan, tree is not None, started,
-                        round(time.monotonic() - started, 3), tree)
+        receipts.append(receipt, plan, tree is not None, started, round(time.monotonic() - started, 3), tree)
         pending.unlink()
 
 
 def respond(request, repo, roots, log, qa=None):
     method = request.get("method")
     if method == "initialize":
-        return {"protocolVersion": request["params"]["protocolVersion"],
-                "serverInfo": {"name": "scoped", "version": "1"}, "capabilities": {"tools": {}}}
+        return {
+            "protocolVersion": request["params"]["protocolVersion"],
+            "serverInfo": {"name": "scoped", "version": "1"},
+            "capabilities": {"tools": {}},
+        }
     if method == "ping":
         return {}
     if method == "tools/list":

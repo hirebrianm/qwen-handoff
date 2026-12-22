@@ -17,6 +17,7 @@ false, ``tree`` null) never raise. This module claims no process isolation
 and cannot detect truncation rollback without external state; the supervisor
 separately checks the last passed timestamp and tree.
 """
+
 import copy
 import hmac
 import json
@@ -30,8 +31,7 @@ EVENT = "developer_qa"
 MAX_EVENTS = 8
 MAX_BYTES = 32 * 1024
 _HEX64 = re.compile(r"[0-9a-f]{64}")
-_KEYS = frozenset({"event", "passed", "started", "elapsed_s", "tree",
-                   "index", "prev", "sig"})
+_KEYS = frozenset({"event", "passed", "started", "elapsed_s", "tree", "index", "prev", "sig"})
 
 
 def bind(plan, attempt):
@@ -56,8 +56,13 @@ def _key_of(plan):
 
 
 def _number(value, name):
-    if isinstance(value, bool) or not isinstance(value, (int, float)) \
-            or value < 0 or value > 1e25 or not math.isfinite(value):
+    if (
+        isinstance(value, bool)
+        or not isinstance(value, (int, float))
+        or value < 0
+        or value > 1e25
+        or not math.isfinite(value)
+    ):
         raise ValueError(f"{name} must be a nonnegative finite number")
 
 
@@ -85,11 +90,13 @@ def _check_file(info):
 
 
 def _signature(key, record, plan):
-    payload = {name: record[name] for name in
-               ("event", "passed", "started", "elapsed_s", "tree")}
-    payload.update(index=record["index"], prev=record["prev"],
-                   attempt=plan.get("attempt"),
-                   plan={k: v for k, v in plan.items() if k != "receipt_key"})
+    payload = {name: record[name] for name in ("event", "passed", "started", "elapsed_s", "tree")}
+    payload.update(
+        index=record["index"],
+        prev=record["prev"],
+        attempt=plan.get("attempt"),
+        plan={k: v for k, v in plan.items() if k != "receipt_key"},
+    )
     message = json.dumps(payload, sort_keys=True, separators=(",", ":"))
     return hmac.digest(key, message.encode("utf-8"), "sha256").hex()
 
@@ -116,8 +123,8 @@ def _parse(text, key, plan):
         if not isinstance(record["index"], int) or isinstance(record["index"], bool):
             raise ValueError(f"index on line {position} must be an int")
         if record["prev"] is not None and (
-                not isinstance(record["prev"], str)
-                or not _HEX64.fullmatch(record["prev"])):
+            not isinstance(record["prev"], str) or not _HEX64.fullmatch(record["prev"])
+        ):
             raise ValueError(f"prev on line {position} must be null or 64 hex characters")
         if not isinstance(record["sig"], str) or not _HEX64.fullmatch(record["sig"]):
             raise ValueError(f"sig on line {position} must be 64 hex characters")
@@ -164,8 +171,9 @@ def append(path, plan, passed, started, elapsed_s, tree):
     key = _key_of(plan)
     _validate(passed, started, elapsed_s, tree)
     try:
-        fd = os.open(os.fspath(path),
-                     os.O_RDWR | os.O_CREAT | os.O_APPEND | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
+        fd = os.open(
+            os.fspath(path), os.O_RDWR | os.O_CREAT | os.O_APPEND | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600
+        )
     except OSError as exc:
         raise ValueError(f"receipt file cannot be opened: {exc}") from None
     try:
@@ -180,12 +188,17 @@ def append(path, plan, passed, started, elapsed_s, tree):
         records = _parse(text, key, plan)
         if len(records) >= MAX_EVENTS:
             raise ValueError(f"receipt file exceeds {MAX_EVENTS} events")
-        record = {"event": EVENT, "passed": passed, "started": started,
-                  "elapsed_s": elapsed_s, "tree": tree, "index": len(records),
-                  "prev": records[-1]["sig"] if records else None}
+        record = {
+            "event": EVENT,
+            "passed": passed,
+            "started": started,
+            "elapsed_s": elapsed_s,
+            "tree": tree,
+            "index": len(records),
+            "prev": records[-1]["sig"] if records else None,
+        }
         record["sig"] = _signature(key, record, plan)
-        line = (json.dumps(record, sort_keys=True, separators=(",", ":"))
-                + "\n").encode("utf-8")
+        line = (json.dumps(record, sort_keys=True, separators=(",", ":")) + "\n").encode("utf-8")
         if len(text.encode("utf-8")) + len(line) > MAX_BYTES:
             raise ValueError(f"receipt file exceeds {MAX_BYTES} bytes")
         if os.write(fd, line) != len(line):

@@ -1,13 +1,14 @@
 """Offline regressions for external profile loading and validation. Run with python3 -B."""
+
 import io
 import json
 import os
 import shutil
 import stat
-from contextlib import redirect_stderr, redirect_stdout
-from pathlib import Path
 import tempfile
 import unittest
+from contextlib import redirect_stderr, redirect_stdout
+from pathlib import Path
 from unittest.mock import patch
 
 import config
@@ -39,18 +40,40 @@ class ProfileTest(unittest.TestCase):
         path.chmod(0o600)
 
     def project(self, **overrides):
-        data = {"version": 1, "identity": {
-            "root": "/srv/demo", "git_dir": "/srv/demo/.git", "common_dir": "/srv/demo/.git",
-            "dev": 1, "ino": 2, "git_dev": 3, "git_ino": 4}}
+        data = {
+            "version": 1,
+            "identity": {
+                "root": "/srv/demo",
+                "git_dir": "/srv/demo/.git",
+                "common_dir": "/srv/demo/.git",
+                "dev": 1,
+                "ino": 2,
+                "git_dev": 3,
+                "git_ino": 4,
+            },
+        }
         data.update(overrides)
         return data
 
     def test_valid_merge(self):
-        self.write_user({"version": 1, "model": "shared-model",
-                         "launcher": "/opt/launcher", "artifact_root": "/shared/artifacts"})
-        self.write_project("demo", self.project(
-            model="project-model", guidance="Run checks before review",
-            checks=[["/usr/bin/make", "check"]], final_checks=[["/usr/bin/make", "qa"]], go=True))
+        self.write_user(
+            {
+                "version": 1,
+                "model": "shared-model",
+                "launcher": "/opt/launcher",
+                "artifact_root": "/shared/artifacts",
+            }
+        )
+        self.write_project(
+            "demo",
+            self.project(
+                model="project-model",
+                guidance="Run checks before review",
+                checks=[["/usr/bin/make", "check"]],
+                final_checks=[["/usr/bin/make", "qa"]],
+                go=True,
+            ),
+        )
         profile = config.load_profile("demo")
         self.assertEqual(profile["version"], 1)
         self.assertEqual(profile["model"], "project-model")
@@ -63,8 +86,9 @@ class ProfileTest(unittest.TestCase):
         self.assertIs(profile["go"], True)
 
     def test_user_defaults_survive_without_override(self):
-        self.write_user({"version": 1, "model": "shared-model", "launcher": "/opt/launcher",
-                         "artifact_root": "/shared"})
+        self.write_user(
+            {"version": 1, "model": "shared-model", "launcher": "/opt/launcher", "artifact_root": "/shared"}
+        )
         self.assertEqual(config.load_profile("demo")["model"], "shared-model")
 
     def test_absent_settings_stay_absent(self):
@@ -75,8 +99,9 @@ class ProfileTest(unittest.TestCase):
     def test_unicode_and_spaces(self):
         guidance = "日本語の指示 — 空白   是有意义\n第二行"
         self.write_user({"version": 1, "model": "model with spaces"})
-        self.write_project("demo", self.project(
-            guidance=guidance, checks=[["/opt/my tools/check", "--flag", "a b"]]))
+        self.write_project(
+            "demo", self.project(guidance=guidance, checks=[["/opt/my tools/check", "--flag", "a b"]])
+        )
         profile = config.load_profile("demo")
         self.assertEqual(profile["guidance"], guidance)
         self.assertEqual(profile["checks"][0][0], "/opt/my tools/check")
@@ -86,12 +111,16 @@ class ProfileTest(unittest.TestCase):
         escaped = json.dumps("ok\ud800tail")
         self.assertEqual(escaped, '"ok\\ud800tail"')
         cases = {
-            "guidance": {"version": 1, "identity": self.project()["identity"],
-                         "guidance": "ok\ud800tail"},
-            "identity-root": {"version": 1, "identity": {
-                **self.project()["identity"], "root": "/srv/\ud800"}},
-            "checks-arg": {"version": 1, "identity": self.project()["identity"],
-                           "checks": [["/bin/check", "ok\ud800tail"]]},
+            "guidance": {"version": 1, "identity": self.project()["identity"], "guidance": "ok\ud800tail"},
+            "identity-root": {
+                "version": 1,
+                "identity": {**self.project()["identity"], "root": "/srv/\ud800"},
+            },
+            "checks-arg": {
+                "version": 1,
+                "identity": self.project()["identity"],
+                "checks": [["/bin/check", "ok\ud800tail"]],
+            },
         }
         for label, payload in cases.items():
             with self.subTest(label):
@@ -99,7 +128,8 @@ class ProfileTest(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "surrogate"):
                     config.load_profile("demo")
         (self.config / "user.json").write_text(
-            json.dumps({"version": 1, "model": "ok\udfff"}), encoding="utf-8")
+            json.dumps({"version": 1, "model": "ok\udfff"}), encoding="utf-8"
+        )
         with self.assertRaisesRegex(ValueError, "surrogate"):
             config.load_profile("demo")
 
@@ -116,8 +146,21 @@ class ProfileTest(unittest.TestCase):
             self.write_project(name, self.project())
             with self.subTest(name=name[:8]):
                 self.assertEqual(config.load_profile(name)["version"], 1)
-        for name in ("", "-demo", "_demo", ".demo", "de/vo", "de\\vo", "de mo",
-                     "de.vo", "x" * 65, "名前", "demo\n", None, 7):
+        for name in (
+            "",
+            "-demo",
+            "_demo",
+            ".demo",
+            "de/vo",
+            "de\\vo",
+            "de mo",
+            "de.vo",
+            "x" * 65,
+            "名前",
+            "demo\n",
+            None,
+            7,
+        ):
             with self.subTest(name=repr(name)):
                 with self.assertRaises(ValueError):
                     config.load_profile(name)
@@ -260,8 +303,7 @@ class ProfileTest(unittest.TestCase):
             "identity-list": {**base, "identity": []},
             "identity-string": {**base, "identity": "identity"},
             "identity-number": {**base, "identity": 7},
-            "identity-missing": {**base, "identity": {k: v for k, v in identity.items()
-                                                      if k != "root"}},
+            "identity-missing": {**base, "identity": {k: v for k, v in identity.items() if k != "root"}},
             "identity-relative": {**base, "identity": {**identity, "root": "relative/path"}},
             "identity-unnormalized": {**base, "identity": {**identity, "root": "/a/../b"}},
             "identity-double-slash": {**base, "identity": {**identity, "root": "//a/b"}},
@@ -319,12 +361,16 @@ class ProfileTest(unittest.TestCase):
             config.load_profile("demo")
 
     def test_settings_are_not_executed_or_resolved(self):
-        self.write_project("demo", self.project(
-            launcher="/nonexistent/launcher",
-            artifact_root="/nonexistent/artifacts",
-            checks=[["/nonexistent/check", "arg"]],
-            final_checks=[["/nonexistent/final"]],
-            guidance="/nonexistent/guidance"))
+        self.write_project(
+            "demo",
+            self.project(
+                launcher="/nonexistent/launcher",
+                artifact_root="/nonexistent/artifacts",
+                checks=[["/nonexistent/check", "arg"]],
+                final_checks=[["/nonexistent/final"]],
+                guidance="/nonexistent/guidance",
+            ),
+        )
         profile = config.load_profile("demo")
         self.assertEqual(profile["launcher"], "/nonexistent/launcher")
         self.assertEqual(profile["artifact_root"], "/nonexistent/artifacts")
@@ -357,11 +403,12 @@ class InitTest(unittest.TestCase):
     def test_preview_changes_nothing(self):
         code, out, err = self.run_init("--init")
         self.assertEqual((code, err), (0, ""))
-        for line in ("would create .config as a 0700 directory",
-                     "would create .config/qwen-handoff as a 0700 directory",
-                     "would create .config/qwen-handoff/projects as a 0700 directory",
-                     'would create .config/qwen-handoff/user.json as a 0600 file '
-                     'containing {"version": 1}'):
+        for line in (
+            "would create .config as a 0700 directory",
+            "would create .config/qwen-handoff as a 0700 directory",
+            "would create .config/qwen-handoff/projects as a 0700 directory",
+            'would create .config/qwen-handoff/user.json as a 0600 file containing {"version": 1}',
+        ):
             self.assertIn(line, out)
         for path in (*self.tree()[:2], self.home / ".config"):
             self.assertFalse(path.exists())
@@ -437,8 +484,11 @@ class InitTest(unittest.TestCase):
         self.assertIn("usage:", err)
 
     def test_only_init_and_apply_flags_exist(self):
-        for flags in (["--init", "--profile", "demo"], ["--init", "--root", str(self.home)],
-                      ["--init", "--config", str(self.home)]):
+        for flags in (
+            ["--init", "--profile", "demo"],
+            ["--init", "--root", str(self.home)],
+            ["--init", "--config", str(self.home)],
+        ):
             with self.subTest(flags=flags):
                 code, _, err = self.run_init(*flags)
                 self.assertEqual(code, 2)

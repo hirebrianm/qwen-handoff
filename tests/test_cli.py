@@ -1,19 +1,19 @@
 """Exercise the real runner in a disposable project with a synthetic client."""
+
 import fcntl
 import hashlib
 import json
 import os
-from pathlib import Path
 import shlex
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 
 import checkout
 import run
-
 
 WORKER = """
 import json
@@ -89,19 +89,29 @@ class RunnerTest(unittest.TestCase):
         self.brief = self.home / "brief"
         self.brief.write_text("Update the value in example.py.")
         self.skill = self.home / "relocated skill"
-        shutil.copytree(Path(run.__file__).resolve().parents[1], self.skill,
-                        ignore=shutil.ignore_patterns("__pycache__"))
+        shutil.copytree(
+            Path(run.__file__).resolve().parents[1], self.skill, ignore=shutil.ignore_patterns("__pycache__")
+        )
         tools = self.home / "bin"
         tools.mkdir()
         self.tools = tools
         for name in ("git", "make", "gofmt", "rg"):
             (tools / name).symlink_to(Path(shutil.which(name)).absolute())
-        self.env = dict(HOME=str(self.home), PATH=str(tools), TMPDIR=str(self.home),
-                        GIT_CONFIG_NOSYSTEM="1", GIT_ALLOW_PROTOCOL="")
+        self.env = dict(
+            HOME=str(self.home),
+            PATH=str(tools),
+            TMPDIR=str(self.home),
+            GIT_CONFIG_NOSYSTEM="1",
+            GIT_ALLOW_PROTOCOL="",
+        )
         client = tools / "qwen-project"
-        client.write_text("#!/bin/sh\nexport HANDOFF_LAUNCHER=\"$0\"\nexec "
-                          + shlex.quote(sys.executable)
-                          + " -I -B -c " + shlex.quote(WORKER) + ' "$@"\n')
+        client.write_text(
+            '#!/bin/sh\nexport HANDOFF_LAUNCHER="$0"\nexec '
+            + shlex.quote(sys.executable)
+            + " -I -B -c "
+            + shlex.quote(WORKER)
+            + ' "$@"\n'
+        )
         client.chmod(0o700)
         # Portable mode selects qwen on PATH; reuse the same synthetic worker.
         (tools / "qwen").symlink_to(client)
@@ -109,8 +119,7 @@ class RunnerTest(unittest.TestCase):
         self.edit.write_text("value = 1\n")
         self.git("init", "-q", "-b", "main")
         self.git("add", "example.py")
-        self.git("-c", "user.name=Test", "-c", "user.email=test@example.invalid",
-                 "commit", "-qm", "fixture")
+        self.git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "fixture")
         self.edit.write_text("existing work\n")
         self.model = ["--model", "synthetic"]
         self.check = ["--final-check", "git diff --check"]
@@ -123,9 +132,21 @@ class RunnerTest(unittest.TestCase):
         sub = self.repo / "nested"
         sub.mkdir(exist_ok=True)
         process = subprocess.run(
-            [sys.executable, "-I", "-B", self.skill / "scripts/run.py", self.brief,
-             *(["--legacy-launcher"] if legacy else []), *args],
-            cwd=sub, env=self.env, text=True, capture_output=True, timeout=8)
+            [
+                sys.executable,
+                "-I",
+                "-B",
+                self.skill / "scripts/run.py",
+                self.brief,
+                *(["--legacy-launcher"] if legacy else []),
+                *args,
+            ],
+            cwd=sub,
+            env=self.env,
+            text=True,
+            capture_output=True,
+            timeout=8,
+        )
         self.assertEqual(process.returncode, code, process.stderr + process.stdout)
         if not process.stdout:
             return process.stderr
@@ -133,7 +154,8 @@ class RunnerTest(unittest.TestCase):
 
     def digest(self, identity):
         return hashlib.sha256(
-            json.dumps(identity, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+            json.dumps(identity, sort_keys=True, separators=(",", ":")).encode()
+        ).hexdigest()
 
     def profile_dirs(self):
         root = self.home / ".config" / "qwen-handoff"
@@ -155,8 +177,9 @@ class RunnerTest(unittest.TestCase):
         self.assertIsNone(shutil.which("qwen"))
         self.assertIsNone(shutil.which("qwen-project"))
         self.assertEqual(Path.home(), Path(tempfile.gettempdir()))
-        self.assertEqual(Path(run.__file__).resolve().parent,
-                         Path(__file__).resolve().parents[1] / "skill/scripts")
+        self.assertEqual(
+            Path(run.__file__).resolve().parent, Path(__file__).resolve().parents[1] / "skill/scripts"
+        )
 
     def test_generic_handoff_from_nested_directory(self):
         event = self.invoke(*self.model, *self.check, "--unit", "value")
@@ -174,26 +197,40 @@ class RunnerTest(unittest.TestCase):
         self.assertNotRegex(
             prompt.replace(str(self.home), ""),
             r"(?i)\bgo\b|gofmt|go/types|receiver semantics|unloaded imports|"
-            r"assignment certainty|report-wide|complexity|make_qa|100K|150K")
+            r"assignment certainty|report-wide|complexity|make_qa|100K|150K",
+        )
         args = json.loads((self.repo / "worker.json").read_text())
         self.assertEqual(args[args.index("--model") + 1], "synthetic")
         self.assertIn("stream-json", args)
         self.assertIn("--include-partial-messages", args)
-        self.assertIn("run_shell_command", [args[i+1] for i, a in enumerate(args) if a == "--exclude-tools"])
-        self.assertCountEqual([args[i+1] for i, a in enumerate(args) if a == "--allowed-tools"],
-                              ["read_file", "edit", "write_file", "mcp__scoped__search"])
+        self.assertIn(
+            "run_shell_command", [args[i + 1] for i, a in enumerate(args) if a == "--exclude-tools"]
+        )
+        self.assertCountEqual(
+            [args[i + 1] for i, a in enumerate(args) if a == "--allowed-tools"],
+            ["read_file", "edit", "write_file", "mcp__scoped__search"],
+        )
 
     def test_portable_excludes_implicit_client_tools(self):
         (self.repo / "Makefile").write_text("qa:\n\t@echo tested >> checks\n")
         self.invoke(*self.model, "--final-check", "make qa", scenario="qa", legacy=False)
         args = json.loads((self.repo / "worker.json").read_text())
-        excluded = {args[i+1] for i, arg in enumerate(args) if arg == "--exclude-tools"}
-        implicit = {"get_goal", "update_goal", "tool_search", "report_findings",
-                    "record_artifact", "prune_tool_result", "list_agents", "task_stop"}
+        excluded = {args[i + 1] for i, arg in enumerate(args) if arg == "--exclude-tools"}
+        implicit = {
+            "get_goal",
+            "update_goal",
+            "tool_search",
+            "report_findings",
+            "record_artifact",
+            "prune_tool_result",
+            "list_agents",
+            "task_stop",
+        }
         self.assertFalse(implicit - excluded, implicit - excluded)
-        allowed = {args[i+1] for i, arg in enumerate(args) if arg == "--allowed-tools"}
-        self.assertEqual(allowed, {"read_file", "edit", "write_file", "mcp__scoped__search",
-                                   "mcp__scoped__make_qa"})
+        allowed = {args[i + 1] for i, arg in enumerate(args) if arg == "--allowed-tools"}
+        self.assertEqual(
+            allowed, {"read_file", "edit", "write_file", "mcp__scoped__search", "mcp__scoped__make_qa"}
+        )
         self.assertTrue(excluded.isdisjoint(allowed | {"structured_output"}))
 
     def test_go_is_explicit_and_does_not_authorize_formatting(self):
@@ -222,8 +259,12 @@ class RunnerTest(unittest.TestCase):
         self.assertNotIn("mcp__scoped__make_qa", (self.repo / "worker.json").read_text())
 
     def test_missing_model_or_qa_refused_before_launch(self):
-        for args in (self.check, ["--model", " ", *self.check], self.model,
-                     [*self.model, "--inspect-first", *self.check]):
+        for args in (
+            self.check,
+            ["--model", " ", *self.check],
+            self.model,
+            [*self.model, "--inspect-first", *self.check],
+        ):
             with self.subTest(args=args):
                 self.assertIn("error:", self.invoke(*args, code=2))
         self.assertFalse((self.repo / "worker.json").exists())
@@ -237,9 +278,13 @@ class RunnerTest(unittest.TestCase):
         self.assertFalse((self.repo / "worker.json").exists())
 
     def test_attention_preserves_partial_edits_and_skips_repair(self):
-        for scenario, reason in [("blocked", "developer blocked"), ("incomplete", "incomplete"),
-                                 ("stop", "stop requested"), ("branch", "HEAD or branch"),
-                                 ("head", "HEAD or branch")]:
+        for scenario, reason in [
+            ("blocked", "developer blocked"),
+            ("incomplete", "incomplete"),
+            ("stop", "stop requested"),
+            ("branch", "HEAD or branch"),
+            ("head", "HEAD or branch"),
+        ]:
             with self.subTest(scenario=scenario):
                 self.edit.write_text("existing work\n")
                 event = self.invoke(*self.model, *self.check, scenario=scenario, code=1)
@@ -252,8 +297,7 @@ class RunnerTest(unittest.TestCase):
 
     def test_portable_default_artifacts_and_model(self):
         identity = checkout.identify(self.repo)
-        self.profile(model="profile-model",
-                     final_checks=[[str(self.tools / "git"), "diff", "--check"]])
+        self.profile(model="profile-model", final_checks=[[str(self.tools / "git"), "diff", "--check"]])
         event = self.invoke("--profile", "demo", legacy=False)
         self.assertEqual(event["event"], "review")
         self.assertTrue(event["qa_passed"])
@@ -280,8 +324,11 @@ class RunnerTest(unittest.TestCase):
     def test_portable_artifact_root_is_created_private(self):
         identity = checkout.identify(self.repo)
         root = self.home / "external artifacts"
-        self.profile(model="profile-model", artifact_root=str(root),
-                     final_checks=[[str(self.tools / "git"), "diff", "--check"]])
+        self.profile(
+            model="profile-model",
+            artifact_root=str(root),
+            final_checks=[[str(self.tools / "git"), "diff", "--check"]],
+        )
         event = self.invoke("--profile", "demo", legacy=False)
         self.assertEqual(event["event"], "review")
         work = root / self.digest(identity)
@@ -293,8 +340,12 @@ class RunnerTest(unittest.TestCase):
         self.assertFalse((self.home / ".local").exists())
 
     def test_portable_model_override_and_profile_guidance_go(self):
-        self.profile(model="profile-model", guidance="Follow the demo guidance.", go=True,
-                     final_checks=[[str(self.tools / "git"), "diff", "--check"]])
+        self.profile(
+            model="profile-model",
+            guidance="Follow the demo guidance.",
+            go=True,
+            final_checks=[[str(self.tools / "git"), "diff", "--check"]],
+        )
         self.invoke("--profile", "demo", legacy=False)
         args = json.loads((self.repo / "worker.json").read_text())
         self.assertEqual(args[args.index("--model") + 1], "profile-model")
@@ -310,18 +361,22 @@ class RunnerTest(unittest.TestCase):
         alt.mkdir()
         launcher = alt / "qwen-portal"
         launcher.symlink_to(self.tools / "qwen-project")
-        self.profile(model="profile-model", launcher=str(launcher),
-                     final_checks=[[str(self.tools / "git"), "diff", "--check"]])
+        self.profile(
+            model="profile-model",
+            launcher=str(launcher),
+            final_checks=[[str(self.tools / "git"), "diff", "--check"]],
+        )
         self.invoke("--profile", "demo", legacy=False)
         env = json.loads((self.repo / "worker-env.json").read_text())
         self.assertEqual(env["HANDOFF_LAUNCHER"], str(launcher))
 
     def test_portable_qa_profile_argv_reaches_worker_and_supervisor(self):
         (self.repo / "Makefile").write_text("qa:\n\t@echo tested >> checks\n")
-        self.profile(model="profile-model",
-                     checks=[[str(self.tools / "git"), "diff", "--check"]],
-                     final_checks=[[str(self.tools / "make"), "qa"],
-                                   ["/bin/echo", "kept  exactly"]])
+        self.profile(
+            model="profile-model",
+            checks=[[str(self.tools / "git"), "diff", "--check"]],
+            final_checks=[[str(self.tools / "make"), "qa"], ["/bin/echo", "kept  exactly"]],
+        )
         event = self.invoke("--profile", "demo", scenario="qa", legacy=False)
         self.assertEqual(event["event"], "review")
         self.assertEqual(event["developer_qa_runs"], 1)
@@ -334,60 +389,72 @@ class RunnerTest(unittest.TestCase):
         self.assertIn("mcp__scoped__make_qa", (self.repo / "worker.json").read_text())
 
     def test_checkout_on_path_refused_even_with_absolute_plan(self):
-        self.profile(model="synthetic", launcher=str(self.tools / "qwen"),
-                     final_checks=[[str(self.tools / "git"), "diff", "--check"]])
+        self.profile(
+            model="synthetic",
+            launcher=str(self.tools / "qwen"),
+            final_checks=[[str(self.tools / "git"), "diff", "--check"]],
+        )
         alias = self.home / "alias"
         alias.symlink_to(self.repo)
         for entry in (self.repo, alias / "bin"):
             with self.subTest(entry=entry):
                 self.env["PATH"] = os.pathsep.join(map(str, (self.tools, entry)))
-                self.assertIn("PATH must exclude the checkout",
-                              self.invoke("--profile", "demo", legacy=False, code=2))
+                self.assertIn(
+                    "PATH must exclude the checkout", self.invoke("--profile", "demo", legacy=False, code=2)
+                )
         self.assertFalse((self.repo / "worker.json").exists())
 
     def test_portable_profile_owns_launcher_and_commands(self):
         self.profile(model="profile-model")
-        for extra in (["--launcher", str(self.tools / "qwen")], ["--check", "git status"],
-                      ["--final-check", "git status"], ["--legacy-launcher"]):
+        for extra in (
+            ["--launcher", str(self.tools / "qwen")],
+            ["--check", "git status"],
+            ["--final-check", "git status"],
+            ["--legacy-launcher"],
+        ):
             with self.subTest(extra=extra):
-                self.assertIn("a profile owns launcher and validation commands",
-                              self.invoke("--profile", "demo", *extra, code=2, legacy=False))
+                self.assertIn(
+                    "a profile owns launcher and validation commands",
+                    self.invoke("--profile", "demo", *extra, code=2, legacy=False),
+                )
         self.assertFalse((self.repo / "worker.json").exists())
 
     def test_portable_refuses_missing_model_and_executables(self):
         checks = [[str(self.tools / "git"), "diff", "--check"]]
         self.profile(final_checks=checks)
-        self.assertIn("specify a nonempty --model",
-                      self.invoke("--profile", "demo", code=2, legacy=False))
-        self.profile(model="profile-model", launcher=str(self.home / "missing launcher"),
-                     final_checks=checks)
-        self.assertIn("executable cannot be inspected",
-                      self.invoke("--profile", "demo", code=2, legacy=False))
-        self.profile(model="profile-model", checks=[[str(self.home / "missing tool"), "qa"]],
-                     final_checks=checks)
-        self.assertIn("executable cannot be inspected",
-                      self.invoke("--profile", "demo", code=2, legacy=False))
+        self.assertIn("specify a nonempty --model", self.invoke("--profile", "demo", code=2, legacy=False))
+        self.profile(model="profile-model", launcher=str(self.home / "missing launcher"), final_checks=checks)
+        self.assertIn(
+            "executable cannot be inspected", self.invoke("--profile", "demo", code=2, legacy=False)
+        )
+        self.profile(
+            model="profile-model", checks=[[str(self.home / "missing tool"), "qa"]], final_checks=checks
+        )
+        self.assertIn(
+            "executable cannot be inspected", self.invoke("--profile", "demo", code=2, legacy=False)
+        )
         self.assertFalse((self.repo / "worker.json").exists())
 
     def test_portable_refuses_mismatched_identity_before_launch(self):
         stale = checkout.identify(self.repo)
         stale["ino"] += 1
-        self.profile(name="stale", identity=stale, model="profile-model",
-                     final_checks=[[str(self.tools / "git"), "diff", "--check"]])
-        self.assertIn("identity does not match",
-                      self.invoke("--profile", "stale", code=2, legacy=False))
+        self.profile(
+            name="stale",
+            identity=stale,
+            model="profile-model",
+            final_checks=[[str(self.tools / "git"), "diff", "--check"]],
+        )
+        self.assertIn("identity does not match", self.invoke("--profile", "stale", code=2, legacy=False))
         self.assertFalse((self.repo / "worker.json").exists())
 
     def test_portable_root_lock_beats_alternate_profile_and_artifact_root(self):
         checks = [[str(self.tools / "git"), "diff", "--check"]]
         external = self.home / "external artifacts"
-        self.profile(name="demo2", model="profile-model", artifact_root=str(external),
-                     final_checks=checks)
+        self.profile(name="demo2", model="profile-model", artifact_root=str(external), final_checks=checks)
         fd = os.open(self.repo, os.O_RDONLY | os.O_DIRECTORY)
         fcntl.flock(fd, fcntl.LOCK_EX)
         try:
-            self.assertIn("already locked",
-                          self.invoke("--profile", "demo2", code=2, legacy=False))
+            self.assertIn("already locked", self.invoke("--profile", "demo2", code=2, legacy=False))
         finally:
             os.close(fd)
         self.assertFalse(external.exists())
@@ -397,39 +464,48 @@ class RunnerTest(unittest.TestCase):
         self.profile_dirs()
         decoy = self.repo / ".config" / "qwen-handoff" / "projects"
         decoy.mkdir(parents=True)
-        (decoy / "demo.json").write_text(json.dumps(
-            dict(version=1, identity=checkout.identify(self.repo), model="checkout-model",
-                 final_checks=[[str(self.tools / "git"), "diff", "--check"]])))
-        self.assertIn("project profile is missing",
-                      self.invoke("--profile", "demo", code=2, legacy=False))
-        self.profile(model="home-model",
-                     final_checks=[[str(self.tools / "git"), "diff", "--check"]])
+        (decoy / "demo.json").write_text(
+            json.dumps(
+                dict(
+                    version=1,
+                    identity=checkout.identify(self.repo),
+                    model="checkout-model",
+                    final_checks=[[str(self.tools / "git"), "diff", "--check"]],
+                )
+            )
+        )
+        self.assertIn("project profile is missing", self.invoke("--profile", "demo", code=2, legacy=False))
+        self.profile(model="home-model", final_checks=[[str(self.tools / "git"), "diff", "--check"]])
         self.invoke("--profile", "demo", legacy=False)
         args = json.loads((self.repo / "worker.json").read_text())
         self.assertEqual(args[args.index("--model") + 1], "home-model")
 
     def test_receipt_failures_block_review(self):
         (self.repo / "Makefile").write_text("qa:\n\t@echo tested >> checks\n")
-        for scenario, reason in [("stale", "stale after workspace changes"),
-                                 ("tamper", "does not verify"), ("replace", "malformed receipt"),
-                                 ("pending", "validation interrupted")]:
+        for scenario, reason in [
+            ("stale", "stale after workspace changes"),
+            ("tamper", "does not verify"),
+            ("replace", "malformed receipt"),
+            ("pending", "validation interrupted"),
+        ]:
             with self.subTest(scenario=scenario):
                 (self.repo / "checks").unlink(missing_ok=True)
-                event = self.invoke(*self.model, "--final-check", "make qa",
-                                    scenario=scenario, code=1, legacy=False)
+                event = self.invoke(
+                    *self.model, "--final-check", "make qa", scenario=scenario, code=1, legacy=False
+                )
                 self.assertEqual(event["event"], "attention")
                 self.assertIn("invalid developer evidence", event["reason"])
                 self.assertIn(reason, event["reason"])
                 self.assertEqual(event["checks_passed"], 0)
                 self.assertEqual(event["repairs"], 0)
                 self.assertEqual((self.repo / "checks").read_text().splitlines(), ["tested"])
-                self.assertEqual(self.edit.read_text(),
-                                 "value = 3\n" if scenario == "stale" else "value = 2\n")
+                self.assertEqual(
+                    self.edit.read_text(), "value = 3\n" if scenario == "stale" else "value = 2\n"
+                )
 
     def test_qa_plan_key_stays_out_of_argv_and_is_removed(self):
         (self.repo / "Makefile").write_text("qa:\n\t@echo tested >> checks\n")
-        event = self.invoke(*self.model, "--final-check", "make qa", scenario="qa",
-                            code=0, legacy=False)
+        event = self.invoke(*self.model, "--final-check", "make qa", scenario="qa", code=0, legacy=False)
         self.assertEqual(event["developer_qa_runs"], 1)
         self.assertEqual(list(Path(event["dir"]).glob("*.plan")), [])
         self.assertNotIn("receipt_key", (self.repo / "worker.json").read_text())
@@ -440,8 +516,9 @@ class RunnerTest(unittest.TestCase):
         cases = [("infra", []), ("mk", []), ("protect", ["--protect", "deploy.txt"])]
         for scenario, extra in cases:
             with self.subTest(scenario=scenario):
-                event = self.invoke(*self.model, "--final-check", "make qa", *extra,
-                                    scenario=scenario, code=1, legacy=False)
+                event = self.invoke(
+                    *self.model, "--final-check", "make qa", *extra, scenario=scenario, code=1, legacy=False
+                )
                 self.assertEqual(event["event"], "attention")
                 self.assertIn("validation infrastructure changed", event["reason"])
                 self.assertEqual(event["checks_passed"], 0)
@@ -450,26 +527,39 @@ class RunnerTest(unittest.TestCase):
                 self.assertEqual(self.edit.read_text(), "value = 2\n")
 
     def test_allow_edit_exact_paths_scope_writes(self):
-        allowed = ["--allow-edit", "example.py", "--allow-edit", "worker.json",
-                   "--allow-edit", "worker-env.json", "--allow-edit", "prompt",
-                   "--allow-edit", "scenario"]
-        event = self.invoke(*self.model, *self.check, "--allow-edit", "example.py",
-                            code=1, legacy=False)
+        allowed = [
+            "--allow-edit",
+            "example.py",
+            "--allow-edit",
+            "worker.json",
+            "--allow-edit",
+            "worker-env.json",
+            "--allow-edit",
+            "prompt",
+            "--allow-edit",
+            "scenario",
+        ]
+        event = self.invoke(*self.model, *self.check, "--allow-edit", "example.py", code=1, legacy=False)
         self.assertEqual(event["event"], "attention")
         self.assertIn("change outside assigned paths", event["reason"])
         self.assertEqual(event["checks_passed"], 0)
         self.assertEqual(self.edit.read_text(), "value = 2\n")
-        event = self.invoke(*self.model, *self.check, *allowed, "--allow-edit", "example.py",
-                            code=0, legacy=False)
+        event = self.invoke(
+            *self.model, *self.check, *allowed, "--allow-edit", "example.py", code=0, legacy=False
+        )
         self.assertEqual(event["event"], "review")
         self.assertTrue(event["qa_passed"])
         self.assertEqual(event["checks_passed"], 1)
 
     def test_noisy_check_hits_wall_clock_deadline(self):
-        noisy = shlex.join([sys.executable, "-c",
-                            "import time\nfor i in range(600):\n    print(i,flush=True)\n    time.sleep(0.05)"])
-        event = self.invoke(*self.model, "--check-timeout", "1", "--final-check", noisy,
-                            code=1, legacy=False)
+        noisy = shlex.join(
+            [
+                sys.executable,
+                "-c",
+                "import time\nfor i in range(600):\n    print(i,flush=True)\n    time.sleep(0.05)",
+            ]
+        )
+        event = self.invoke(*self.model, "--check-timeout", "1", "--final-check", noisy, code=1, legacy=False)
         self.assertEqual(event["event"], "attention")
         self.assertIn("independent validation deadline", event["reason"])
         self.assertIn("1\n", (Path(event["dir"]) / "check-1-1-1.log").read_text())

@@ -13,6 +13,7 @@ validation-infrastructure subset used by receipts and out-of-scope reports;
 comparing protected views with ``changes`` tracks protected-file additions
 and deletions.
 """
+
 import hashlib
 import json
 import os
@@ -26,8 +27,7 @@ MAX_SECONDS = 15.0
 
 PROTECTED_NAMES = ("Makefile", "GNUmakefile", "makefile", ".gitmodules")
 PROTECTED_SUFFIXES = (".mk", ".mak")
-PROTECTED_ROOT = ("pyproject.toml", "go.mod", "go.sum", "package.json",
-                  ".qwen/settings.json")
+PROTECTED_ROOT = ("pyproject.toml", "go.mod", "go.sum", "package.json", ".qwen/settings.json")
 
 
 def _ident(kind, mode, data):
@@ -42,8 +42,7 @@ def digest(state):
 
 def changes(before, after):
     """Sorted relative paths added, deleted or altered between snapshots."""
-    return sorted(path for path in set(before) | set(after)
-                  if before.get(path) != after.get(path))
+    return sorted(path for path in set(before) | set(after) if before.get(path) != after.get(path))
 
 
 def protected(state, extra=()):
@@ -54,6 +53,7 @@ def protected(state, extra=()):
     ``go.sum``, ``package.json`` and ``.qwen/settings.json``, plus the exact
     additional relative paths given in ``extra``.
     """
+
     # Freeze all spelling variants conservatively, without widening edit scope.
     def key(name):
         return unicodedata.normalize("NFC", name).casefold()
@@ -63,8 +63,11 @@ def protected(state, extra=()):
     result = {}
     for rel, ident in state.items():
         normalized = key(rel)
-        if (normalized in exact or os.path.basename(normalized) in names
-                or normalized.endswith(PROTECTED_SUFFIXES)):
+        if (
+            normalized in exact
+            or os.path.basename(normalized) in names
+            or normalized.endswith(PROTECTED_SUFFIXES)
+        ):
             result[rel] = ident
     return result
 
@@ -74,8 +77,7 @@ def _walk_error(error):
 
 
 def _stamp(info):
-    return (info.st_dev, info.st_ino, info.st_size, info.st_mode,
-            info.st_mtime_ns, info.st_ctime_ns)
+    return (info.st_dev, info.st_ino, info.st_size, info.st_mode, info.st_mtime_ns, info.st_ctime_ns)
 
 
 def snapshot(root):
@@ -98,7 +100,8 @@ def snapshot(root):
     flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
     try:
         for dirpath, dirnames, filenames, fd in os.fwalk(
-                top, topdown=True, follow_symlinks=False, onerror=_walk_error):
+            top, topdown=True, follow_symlinks=False, onerror=_walk_error
+        ):
             if time.monotonic() > deadline:
                 raise ValueError(f"snapshot exceeded {MAX_SECONDS:g}s deadline")
             base = os.path.relpath(dirpath, top).replace(os.sep, "/")
@@ -113,8 +116,7 @@ def snapshot(root):
                     raise ValueError(f"snapshot exceeded {MAX_ENTRIES} entries")
                 if stat.S_ISLNK(info.st_mode):
                     target = os.readlink(name, dir_fd=fd)
-                    state[rel] = _ident("symlink", info.st_mode & 0o7777,
-                                        os.fsencode(target))
+                    state[rel] = _ident("symlink", info.st_mode & 0o7777, os.fsencode(target))
                 else:
                     state[rel] = _ident("dir", info.st_mode & 0o7777, b"")
                 keep.append(name)
@@ -161,12 +163,21 @@ def policy(state, extra, allowed):
     """Freeze infrastructure and, when requested, everything outside edit scope."""
     paths = set(extra) | set(allowed)
     for name in paths:
-        if (not name or name.startswith("/") or "\\" in name or os.path.normpath(name) != name
-                or any(part in ("", ".", "..", ".git", "__pycache__") for part in name.split("/"))
-                or name.startswith(".qwen/work/")):
+        if (
+            not name
+            or name.startswith("/")
+            or "\\" in name
+            or os.path.normpath(name) != name
+            or any(part in ("", ".", "..", ".git", "__pycache__") for part in name.split("/"))
+            or name.startswith(".qwen/work/")
+        ):
             raise ValueError("scope requires normalized checkout-relative file names")
-    return {"extra": extra, "infra": digest(protected(state, extra)), "allow": allowed,
-            "rest": outside(state, allowed)}
+    return {
+        "extra": extra,
+        "infra": digest(protected(state, extra)),
+        "allow": allowed,
+        "rest": outside(state, allowed),
+    }
 
 
 def outside(state, allowed):

@@ -1,12 +1,13 @@
 """Offline regressions for the minimal validation environment and bounded commands."""
+
 import json
 import os
-from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import time
 import unittest
+from pathlib import Path
 from unittest import mock
 
 import validation
@@ -14,29 +15,52 @@ import validation
 
 class EnvironmentTest(unittest.TestCase):
     def test_allowlist_and_stripping(self):
-        ambient = {"HOME": "/h", "PATH": "/p", "LANG": "en_US.UTF-8", "LC_ALL": "C",
-                   "TMPDIR": "/t", "TMP": "/t", "TEMP": "/t",
-                   "MAKEFLAGS": "--make", "MAKEFILES": "mf", "PYTHONPATH": "/py",
-                   "AWS_SECRET_ACCESS_KEY": "secret", "SSH_AUTH_SOCK": "/s",
-                   "GIT_ALLOW_PROTOCOL": "file", "NODE_OPTIONS": "--require x"}
+        ambient = {
+            "HOME": "/h",
+            "PATH": "/p",
+            "LANG": "en_US.UTF-8",
+            "LC_ALL": "C",
+            "TMPDIR": "/t",
+            "TMP": "/t",
+            "TEMP": "/t",
+            "MAKEFLAGS": "--make",
+            "MAKEFILES": "mf",
+            "PYTHONPATH": "/py",
+            "AWS_SECRET_ACCESS_KEY": "secret",
+            "SSH_AUTH_SOCK": "/s",
+            "GIT_ALLOW_PROTOCOL": "file",
+            "NODE_OPTIONS": "--require x",
+        }
         with mock.patch.dict(os.environ, ambient, clear=True):
             result = validation.environment()
-            self.assertEqual(set(result), (set(ambient) - {"MAKEFLAGS", "MAKEFILES", "PYTHONPATH",
-                                                           "AWS_SECRET_ACCESS_KEY", "SSH_AUTH_SOCK",
-                                                           "GIT_ALLOW_PROTOCOL", "NODE_OPTIONS"})
-                             | {"GIT_CONFIG_NOSYSTEM", "GIT_CONFIG_GLOBAL", "GIT_TERMINAL_PROMPT"})
+            self.assertEqual(
+                set(result),
+                (
+                    set(ambient)
+                    - {
+                        "MAKEFLAGS",
+                        "MAKEFILES",
+                        "PYTHONPATH",
+                        "AWS_SECRET_ACCESS_KEY",
+                        "SSH_AUTH_SOCK",
+                        "GIT_ALLOW_PROTOCOL",
+                        "NODE_OPTIONS",
+                    }
+                )
+                | {"GIT_CONFIG_NOSYSTEM", "GIT_CONFIG_GLOBAL", "GIT_TERMINAL_PROMPT"},
+            )
             self.assertEqual(result["GIT_CONFIG_NOSYSTEM"], "1")
             self.assertEqual(result["GIT_CONFIG_GLOBAL"], os.devnull)
             self.assertEqual(result["GIT_TERMINAL_PROMPT"], "0")
             self.assertEqual(result["TMPDIR"], "/t")
-            self.assertEqual(os.environ["MAKEFLAGS"], "--make",
-                             "original environment must survive")
+            self.assertEqual(os.environ["MAKEFLAGS"], "--make", "original environment must survive")
 
     def test_missing_and_copy_semantics(self):
         with mock.patch.dict(os.environ, {"HOME": "/h"}, clear=True):
             result = validation.environment()
-            self.assertEqual(set(result), {"HOME", "GIT_CONFIG_NOSYSTEM", "GIT_CONFIG_GLOBAL",
-                                           "GIT_TERMINAL_PROMPT"})
+            self.assertEqual(
+                set(result), {"HOME", "GIT_CONFIG_NOSYSTEM", "GIT_CONFIG_GLOBAL", "GIT_TERMINAL_PROMPT"}
+            )
             result["HOME"] = "mutated"
             self.assertEqual(validation.environment()["HOME"], "/h")
 
@@ -66,10 +90,29 @@ class FormatPathsTest(unittest.TestCase):
         self.assertIsNone(validation.format_paths(str(self.repo), ["main.go", "src/a.go"]))
 
     def test_rejects_unsafe_names(self):
-        bad = ["/etc/passwd.go", "-x.go", "", None, 42, ".hidden.go", "src/.a.go",
-               "../outside/o.go", "src/../main.go", "src//a.go", "src\\a.go", "src/./a.go",
-               "main.go/", "missing.go", "dir.go", "notes.txt", "link.go", "dirlink/a.go",
-               "inner.go", "hl1.go", "hl2.go"]
+        bad = [
+            "/etc/passwd.go",
+            "-x.go",
+            "",
+            None,
+            42,
+            ".hidden.go",
+            "src/.a.go",
+            "../outside/o.go",
+            "src/../main.go",
+            "src//a.go",
+            "src\\a.go",
+            "src/./a.go",
+            "main.go/",
+            "missing.go",
+            "dir.go",
+            "notes.txt",
+            "link.go",
+            "dirlink/a.go",
+            "inner.go",
+            "hl1.go",
+            "hl2.go",
+        ]
         for name in bad:
             with self.subTest(name=name), self.assertRaises(ValueError):
                 validation.format_paths(self.repo, [name])
@@ -85,17 +128,18 @@ class DeveloperCommandTest(unittest.TestCase):
         self.repo.mkdir()
 
     def execute(self, source, *args, timeout=10):
-        return validation.developer_command([sys.executable, "-c", source, *args],
-                                            self.repo, timeout)
+        return validation.developer_command([sys.executable, "-c", source, *args], self.repo, timeout)
 
     def test_success_env_cwd_and_stdin(self):
         for key, value in {"MAKEFLAGS": "--make", "PYTHONPATH": "/py", "API_KEY": "secret"}.items():
             os.environ[key] = value
             self.addCleanup(os.environ.pop, key, None)
         out = self.repo / "out.json"
-        source = ("import json,os,sys\n"
-                  "json.dump({'env': sorted(os.environ), 'stdin': sys.stdin.read(),"
-                  " 'cwd': os.getcwd()}, open(sys.argv[1], 'w'))\n")
+        source = (
+            "import json,os,sys\n"
+            "json.dump({'env': sorted(os.environ), 'stdin': sys.stdin.read(),"
+            " 'cwd': os.getcwd()}, open(sys.argv[1], 'w'))\n"
+        )
         self.assertIsNone(self.execute(source, str(out)))
         result = json.loads(out.read_text())
         self.assertNotIn("MAKEFLAGS", result["env"])
@@ -106,9 +150,7 @@ class DeveloperCommandTest(unittest.TestCase):
         self.assertEqual(result["cwd"], str(self.repo))
 
     def test_failure_diagnostics_are_bounded_and_marked(self):
-        source = ("import sys\n"
-                  "sys.stdout.buffer.write(b'A'*3000 + b'C'*2000 + b'B'*3000)\n"
-                  "sys.exit(7)\n")
+        source = "import sys\nsys.stdout.buffer.write(b'A'*3000 + b'C'*2000 + b'B'*3000)\nsys.exit(7)\n"
         with self.assertRaises(ValueError) as caught:
             self.execute(source)
         message = str(caught.exception)
@@ -133,13 +175,15 @@ class DeveloperCommandTest(unittest.TestCase):
             self.execute(over)
 
     def test_absolute_deadline_despite_noise(self):
-        source = ("import sys, time\n"
-                  "end = time.monotonic() + 10\n"
-                  "tick = 0\n"
-                  "while time.monotonic() < end:\n"
-                  "    tick += 1\n"
-                  "    if tick % 500 == 0:\n"
-                  "        sys.stdout.write('tick\\n'); sys.stdout.flush()\n")
+        source = (
+            "import sys, time\n"
+            "end = time.monotonic() + 10\n"
+            "tick = 0\n"
+            "while time.monotonic() < end:\n"
+            "    tick += 1\n"
+            "    if tick % 500 == 0:\n"
+            "        sys.stdout.write('tick\\n'); sys.stdout.flush()\n"
+        )
         started = time.monotonic()
         with self.assertRaisesRegex(ValueError, "timed out"):
             self.execute(source, timeout=0.3)
