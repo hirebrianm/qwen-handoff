@@ -17,7 +17,9 @@ compare the five image inputs with the approved source commit, even for
 new branches. Keep that commit reachable. Review the base digest, provisioning
 in the Dockerfile, ignore file, dependency lock, builder job and script.
 [Workflow rules](https://docs.gitlab.com/ci/yaml/workflow/) prefer a merge
-request pipeline to a duplicate feature branch push. Superseded interruptible
+request pipeline to a duplicate feature branch push. When the default branch
+itself opens a same-project MR, retain its push pipeline and suppress the MR
+pipeline to preserve maintenance eligibility. Superseded interruptible
 QA may be canceled. Publication remains serialized and non-interruptible.
 
 | Event | Pipelines | Jobs including bridges |

@@ -34,6 +34,15 @@ class PipelineTest(unittest.TestCase):
         self.assertEqual(SOURCE.count("rules: *maintenance"), 2)
         self.assertIn("resource_group: qa-image-publisher", (ROOT / ".gitlab/qa-builder.yml").read_text())
 
+    def test_default_branch_keeps_publication_when_it_is_itself_an_mr_source(self):
+        workflow = SOURCE.split("stages:")[0]
+        reject, allow = workflow.split("when: never", 1)
+        self.assertIn('CI_PIPELINE_SOURCE == "merge_request_event"', reject)
+        self.assertIn("$CI_MERGE_REQUEST_SOURCE_BRANCH_NAME == $CI_DEFAULT_BRANCH", reject)
+        self.assertIn("$CI_MERGE_REQUEST_SOURCE_PROJECT_ID == $CI_MERGE_REQUEST_TARGET_PROJECT_ID", reject)
+        self.assertIn('CI_PIPELINE_SOURCE == "merge_request_event"', allow)
+        self.assertIn("$CI_OPEN_MERGE_REQUESTS && $CI_COMMIT_BRANCH != $CI_DEFAULT_BRANCH", allow)
+
     def test_direct_validation_rejects_stale_or_wrong_architecture_without_network(self):
         current = image.key(ROOT, "amd64")
         with patch.object(image, "get") as network, contextlib.redirect_stdout(io.StringIO()):
