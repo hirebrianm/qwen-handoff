@@ -98,15 +98,20 @@ qa: qa-fast
 ```
 
 Use the verified identity and model as in the Python profile below.
-For that reviewed consumer, replace the validation fields with these
-approved vectors. Omit the quick vector if only full QA is approved.
+For supervised implementation, approve independent full QA after every
+part, including the last. Substitute the verified absolute Make path.
 
 ```json
 {
-  "checks": [["/example/bin/make", "qa-fast"]],
-  "final_checks": [["/example/bin/make", "qa"]]
+  "checks": [["/usr/bin/make", "qa"]],
+  "final_checks": []
 }
 ```
+
+Keep any additional combined checks in `final_checks`. To enable fast
+feedback, place the approved `qa-fast` vector before `qa` in `checks`.
+Putting full QA only in `final_checks` delays independent full validation
+until the end. See [validation alternatives](validation.md#fast-feedback-and-write-boundaries).
 
 In a consumer without Make, approve the equivalent vectors directly.
 Only the supervisor runs these. Replace examples with the actual project

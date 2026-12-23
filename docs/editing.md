@@ -44,7 +44,7 @@ group and other metadata may change.
 ## What can still go wrong
 
 The supervisor verifies the initial snapshot and records the actual
-working file before launch. Each write checks identity, mode, time and
+working file before launch. Each scoped write checks identity, mode, time and
 digest, stages bytes alongside the file, syncs them and rechecks the
 parent and destination before atomic link or rename. Concurrent edits
 can stop the assignment. A private pending fingerprint covers interruption
@@ -61,13 +61,35 @@ For an original of N bytes a sticky review flag trips at cumulative
 estimated loss of `min(4096, max(64, ceil(N/2)))` bytes or a result below
 one quarter of N. Two or more lossy operations totaling at least 75% of
 N also trigger review, including on small files. Each operation discounts a retained match or common
-prefix and suffix. Appends are free. Formatter results get a separate
-comparison against the original. Even approved replacements may end in
+prefix and suffix. Appends are free. Complete truncation triggers review.
+Both scoped writes and verified formatter changes count toward the same
+loss totals. Repeated identical output adds no loss. Formatting also
+retains an independent comparison with the original. Even approved replacements may end in
 `attention` after successful checks. Repeated work may overcount and small
 rewrites may escape detection. This heuristic spans a batch only.
 Compare against original bytes, including comments and ordering, before
 acceptance. Stop for explicit review of flagged work. A passing test run
 cannot prove preservation.
+
+## Formatter results
+
+Use only a trusted, file-scoped formatter with exclusive access. External
+formatters write directly and do not inherit the scoped tool's atomic
+publication or newline protections. Before each invocation the supervisor
+or developer QA tool verifies the journal and captures the current target
+bytes (32 MiB total). After a normal exit, including a nonzero status,
+it checks output fingerprints, workspace scope and checkout identity
+before recording verified results. The original preimage stays intact.
+A failed formatter still fails validation. If supervisor formatting changes
+the developer-validated tree, stop and repeat developer full QA on the
+retained result. Recovery preview remains available for verified changes.
+
+On interruption, unexpected writes, identity changes or inconsistent
+fingerprints, never assume a changed file came from the formatter.
+Automatic restoration can be refused. Preserve the batch and compare
+against the private original manually. Even for trusted tools, snapshot
+checks cannot identify another writer acting on the same target during
+execution. Never format concurrently with other edits.
 
 ## Operator recovery
 

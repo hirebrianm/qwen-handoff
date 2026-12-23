@@ -31,8 +31,18 @@ Use a trusted environment and isolated execution where appropriate.
 ## Running an approved plan
 
 For independent full QA after each part, put the approved Make QA vector
-in `checks`. The same full QA in `final_checks` need not run twice at the
-last boundary. Keep quick checks before full QA. Developer receipts remain
+in `checks`. Use the verified program path for your project.
+
+```json
+{
+  "checks": [["/usr/bin/make", "qa"]],
+  "final_checks": []
+}
+```
+
+Reserve `final_checks` for additional checks on the combined result.
+An identical full Make QA vector in both lists runs once at the last
+boundary. Keep quick checks before full QA. Developer receipts remain
 mandatory on every implementation attempt with that plan. Analysis can
 only request separately authorized supervisor checks.
 
@@ -85,8 +95,12 @@ Interrupted supervisors can leave sensitive private artifacts behind.
 
 ## Fast feedback and write boundaries
 
-Opt in by approving both `--check 'make qa-fast'` and
-`--final-check 'make qa'` in that order with the same executable. The
+For fast feedback plus independent full validation on every part, approve
+`--check 'make qa-fast'` then `--check 'make qa'` with the same executable.
+The alternative `--check 'make qa-fast' --final-check 'make qa'` runs only
+the fast check independently on intermediate parts. It postpones independent
+full QA until the last part. Both plans require fresh developer full QA
+on every applicable attempt. The
 optional `mcp__scoped__make_qa_fast` tool accepts only an empty object.
 It never formats. A signed `developer_qa_fast` event consumes one of the
 same eight requests. The last slot is reserved for `developer_qa`. Finish
@@ -112,7 +126,8 @@ only those operands and disable discovery of extra targets. Bytecode
 cache paths excluded from snapshots cannot be formatter targets. The supervisor
 runs it before validation. It checks exact names, links, boundaries and
 checkout identity. A changed developer tree requires a new full developer
-pass. A project profile can pin the wrapper using `formatter`. Either mode
+pass, even when [formatter recovery](editing.md#formatter-results) is
+available. A project profile can pin the wrapper using `formatter`. Either mode
 requires explicit targets on each execution. To run the same wrapper before
 developer full QA, add `--developer-format`. Fast checks never format.
 Neither guidance nor a blanket

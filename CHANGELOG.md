@@ -4,6 +4,9 @@
 
 Third candidate. See the [release notes](docs/release-notes.md).
 
+- Record verified formatter results before rejecting stale developer QA.
+  Apply destructive review to formatter losses and recommend independent
+  full Make QA on every part.
 - Add a guided first project, provider setup, prompt cookbook, troubleshooting
   and runnable Make examples with an alternative non-Make plan.
 - Refresh retained paths after interruption and flag incomplete audits.

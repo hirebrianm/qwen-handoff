@@ -261,14 +261,18 @@ def loss(old, new):
     return len(old[left : len(old) - right].encode())
 
 
-def track(entry, count):
+def loss_threshold(size):
+    return min(4096, max(64, (size + 1) // 2))
+
+
+def track(entry, count, remaining):
     if count:
         entry["loss_events"] = entry.get("loss_events", 0) + 1
     entry["removed"] += count
     size = entry["size"]
-    if size and (
-        entry["removed"] >= min(4096, max(64, (size + 1) // 2))
-        or (entry.get("loss_events", 0) >= 2 and entry["removed"] * 4 >= size * 3)
+    cumulative = entry.get("loss_events", 0) >= 2 and entry["removed"] * 4 >= size * 3
+    if (count and not remaining) or (
+        size and (remaining * 4 < size or entry["removed"] >= loss_threshold(size) or cumulative)
     ):
         entry["review"] = True
 
@@ -323,9 +327,7 @@ def change(repo, policy, args):
         raw, removed = transform(
             data, args, readable=name in policy["reads"], replace=name in policy.get("replace", ())
         )
-        track(entry, removed)
-        if entry["size"] and len(raw) * 4 < entry["size"]:
-            entry["review"] = True
+        track(entry, removed, len(raw))
         publish(repo, name, parent, raw, stamp[3] if stamp else 0o600, path, entry)
     return "Assigned file updated. Repeat applicable QA."
 
@@ -341,21 +343,61 @@ def review(repo, folder, names):
     return flagged
 
 
-def formatted(repo, folder, names):
-    """Capture only the result of a separately authorized formatter."""
+def format_inputs(repo, folder, names, before):
+    """Bind each formatter operand to the last journal entry and the pre-launch audit."""
+    inputs = {}
+    total = 0
     for name in names:
-        path, entry, original = state(folder, name)
+        _, entry, _ = state(folder, name)
         with pinned_parent(repo, name) as parent:
             data, stamp = inspect_file(parent, Path(name).name)
-        if stamp is None or "pending" in entry:
+        if stamp is None or "pending" in entry or stamp != entry["expected"]:
             stale()
-        if stamp != entry["expected"]:
-            if original and loss(decode(original), decode(data)) >= min(
-                4096, max(64, (len(original) + 1) // 2)
-            ):
+        if workspace._ident("file", stamp[3], data) != before.get(name):
+            stale()
+        total += len(data)
+        if total > MAX_BATCH:
+            raise ValueError("Formatter inputs exceed 32 MiB. Split the assignment.")
+        inputs[name] = (data, stamp)
+    return inputs
+
+
+def format_outputs(repo, inputs):
+    """Pin results at normal process exit, before a potentially slow checkout audit."""
+    outputs = {}
+    for name in inputs:
+        with pinned_parent(repo, name) as parent:
+            _, outputs[name] = inspect_file(parent, Path(name).name)
+    return outputs
+
+
+def formatted(repo, folder, inputs, outputs, after):
+    """Reconcile an audited, scope-checked invocation. Never adopt later changes."""
+    updates = []
+    for name, (previous, expected) in inputs.items():
+        path, entry, original = state(folder, name)
+        if "pending" in entry or expected != entry["expected"]:
+            stale()
+        with pinned_parent(repo, name) as parent:
+            data, stamp = inspect_file(parent, Path(name).name)
+        if (
+            stamp is None
+            or stamp != outputs[name]
+            or workspace._ident("file", stamp[3], data) != after.get(name)
+        ):
+            stale()
+        if stamp == expected:
+            continue
+        if previous != data:
+            text = decode(data)
+            track(entry, loss(decode(previous), text), len(data))
+            # Retain the independent original-to-result check without accumulating it.
+            if original and loss(decode(original), text) >= loss_threshold(len(original)):
                 entry["review"] = True
-            entry["expected"] = stamp
-            record(path, entry)
+        entry["expected"] = stamp
+        updates.append((path, entry))
+    for path, entry in updates:
+        record(path, entry)
 
 
 def restore(repo, batch, name, apply=False):

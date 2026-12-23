@@ -9,7 +9,11 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+import checkout
+import edits
 import scoped_search as search
+import test_repos
+import workspace
 
 
 class SearchTest(unittest.TestCase):
@@ -297,6 +301,27 @@ class DeveloperQATest(unittest.TestCase):
         self.assertNotIn("fix this", self.receipt.read_text())
         self.assertFalse(self.log.exists())
 
+    def prepare_journal(self):
+        test_repos.initialize(self.repo)
+        identity, revision = checkout.observe(self.repo)
+        edits.prepare(
+            self.repo,
+            self.log.parent / "recovery",
+            ["one.src"],
+            identity,
+            revision,
+            workspace.snapshot(self.repo),
+        )
+
+    def test_missing_journal_prevents_developer_formatting(self):
+        target = self.repo / "one.src"
+        target.write_text("package  demo\n")
+        self.plan = search.qa_plan(
+            self.repo, ["make qa"], False, formatter=shutil.which("fixture-format"), files=["one.src"]
+        )
+        self.assertTrue(self.invoke()["isError"])
+        self.assertEqual(target.read_text(), "package  demo\n")
+
     def test_stdio_formats_only_declared_files_before_qa(self):
         import run
 
@@ -305,6 +330,7 @@ class DeveloperQATest(unittest.TestCase):
         other = self.repo / "two.src"
         for path in (target, other):
             path.write_text("package  demo\n")
+        self.prepare_journal()
         plan = search.qa_plan(
             self.repo, ["make qa"], False, formatter=shutil.which("fixture-format"), files=["one.src"]
         )
@@ -326,6 +352,7 @@ class DeveloperQATest(unittest.TestCase):
     def test_failed_formatter_never_runs_make(self):
         target = self.repo / "one.src"
         target.write_text("broken")
+        self.prepare_journal()
         self.file.write_text("qa:\n\t@echo ran > marker\n")
         self.plan = search.qa_plan(
             self.repo, ["make qa"], False, formatter=shutil.which("fixture-format"), files=["one.src"]

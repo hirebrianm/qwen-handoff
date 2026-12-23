@@ -124,7 +124,8 @@ dependencies. Passive hints do not authorize running any target.
 ## 6. Approve the profile
 
 Only if you trust this code and the absolute Make program, create an
-external profile. Do not reuse it after moving or replacing the checkout.
+external profile. This runs full QA independently on every part, with
+no extra final command. Do not reuse it after moving or replacing the checkout.
 
 ```sh
 command -v make
@@ -134,7 +135,7 @@ cfg = pathlib.Path.home() / ".config/qwen-handoff"
 profile = json.loads((cfg / "lab-report.json").read_text())["profile"]
 make = shutil.which("make")
 assert make and pathlib.Path(make).is_absolute()
-profile.update(checks=[[make, "qa"]], read_files=["greeting.py", "test_greeting.py"],
+profile.update(checks=[[make, "qa"]], final_checks=[], read_files=["greeting.py", "test_greeting.py"],
                search_dirs=[], guidance="Keep greet public and preserve punctuation.")
 with (cfg / "projects/lab.json").open("x") as f:
     json.dump(profile, f, indent=2)

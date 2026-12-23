@@ -59,8 +59,9 @@ flowchart TD
    Name an existing profile when applicable. Review the proposed scope
    and commands. Start read-only, then authorize
    one small implementation. [Copy a prompt](docs/prompts.md).
-4. Require fresh full developer QA for approved Make QA plans. The
-   supervisor independently runs approved checks. With other build systems
+4. Require fresh full developer QA for approved Make QA plans. Put full QA
+   in [per-part checks](docs/validation.md#running-an-approved-plan) so the
+   supervisor independently verifies every part. With other build systems
    only the supervisor executes validation. Inspect the entire diff and
    warnings. Passing checks alone cannot establish correctness or
    preservation. Request a focused correction or [recover a file](docs/editing.md).

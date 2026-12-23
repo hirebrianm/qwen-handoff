@@ -396,6 +396,14 @@ class Batch:
             env = getattr(self.args, "worker_env", None)
             if not inference:
                 env = validation.environment(env)
+            access = getattr(self.args, "access", None)
+            files = [] if inference else self.format_targets(cmd)
+            inputs = {}
+            if files:
+                if before is None or not access or not access.get("recovery"):
+                    raise Stop("formatter requires a verified workspace and recovery journal")
+                validation.format_paths(Path.cwd(), files)
+                inputs = edits.format_inputs(Path.cwd(), Path(access["recovery"]), files, before)
             proc = sp.Popen(  # noqa: S603 - reviewed argv, no shell
                 cmd,
                 start_new_session=True,
@@ -540,22 +548,23 @@ class Batch:
                 cleanup(proc)
         if (self.folder / "STOP").exists():
             raise Stop("stop requested")
+        if inputs and proc.returncode < 0:
+            raise Stop("formatter interrupted, preserve files and review manually")
+        outputs = edits.format_outputs(Path.cwd(), inputs)
         after = self.audit()
         if before is not None and not inference:
-            files = self.format_targets(cmd)
             if files:
                 validation.format_paths(Path.cwd(), files)
             if set(workspace.changes(before, after)) - set(files):
                 raise Stop("validation changed files outside formatter scope, preserve edits and review")
-            if before != after and self.args.qa:
-                raise Stop("formatter changed developer evidence, repeat full developer QA on retained edits")
-        access = getattr(self.args, "access", None)
         if access and access.get("recovery"):
             folder = Path(access["recovery"])
-            if not inference and self.format_targets(cmd):
-                edits.formatted(Path.cwd(), folder, self.format_targets(cmd))
+            if inputs:
+                edits.formatted(Path.cwd(), folder, inputs, outputs, after)
             if edits.review(Path.cwd(), folder, access["edits"]):
                 self.state["destructive_review"] = True
+        if before is not None and not inference and before != after and self.args.qa:
+            raise Stop("formatter changed developer evidence, repeat full developer QA on retained edits")
         if need_inventory and proc.returncode == 0:
             raise Stop("missing startup tool inventory")
         if after is None and identity() != self.baseline:
@@ -890,10 +899,6 @@ class Batch:
     def checks(self, checks, label, attempt):
         if getattr(self.args, "formatter", None):
             files = self.args.format_file
-            validation.format_paths(Path.cwd(), files)
-            access = getattr(self.args, "access", None)
-            if access and access.get("recovery"):
-                edits.review(Path.cwd(), Path(access["recovery"]), files)
             code, _ = self.supervise(
                 [self.args.formatter, *files], "format", self.folder / f"format-{label}.log"
             )
@@ -1220,7 +1225,7 @@ def launch(parser, args, assignments, root, profile):
             r"^qa[ \t]*:", makefile.read_text(errors="replace"), re.MULTILINE
         )
         if make_qa and not any(map(is_make_qa, commands)):
-            parser.error("project QA required: include --final-check 'make qa'")
+            parser.error("project QA required: include --check 'make qa' for each part")
         if not args.final_check and not any(map(is_make_qa, commands)):
             parser.error("declare project QA with --final-check")
     args.qa = qa_plan(

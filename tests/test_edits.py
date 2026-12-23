@@ -213,6 +213,71 @@ class Safety(unittest.TestCase):
         self.recover(True)
         self.assertEqual(self.file.read_text(), "abcdefgh")
 
+    def format_once(self, data):
+        inputs = edits.format_inputs(self.repo, self.journal, [self.file.name], workspace.snapshot(self.repo))
+        self.file.write_bytes(data)
+        outputs = edits.format_outputs(self.repo, inputs)
+        edits.formatted(self.repo, self.journal, inputs, outputs, workspace.snapshot(self.repo))
+        return edits.state(self.journal, self.file.name)[1]
+
+    def test_formatter_counts_each_loss_once_and_keeps_review_sticky(self):
+        self.file.write_bytes(b"abcdefgh")
+        self.begin()
+        first = self.format_once(b"ABCdefgh")
+        self.assertFalse(first["review"])
+        self.assertEqual(first["removed"], 3)
+        same = self.format_once(b"ABCdefgh")
+        self.assertEqual((same["removed"], same["loss_events"]), (3, 1))
+        self.assertFalse(same["review"])
+        second = self.format_once(b"ABCDEFgh")
+        self.assertEqual((second["removed"], second["loss_events"]), (6, 2))
+        self.assertTrue(second["review"])
+        self.assertTrue(self.format_once(b"abcdefgh")["review"])
+        self.assertTrue(edits.review(self.repo, self.journal, [self.file.name]))
+
+    def test_formatter_accumulates_with_scoped_write(self):
+        self.file.write_bytes(b"abcdefgh")
+        self.begin()
+        self.write("ABC", old="abc")
+        self.assertTrue(self.format_once(b"ABCDEFgh")["review"])
+        self.recover(True)
+        self.assertEqual(self.file.read_bytes(), b"abcdefgh")
+
+    def test_formatter_below_quarter_of_small_file_needs_review(self):
+        self.file.write_bytes(b"abcdefgh")
+        self.begin()
+        self.assertTrue(self.format_once(b"a")["review"])
+        self.assertIn("Would restore", self.recover())
+
+    def test_formatter_refuses_unexplained_pre_launch_change(self):
+        self.begin()
+        before = workspace.snapshot(self.repo)
+        self.file.write_text("other writer")
+        for snapshot in (before, workspace.snapshot(self.repo)):
+            with self.assertRaises(edits.Refusal):
+                edits.format_inputs(self.repo, self.journal, [self.file.name], snapshot)
+        with self.assertRaises(edits.Refusal):
+            self.recover(True)
+
+    def test_formatter_output_race_refuses_all_targets(self):
+        other = self.repo / "second"
+        other.write_text("keep")
+        names = [self.file.name, other.name]
+        self.begin(*names)
+        inputs = edits.format_inputs(self.repo, self.journal, names, workspace.snapshot(self.repo))
+        self.file.write_text("first formatted")
+        other.write_text("second formatted")
+        outputs = edits.format_outputs(self.repo, inputs)
+        checked = workspace.snapshot(self.repo)
+        other.write_text("later external edit")
+        for snapshot in (checked, workspace.snapshot(self.repo)):
+            with self.assertRaises(edits.Refusal):
+                edits.formatted(self.repo, self.journal, inputs, outputs, snapshot)
+        for name in names:
+            with self.assertRaises(edits.Refusal):
+                self.recover(True, name)
+        self.assertEqual(other.read_text(), "later external edit")
+
     def test_hardlink_and_symlink_refused_after_grant(self):
         self.begin()
         other = self.repo / "other"

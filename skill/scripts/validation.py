@@ -102,6 +102,10 @@ def _failure(argv, code, data):
     )
 
 
+class CommandFailed(ValueError):
+    """The command completed with a positive exit status, without a signal or interruption."""
+
+
 def developer_command(argv, repo, timeout, *, report=None):
     """Run one trusted argv without shell, stdin or inherited environment. Optionally save a private log and return a warning count.
 
@@ -157,7 +161,9 @@ def developer_command(argv, repo, timeout, *, report=None):
             if report is not None:
                 with open(report, "xb", opener=lambda p, f: os.open(p, f, 0o600)) as stream:
                     stream.write(data)
-            if code:
+            if code > 0:
+                raise CommandFailed(_failure(argv, code, bytes(data)))
+            if code < 0:
                 raise ValueError(_failure(argv, code, bytes(data)))
             if report is not None:
                 return len(re.findall(rb"(?im)^\s*warning:", data))

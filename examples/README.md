@@ -45,17 +45,20 @@ a different profile name, current assessment and appropriate files.
 Use `greeting.py` and `test_greeting.py` for Python, `greeting.go` and
 `greeting_test.go` for Go. The following fields work for either Makefile
 when `/usr/bin/make` is the approved program. Add the verified identity
-and version from that copy. The optional first vector enables fast feedback
-and also runs independently. Full QA covers the same fast checks so omit
-the first vector to minimize duplication.
+and version from that copy. For independent full QA after every part,
+start with these validation fields.
 
 ```json
 {
-  "checks": [["/usr/bin/make", "qa-fast"], ["/usr/bin/make", "qa"]],
-  "search_dirs": [],
-  "guidance": "Keep the public greeting interface. Add regression tests for behavior changes."
+  "checks": [["/usr/bin/make", "qa"]],
+  "final_checks": []
 }
 ```
+
+Set `search_dirs` to an empty list and use the exact `read_files` above.
+For optional fast feedback prepend `["/usr/bin/make", "qa-fast"]` to
+`checks` using the same executable. The supervisor then runs both on
+each part, even if full QA already includes those quick checks.
 
 `checks` runs after each part including the last. Reserve `final_checks`
 for additional combined checks. Listing full QA solely there provides no

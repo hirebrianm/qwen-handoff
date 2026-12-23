@@ -110,11 +110,16 @@ separately from inference failures.
   file-only wrappers with exact `--format-file` and `--allow-edit` operands.
   A profile can pin the wrapper. Only authorize `--developer-format` when
   the same wrapper may run before developer full Make QA. Fast QA never formats.
+  Stop if supervisor formatting invalidates developer evidence. Preview
+  recovery for verified results only. Treat a destructive flag as requiring
+  explicit review even after green checks.
   Withhold it if scope is uncertain. Never use blanket formatting.
 - When separately approved, `--check 'make qa-fast'` before full QA adds
   `mcp__scoped__make_qa_fast` with `{}`. It shares eight requests with
   the full tool. Reserve the last for full QA. A fast pass never suffices.
-- Where provided, require `--final-check 'make qa'`. The worker must call
+- Where provided, require `--check 'make qa'` after every part. In a profile
+  put full QA in `checks` and reserve `final_checks` for additional combined
+  validation. The worker must call
   `mcp__scoped__make_qa` with `{}` after final edits on every pass, including
   corrections and recoveries. The tool runs any assigned
   formatting step then `make qa`. Fix in-scope failures and rerun. Missing,
@@ -146,7 +151,7 @@ Do not mix profile and launcher or validation command options.
 
 ```sh
 python3 -I -B /path/to/skill/scripts/run.py /private/path/brief.md \
-  --model MODEL_ID --unit behavior --read-file src/item.txt --allow-edit src/item.txt --final-check 'make qa'
+  --model MODEL_ID --unit behavior --read-file src/item.txt --allow-edit src/item.txt --check 'make qa'
 ```
 
 Keep the same foreground session open. Follow

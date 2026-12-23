@@ -369,22 +369,25 @@ def make_qa(args, repo, log, plan, *, fast=False):
         before = checked_state(repo, plan)
         if files:
             journal = log.parent / "recovery"
-            if journal.exists():
-                edits.review(repo, journal, files)
             validation.format_paths(repo, files)
+            inputs = edits.format_inputs(repo, journal, files, before)
+            failure = None
             try:
                 validation.developer_command(
                     [plan["formatter"], *files],
                     repo,
                     plan["timeout"] - (time.monotonic() - started),
                 )
-            finally:
-                validation.format_paths(repo, files)
-                if journal.exists():
-                    edits.formatted(repo, journal, files)
-                state = checked_state(repo, plan)
-                if set(workspace.changes(before, state)) - set(files):
-                    raise ValueError("formatter wrote outside assigned files")
+            except validation.CommandFailed as exc:
+                failure = exc
+            outputs = edits.format_outputs(repo, inputs)
+            validation.format_paths(repo, files)
+            state = checked_state(repo, plan)
+            if set(workspace.changes(before, state)) - set(files):
+                raise ValueError("formatter wrote outside assigned files")
+            edits.formatted(repo, journal, inputs, outputs, state)
+            if failure:
+                raise failure
             before = state
         target = "qa-fast" if fast else "qa"
         try:

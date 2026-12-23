@@ -66,8 +66,10 @@ Older supervisors cannot observe this lock. Never mix active versions.
 The profile schema remains version 1 with the migration below. A project owns its build and read-only checks.
 Choose [reviewed vectors](onboarding.md#consumer-make-workflow) with
 absolute programs outside the checkout. Approve Make targets separately.
-The optional `qa-fast` command must precede full `qa` with the same Make
-executable. Other build systems need no Make tool. Only the supervisor
+For supervised implementation put full `qa` in `checks` to verify every
+part independently. Leave `final_checks` empty unless you have additional
+combined checks. Optional `qa-fast` goes before full `qa` in `checks` with
+the same Make executable. Other build systems need no Make tool. Only the supervisor
 executes generic vectors. No profile field grants a shell.
 
 The opt-in legacy launcher still needs independent inventory and storage
@@ -133,7 +135,8 @@ Use a separate file for a different checkout.
   "read_files": ["src/parser.txt", "tests/cases.txt"],
   "search_dirs": ["src"],
   "protect": ["ci/check"],
-  "checks": [["/usr/bin/make", "qa"]]
+  "checks": [["/usr/bin/make", "qa"]],
+  "final_checks": []
 }
 ```
 

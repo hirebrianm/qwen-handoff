@@ -14,6 +14,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import checkout
+import edits
 import run
 import test_repos
 
@@ -56,7 +57,7 @@ if Path("scenario").read_text() in ("analysis","late","overlap","cancel","duplic
     print(json.dumps(dict(type="result",subtype="success",is_error=False,terminal_reason="completed",structured_result=dict(status="ready",summary="reviewed"))))
     sys.exit(0)
 grants=json.loads(server["args"][server["args"].index("--access")+1]) if "--access" in server["args"] else {}
-if Path("scenario").read_text() in ("rewrite","denied","replacement","cumulative"):
+if Path("scenario").read_text() in ("rewrite","denied","replacement","cumulative","format_only","format_qa"):
     pass
 elif "prompt" in grants.get("edits",[]):
     request=dict(id=1,method="tools/call",params=dict(name="write",arguments=dict(operation="append",path="example.py",text="# fixture\\n")))
@@ -107,7 +108,7 @@ if status in ("rewrite","denied","replacement","cumulative"):
         run_qa()
 if status in ("fast","both"):
     run_qa("make_qa_fast")
-if status in ("qa","both"):
+if status in ("qa","both","format_qa"):
     run_qa()
 if status == "stale":
     run_qa()
@@ -423,6 +424,42 @@ class RunnerTest(unittest.TestCase):
             self.assertEqual(self.edit.read_bytes(), original)
             self.assertFalse(list(Path(event["dir"]).glob("client-*")))
 
+    def test_make_profile_validation_boundaries(self):
+        (self.repo / "Makefile").write_text(
+            "qa-fast:\n\t@echo fast >> ../order\nqa:\n\t@echo full >> ../order\n"
+        )
+        make = str(self.tools / "make")
+        full = [make, "qa"]
+        fast = [make, "qa-fast"]
+        order = self.repo.parent / "order"
+        for checks, final, expected in (
+            ([full], [], ["full"] * 4),
+            ([fast, full], [], ["full", "fast", "full"] * 2),
+            ([fast], [full], ["full", "fast", "full", "fast", "full"]),
+        ):
+            with self.subTest(checks=checks, final=final):
+                self.profile(model="demo", checks=checks, final_checks=final)
+                order.unlink(missing_ok=True)
+                event = self.invoke(
+                    "--profile",
+                    "demo",
+                    "--next",
+                    str(self.brief),
+                    "--allow-edit",
+                    "prompt",
+                    "--allow-edit",
+                    "example.py",
+                    legacy=False,
+                    scenario="qa",
+                )
+                self.assertTrue(event["qa_passed"])
+                self.assertEqual(event["passed"], 2)
+                self.assertEqual(order.read_text().splitlines(), expected)
+                for part in (1, 2):
+                    detail = json.loads((Path(event["dir"]) / f"pass-{part}-1.json").read_text())
+                    self.assertEqual(detail["developer_qa_runs"], 1)
+                    self.assertEqual(detail["checks_passed"], len(checks) + (len(final) if part == 2 else 0))
+
     def test_profile_per_part_once_and_private_diagnostics(self):
         (self.repo / "Makefile").write_text("qa:\n\t@echo 'Warning: inspect' >&2\n\t@echo full >> ../order\n")
         qa = [[str(self.tools / "make"), "qa"]]
@@ -551,6 +588,114 @@ class RunnerTest(unittest.TestCase):
         self.profile(name="new", model="demo", guidance="Use the project guide.", final_checks=check)
         self.assertEqual(self.invoke("--profile", "new", legacy=False)["event"], "review")
         self.assertEqual(old.read_bytes(), before)
+
+    def format_trial(self, body, *, developer=False, make=True, code=1):
+        wrapper = self.tools / "approved-format"
+        wrapper.write_text("#!/bin/sh\n" + body + "\n")
+        wrapper.chmod(0o700)
+        args = [*self.model, "--formatter", str(wrapper), "--format-file", "example.py"]
+        for name in ("example.py", "prompt", "worker.json", "worker-env.json"):
+            args.extend(["--allow-edit", name])
+        if developer:
+            args.append("--developer-format")
+        if make:
+            (self.repo / "Makefile").write_text("qa:\n\t@echo full >> ../order\n")
+            args.extend(["--check", "make qa"])
+        else:
+            (self.repo / "Makefile").unlink(missing_ok=True)
+            args.extend(self.check)
+        return self.invoke(*args, legacy=False, scenario="format_qa" if make else "format_only", code=code)
+
+    def test_supervisor_formatter_recovery_after_stale_developer_pass(self):
+        self.edit.write_bytes(b"staged changes\n")
+        self.git("add", "example.py")
+        index = (self.repo / ".git/index").read_bytes()
+        original = "unsaved π\r\nuser edit\r\n".encode()
+        self.edit.write_bytes(original)
+        self.edit.chmod(0o750)
+        event = self.format_trial('echo formatted > "$1"')
+        self.assertEqual(event["event"], "attention")
+        self.assertIn("formatter changed developer evidence", event["reason"])
+        self.assertEqual(event["developer_qa_runs"], 1)
+        self.assertEqual(event["checks_passed"], 0)
+        self.assertFalse(event.get("qa_passed"))
+        batch = Path(event["dir"])
+        self.assertEqual(edits.state(batch / "recovery", self.edit.name)[2], original)
+        cmd = [sys.executable, "-IB", self.skill / "scripts/edits.py", batch, self.edit.name]
+        self.assertIn(b"Would restore", subprocess.check_output(cmd, cwd=self.repo, env=self.env))
+        self.assertEqual(self.edit.read_bytes(), b"formatted\n")
+        subprocess.run([*cmd, "--apply"], cwd=self.repo, env=self.env, check=True, capture_output=True)
+        self.assertEqual(self.edit.read_bytes(), original)
+        self.assertEqual(self.edit.stat().st_mode & 0o777, 0o750)
+        self.assertEqual((self.repo / ".git/index").read_bytes(), index)
+
+    def test_formatter_recovery_never_overwrites_later_edits(self):
+        event = self.format_trial('echo formatted > "$1"', developer=True, code=0)
+        batch = Path(event["dir"])
+        self.assertTrue(event["qa_passed"])
+        self.assertIn("Would restore", edits.restore(self.repo, batch, self.edit.name))
+        self.edit.write_bytes(b"later user work")
+        for apply in (False, True):
+            with self.assertRaises(edits.Refusal):
+                edits.restore(self.repo, batch, self.edit.name, apply)
+        self.assertEqual(self.edit.read_bytes(), b"later user work")
+
+    def test_truncating_developer_formatter_cannot_pass_with_green_qa(self):
+        event = self.format_trial(': > "$1"', developer=True)
+        self.assertEqual(event["event"], "attention")
+        self.assertTrue(event["destructive_review"])
+        self.assertFalse(event.get("qa_passed"))
+        self.assertEqual(event["developer_qa_runs"], 1)
+        self.assertEqual(event["checks_passed"], 1)
+        self.assertEqual((self.repo.parent / "order").read_text().splitlines(), ["full", "full"])
+        self.assertEqual(self.edit.read_bytes(), b"")
+        batch = Path(event["dir"])
+        entry = edits.state(batch / "recovery", self.edit.name)[1]
+        self.assertEqual(entry["loss_events"], 1)
+        edits.restore(self.repo, batch, self.edit.name, True)
+        self.assertEqual(self.edit.read_bytes(), b"existing work\n")
+
+    def test_supervisor_truncation_rejected_with_or_without_make(self):
+        for make in (False, True):
+            with self.subTest(make=make):
+                self.edit.write_bytes(b"x")
+                event = self.format_trial(': > "$1"', make=make)
+                self.assertTrue(event["destructive_review"])
+                self.assertEqual(event["event"], "attention")
+                self.assertEqual(event["checks_passed"], 0 if make else 1)
+                self.assertFalse(event.get("qa_passed"))
+                edits.restore(self.repo, Path(event["dir"]), self.edit.name, True)
+                self.assertEqual(self.edit.read_bytes(), b"x")
+
+    def test_failed_formatter_retains_verified_output_without_acceptance(self):
+        for developer in (True, False):
+            with self.subTest(developer=developer):
+                event = self.format_trial(': > "$1"\nexit 8', developer=developer, make=developer)
+                self.assertEqual(event["event"], "attention")
+                self.assertFalse(event.get("qa_passed"))
+                self.assertEqual(event["checks_passed"], 0)
+                self.assertTrue(event["destructive_review"])
+                self.assertFalse((self.repo.parent / "order").exists())
+                self.assertEqual(self.edit.read_bytes(), b"")
+                edits.restore(self.repo, Path(event["dir"]), self.edit.name, True)
+                self.assertEqual(self.edit.read_bytes(), b"existing work\n")
+
+    def test_interrupted_or_out_of_scope_formatters_cannot_adopt_changes(self):
+        for developer in (True, False):
+            for extra in ("kill -TERM $$", "echo unauthorized > prompt"):
+                with self.subTest(developer=developer, extra=extra):
+                    self.edit.write_bytes(b"retained")
+                    (self.repo / "prompt").write_bytes(b"prior")
+                    event = self.format_trial(
+                        'echo modified > "$1"\n' + extra, developer=developer, make=developer
+                    )
+                    self.assertEqual(event["event"], "attention")
+                    self.assertFalse(event.get("qa_passed"))
+                    batch = Path(event["dir"])
+                    self.assertEqual(edits.state(batch / "recovery", self.edit.name)[2], b"retained")
+                    with self.assertRaises(edits.Refusal):
+                        edits.restore(self.repo, batch, self.edit.name, True)
+                    self.assertEqual(self.edit.read_bytes(), b"modified\n")
 
     def test_format_profile_enforces_scope_and_full_evidence(self):
         formatter = self.tools / "format-wrapper"

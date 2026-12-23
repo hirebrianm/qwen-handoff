@@ -83,7 +83,8 @@ See [host guidance](../skill/references/codex-waiting.md) for resolving a cutoff
 - Except for `--inspect-first` and `--read-only`, each batch needs `--final-check` or an exact `make qa` argv
   among its checks. A `qa:` target matched in the `Makefile` requires that
   exact argv. The heuristic cannot understand every Make construct, so
-  inspect real project requirements.
+  inspect real project requirements. Prefer `--check 'make qa'` for each
+  part. A final-only full check runs independently just at the last part.
 - `--inspect-first` takes no checks and no `--next`. A symlinked `Makefile`
   requires inspection. Omit checks in this mode, even when the Makefile
   has a QA target. A selected profile’s checks are withheld automatically.
@@ -96,7 +97,9 @@ See [host guidance](../skill/references/codex-waiting.md) for resolving a cutoff
   for ordering, write boundaries and evidence requirements.
 - In implementation mode, exact `make qa` enables the fixed developer tool `mcp__scoped__make_qa`,
   which accepts no arguments and runs any approved developer formatting before
-  `make qa`. Missing, failed or stale evidence blocks review.
+  `make qa`. Missing, failed or stale evidence blocks review. Verified
+  [formatter results](editing.md#formatter-results) can be recovered even
+  when supervisor formatting invalidates a developer pass.
 
 ### Outcomes
 
@@ -183,7 +186,7 @@ exit nonzero. A profile owns its launcher, so omit `--launcher` with
 | `checkout is already locked by another writer` | Another batch or writer owns the checkout. Wait for it or stop it, then retry |
 | `another handoff owns this checkout` | The artifact lock is held by an active batch. Inspect its `status.json` before retrying |
 | `declare project QA with --final-check` | Add the trusted final check or an exact `make qa` argv |
-| `project QA required: include --final-check 'make qa'` | The `Makefile` declares a `qa` target. Pass that exact command |
+| `project QA required: include --check 'make qa' for each part` | The `Makefile` declares a `qa` target. Pass that exact command |
 | `symlinked Makefile requires inspection` | Inspect the link manually before authorizing edits or checks |
 | `inspection must be a single part without execution` | `--inspect-first` takes no `--next`, `--check` or `--final-check` |
 | `validation executable not found` | Resolve the tool to a trusted absolute path outside the checkout |

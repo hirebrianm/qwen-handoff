@@ -14,7 +14,11 @@ result. You can use a local model or another compatible Qwen Code backend.
   anchor or append. Whole replacement requires a separate exact grant.
 - Preserve actual pre-edit working copies outside the checkout. Preview
   recovery before applying it. Suspicious cumulative losses stop for
-  independent review even when checks pass.
+  independent review even when checks pass. Verified formatter changes
+  remain recoverable when supervisor formatting invalidates developer
+  evidence. Repeated formatter output does not inflate loss counts.
+- Configure independent full Make QA in `checks` after every part.
+  Reserve `final_checks` for extra checks on the combined result.
 - See classified tool failures and read-range counts, distinguish completed
   investigations from validated work and check retained paths after STOP.
 - Start with the [guided tutorial](tutorial.md), try the [consumer

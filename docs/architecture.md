@@ -51,6 +51,7 @@ See [editing and recovery](editing.md) for stops after successful validation.
 | [checkout.py](../skill/scripts/checkout.py) and [runtime.py](../skill/scripts/runtime.py) | Identity, locks, executable checks, storage and environment |
 | [budget.py](../skill/scripts/budget.py) | Host helper for explicit local cutoffs and monotonic launch budgets |
 | [run.py](../skill/scripts/run.py) | CLI, batch state, worker launch, streaming supervision and checks |
+| [edits.py](../skill/scripts/edits.py) | Scoped publication, formatter reconciliation, cumulative loss review and private working-copy recovery |
 | [retry_guard.py](../skill/scripts/retry_guard.py) | Session lookup, request correlation, optional metrics and three stop detectors |
 | [scoped_search.py](../skill/scripts/scoped_search.py) | Stdio MCP server for scoped reads, writes, searches and optional developer QA |
 | [validation.py](../skill/scripts/validation.py), [workspace.py](../skill/scripts/workspace.py) and [receipts.py](../skill/scripts/receipts.py) | Command budgets, snapshots and per-attempt QA evidence |
