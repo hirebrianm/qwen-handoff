@@ -262,8 +262,14 @@ def loss(old, new):
 
 
 def track(entry, count):
+    if count:
+        entry["loss_events"] = entry.get("loss_events", 0) + 1
     entry["removed"] += count
-    if entry["size"] and entry["removed"] >= min(4096, max(64, (entry["size"] + 1) // 2)):
+    size = entry["size"]
+    if size and (
+        entry["removed"] >= min(4096, max(64, (size + 1) // 2))
+        or (entry.get("loss_events", 0) >= 2 and entry["removed"] * 4 >= size * 3)
+    ):
         entry["review"] = True
 
 

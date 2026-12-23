@@ -694,6 +694,11 @@ class RunnerTest(unittest.TestCase):
                 self.assertTrue(event["progress_line"].endswith(" | #3 | stopped"))
                 self.assertEqual(event["event"], "attention")
                 self.assertIn(reason, event["reason"])
+                if scenario == "stop":
+                    self.assertIn("example.py", event["changed_paths"])
+                if scenario in ("head", "branch"):
+                    self.assertTrue(event["audit_incomplete"])
+                    self.assertNotIn("changed_paths", event)
                 self.assertFalse(event.get("qa_passed"))
                 self.assertEqual(event["repairs"], 0)
                 self.assertEqual(event["checks_passed"], 0)

@@ -80,3 +80,7 @@ For a timeout check the phase and deadlines. For validation inspect the
 reviewed command and bounded diagnostic. A client exit may reflect routing
 or transport. Check private stderr and retry evidence before attributing
 a cause. Missing evidence cannot establish why a historical tool failed.
+
+After interruption check the final attention event for retained changes.
+An incomplete final audit sets `audit_incomplete`. Treat paths as partial
+and inspect independently. Earlier pass records can predate cleanup.

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Refresh retained paths after interruption and flag incomplete audits.
 - Require unique anchored edits or append for existing files. Separate
   whole-file authorization and disable legacy native writes.
 - Stage scoped writes atomically, retain private working copies and flag

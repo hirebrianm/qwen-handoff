@@ -202,6 +202,17 @@ class Safety(unittest.TestCase):
         self.recover(True)
         self.assertEqual(self.file.read_text(), "".join(chunks))
 
+    def test_small_file_rewritten_in_chunks(self):
+        self.file.write_text("abcdefgh")
+        self.begin()
+        self.write("ABC", old="abc")
+        self.write("more", operation="append")
+        self.assertFalse(edits.review(self.repo, self.journal, ["example.py"]))
+        self.write("DEF", old="def")
+        self.assertTrue(edits.review(self.repo, self.journal, ["example.py"]))
+        self.recover(True)
+        self.assertEqual(self.file.read_text(), "abcdefgh")
+
     def test_hardlink_and_symlink_refused_after_grant(self):
         self.begin()
         other = self.repo / "other"

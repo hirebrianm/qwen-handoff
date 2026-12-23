@@ -1269,6 +1269,14 @@ def launch(parser, args, assignments, root, profile):
                 batch.state["failure_category"] = "timeout"
             elif isinstance(exc, (OSError, sp.SubprocessError)):
                 batch.state["failure_category"] = "internal"
+            # An interrupted supervise() can skip the normal post-worker snapshot.
+            # Never present pre-launch paths as a report of retained edits.
+            batch.state.pop("changed_paths", None)
+            batch.state.pop("changed_count", None)
+            try:
+                batch.audit()
+            except (Stop, ValueError, OSError, sp.SubprocessError, KeyboardInterrupt):
+                batch.state["audit_incomplete"] = True
             batch.publish("attention", phase="stopped", reason=message)
             return 1
 

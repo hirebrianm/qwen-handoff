@@ -435,7 +435,7 @@ READ_TOOL: dict = {
 }
 WRITE_TOOL: dict = {
     "name": "write",
-    "description": "Exact path. New files: create (default without old). Existing: edit with unique nonempty old, or append for additions, including empty files. Never reconstruct a file. Only use replace with explicit supervisor permission. Preserve final newline state.",
+    "description": "Exact path. New files: create (default without old). Existing: edit replaces one unique nonempty old substring with text. Supply only changed bytes, e.g. old=Hello text=Welcome. Append only for additions, including to empty files. Never reconstruct a file. Only use replace with explicit supervisor permission. Preserve final newline state.",
     "inputSchema": {
         "type": "object",
         "additionalProperties": False,

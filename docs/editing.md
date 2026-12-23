@@ -59,7 +59,8 @@ snapshot comparisons nor this journal provide OS confinement.
 
 For an original of N bytes a sticky review flag trips at cumulative
 estimated loss of `min(4096, max(64, ceil(N/2)))` bytes or a result below
-one quarter of N. Each operation discounts a retained match or common
+one quarter of N. Two or more lossy operations totaling at least 75% of
+N also trigger review, including on small files. Each operation discounts a retained match or common
 prefix and suffix. Appends are free. Formatter results get a separate
 comparison against the original. Even approved replacements may end in
 `attention` after successful checks. Repeated work may overcount and small
