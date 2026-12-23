@@ -52,7 +52,12 @@ python3 -I -B install.py status --dest "$DEST"
 Omit `--apply` to preview every mutation. A preview checks prerequisites
 and reports planned cleanup of verified leftover staging trees during
 install, upgrade or rollback. Unrecognized staging or an incomplete tree
-scan stops that operation. A preview cannot predict later filesystem errors.
+scan stops that operation. Preview and apply check write and search access
+on the directories needed for renames and removal, including nested
+directories in a tree scheduled for cleanup. Read-only files can still be
+removed from writable directories. Removal is not transactional. Concurrent
+changes, filesystem restrictions or later I/O errors can leave a partial
+tree. Preserve it for inspection and recover from a verified backup.
 Status verifies the active tree and labels a present backup unverified.
 Use rollback preview to check recovery before relying on it. Installation
 copies an explicit set of skill files with a private SHA-256 manifest.

@@ -109,6 +109,49 @@ class InstallTest(unittest.TestCase):
     def manifest(self, root=None):
         return json.loads((root or self.dest).joinpath(MANIFEST).read_text())
 
+    def test_removal_preflight_preserves_install_backup_and_staging(self):
+        def snapshot():
+            return {
+                p: (p.stat().st_mode, p.read_bytes() if p.is_file() else None) for p in self.home.rglob("*")
+            }
+
+        self.assertEqual(self.apply_install()[0], 0)
+        args = ["--dest", str(self.dest)]
+        self.assertEqual(self.run_cli(["upgrade", *args, "--apply"])[0], 0)
+        shutil.copytree(self.dest, self.stage)
+        access = os.access
+        for action, directory in (
+            ("uninstall", self.home),
+            ("uninstall", self.dest / "scripts"),
+            ("rollback", self.dest / "scripts"),
+            ("rollback", self.stage / "scripts"),
+            ("rollback", self.backup),
+        ):
+            with self.subTest(action=action, directory=directory):
+                self.assertEqual(self.run_cli([action, *args])[0], 0)
+                directory.chmod(0o500)
+                try:
+                    # Privileged containers may bypass mode bits. Inject the same denial there.
+                    privileged = access(directory, os.W_OK)
+
+                    def permitted(path, mode, denied=directory, simulate=privileged):
+                        if simulate and path == denied and mode & os.W_OK:
+                            return False
+                        return access(path, mode)
+
+                    before = snapshot()
+                    with patch.object(os, "access", permitted):
+                        for flags in ([], ["--apply"]):
+                            self.assertNotEqual(self.run_cli([action, *args, *flags])[0], 0)
+                            self.assertEqual(snapshot(), before)
+                finally:
+                    directory.chmod(0o700)
+
+        (self.dest / "scripts/run.py").chmod(0o400)
+        self.assertEqual(self.run_cli(["uninstall", *args, "--apply"])[0], 0)
+        self.assertFalse(self.dest.exists())
+        self.assertTrue(self.backup.is_dir())
+
     def test_preview_checks_and_describes_staging_and_recovery(self):
         for action in ("install", "upgrade", "rollback"):
             argv = [action, "--dest", str(self.dest)]

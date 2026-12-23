@@ -192,7 +192,12 @@ def scan_failure(error):
     raise error
 
 
-def verify_tree(root, *, saved=False):
+def require_directory_change(path):
+    if not os.access(path, os.W_OK | os.X_OK):
+        refuse(f"directory must be writable and searchable to change entries: {path}")
+
+
+def verify_tree(root, *, saved=False, removing=False):
     if root.is_symlink() or not root.is_dir():
         refuse(f"not a recognized {PRODUCT} tree: {root}")
     manifest = load_manifest(root)
@@ -207,6 +212,8 @@ def verify_tree(root, *, saved=False):
         info = base.lstat()
         if not stat.S_ISDIR(info.st_mode) or info.st_mode & 0o077 or info.st_uid != os.geteuid():
             refuse(f"tree directories must be owned and owner-only: {rel}")
+        if removing:
+            require_directory_change(base)
         for name in dirnames + filenames:
             if (base / name).is_symlink():
                 refuse(f"symlink in tree refused: {(base / name).relative_to(root)}")
@@ -259,9 +266,12 @@ def write_tree(root, hashes):
         stream.write("\n")
 
 
-def purge(root):
-    """Remove exactly the manifest-listed files, then the manifest."""
-    manifest = verify_tree(root)
+def purge(root, *, apply):
+    """Check all containing directories before the first unlink, including on preview."""
+    require_directory_change(root.parent)
+    manifest = verify_tree(root, removing=True)
+    if not apply:
+        return
     for name in manifest["files"]:
         os.unlink(root / name)
     os.unlink(root / MANIFEST)
@@ -303,10 +313,8 @@ def clear_stage(stage, apply):
         return
     if stage.is_symlink() or not stage.is_dir():
         refuse(f"staging path is not a directory: {stage}")
-    if apply:
-        purge(stage)
-    else:
-        verify_tree(stage)
+    purge(stage, apply=apply)
+    if not apply:
         print(f"would remove verified leftover staging tree {stage}")
 
 
@@ -334,6 +342,7 @@ def do_upgrade(dest, apply):
     if not dest.is_dir() or dest.is_symlink():
         refuse(f"no installation to upgrade: {dest}")
     verify_tree(dest)
+    require_directory_change(dest)  # Rename the old entry point after moving the tree.
     hashes = check_source()
     backup, stage = dest.parent / BACKUP, dest.parent / STAGING
     if backup.exists() or backup.is_symlink():
@@ -372,13 +381,16 @@ def do_rollback(dest, apply):
     if dest.exists() or dest.is_symlink():
         if not dest.is_dir() or dest.is_symlink():
             refuse(f"existing destination is not a directory: {dest}")
-        verify_tree(dest)
+        # The replaced installation will be purged after the swap.
+        verify_tree(dest, removing=True)
     saved = backup / "SKILL.saved"
     renamed_saved = saved.exists()
     try:
         verify_tree(backup, saved=renamed_saved)
     except (OSError, SystemExit):
         refuse(f"rollback failed; backup failed verification: {backup}")
+    if renamed_saved:
+        require_directory_change(backup)
     clear_stage(stage, apply)
     if not apply:
         if dest.exists():
@@ -399,7 +411,7 @@ def do_rollback(dest, apply):
         refuse(f"rollback failed; previous state kept: {backup}")
     if stage.exists():
         try:
-            purge(stage)
+            purge(stage, apply=True)
         except (OSError, SystemExit):
             print(f"warning: stale tree remains: {stage}", file=sys.stderr)
     print(f"rolled back {dest} from {backup}")
@@ -408,11 +420,10 @@ def do_rollback(dest, apply):
 def do_uninstall(dest, apply):
     if not dest.exists():
         refuse(f"nothing to uninstall: {dest}")
-    verify_tree(dest)
+    purge(dest, apply=apply)
     if not apply:
         print(f"would remove the verified installation at {dest}")
         return
-    purge(dest)
     print(f"uninstalled {dest}")
 
 
