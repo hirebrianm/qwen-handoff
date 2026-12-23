@@ -216,7 +216,7 @@ def assess(directory):
     return {
         "version": 1,
         "identity": identity,
-        "profile": {"version": 1, "identity": identity},
+        "profile": {"version": 2, "identity": identity},
         "indicators": indicators,
         "suggestions": _suggestions(indicators),
         "risks": risks,

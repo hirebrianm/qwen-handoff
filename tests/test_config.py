@@ -41,7 +41,7 @@ class ProfileTest(unittest.TestCase):
 
     def project(self, **overrides):
         data = {
-            "version": 1,
+            "version": 2,
             "identity": {
                 "root": "/srv/demo",
                 "git_dir": "/srv/demo/.git",
@@ -75,7 +75,7 @@ class ProfileTest(unittest.TestCase):
             ),
         )
         profile = config.load_profile("demo")
-        self.assertEqual(profile["version"], 1)
+        self.assertEqual(profile["version"], 2)
         self.assertEqual(profile["model"], "project-model")
         self.assertEqual(profile["launcher"], "/opt/launcher")
         self.assertEqual(profile["artifact_root"], "/shared/artifacts")
@@ -111,13 +111,13 @@ class ProfileTest(unittest.TestCase):
         escaped = json.dumps("ok\ud800tail")
         self.assertEqual(escaped, '"ok\\ud800tail"')
         cases = {
-            "guidance": {"version": 1, "identity": self.project()["identity"], "guidance": "ok\ud800tail"},
+            "guidance": {"version": 2, "identity": self.project()["identity"], "guidance": "ok\ud800tail"},
             "identity-root": {
-                "version": 1,
+                "version": 2,
                 "identity": {**self.project()["identity"], "root": "/srv/\ud800"},
             },
             "checks-arg": {
-                "version": 1,
+                "version": 2,
                 "identity": self.project()["identity"],
                 "checks": [["/bin/check", "ok\ud800tail"]],
             },
@@ -145,7 +145,7 @@ class ProfileTest(unittest.TestCase):
         for name in ("a", "A9", "x" * 64, "a_b-c9"):
             self.write_project(name, self.project())
             with self.subTest(name=name[:8]):
-                self.assertEqual(config.load_profile(name)["version"], 1)
+                self.assertEqual(config.load_profile(name)["version"], 2)
         for name in (
             "",
             "-demo",
@@ -254,7 +254,7 @@ class ProfileTest(unittest.TestCase):
     def test_config_parent_writeability(self):
         parent = self.home / ".config"
         parent.chmod(0o755)
-        self.assertEqual(config.load_profile("demo")["version"], 1)
+        self.assertEqual(config.load_profile("demo")["version"], 2)
         parent.chmod(0o775)
         with self.assertRaisesRegex(ValueError, r"\.config: must not be writable"):
             config.load_profile("demo")
@@ -291,12 +291,12 @@ class ProfileTest(unittest.TestCase):
         identity = self.project()["identity"]
         base = self.project()
         cases = {
-            "version-2": {**base, "version": 2},
+            "old-version": {**base, "version": 1},
             "version-true": {**base, "version": True},
             "version-string": {**base, "version": "1"},
             "version-float": {**base, "version": 1.0},
             "no-version": {"identity": identity},
-            "no-identity": {"version": 1},
+            "no-identity": {"version": 2},
             "unknown-root": {**base, "extra": 1},
             "identity-unknown": {**base, "identity": {**identity, "extra": "/x"}},
             "identity-null": {**base, "identity": None},

@@ -2,7 +2,7 @@
 
 Use these prompts in Codex after selecting $qwen-handoff. Supply the specific task and paths first.
 Codex plans and reviews while Qwen implements.
-The supervisor enforces scoped file grants, approved commands, and deadlines.
+The supervisor verifies tool inventory, approved commands and deadlines.
 Only Codex or the operator can coordinate sessions, check available allowance
 and arrange optional notifications. The supervisor enforces a supplied
 batch limit. It has no subscription monitor, scheduler or notification service.
@@ -20,7 +20,7 @@ The supervisor runs non-Make checks.
 ## 1. Verify the installed skill
 
 > Verify the $qwen-handoff skill is installed and reachable.
-> Check for duplicate registrations. List any existing grants and approved commands.
+> Check for duplicate registrations. List effective native permissions and approved commands.
 > Report the version and stop without changes.
 
 ## 2. Passive assessment
@@ -33,7 +33,7 @@ The supervisor runs non-Make checks.
 ## 3. Propose a private checkout-specific profile
 
 > Propose a private profile for this checkout.
-> Use assessed identity, read and search ceilings, and per-part QA. No persistent edit authority.
+> Use assessed version 2 identity and per-part QA. Review native permissions before approval.
 > Keep the profile local and untracked.
 > Ask before writing it.
 
@@ -57,7 +57,12 @@ The supervisor runs non-Make checks.
 
 ## 7. Feature with tests and docs
 
-> Delegate the agreed feature, regression test and usage example to Qwen with exact grants.
+> Give Qwen our agreed behavior, known paths and invariants. Ask for a focused
+> change, a regression for the reported failure and an updated usage example.
+> Preserve existing edits. Exclude unrelated cleanup. Let Qwen create and
+> refine new files without another approval round for each path. Require
+> project lint and full QA after the last edit. Report changes, evidence,
+> risks or a specific blocker. Review every changed file independently.
 > Run the full Make QA and include fresh evidence.
 > Do not mark done without it.
 

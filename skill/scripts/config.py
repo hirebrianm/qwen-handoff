@@ -1,4 +1,4 @@
-"""External v1 profile settings, loaded from the home config tree only.
+"""External user defaults and v2 project settings, loaded from the home config tree only.
 
 Reads optional ``user.json`` defaults and a required ``projects/<name>.json``
 from ``Path.home()/".config/qwen-handoff"`` and merges them. Validation stays
@@ -33,8 +33,6 @@ PROJECT_FIELDS = (
     "final_checks",
     "formatter",
     "protect",
-    "read_files",
-    "search_dirs",
 )
 
 
@@ -75,8 +73,9 @@ def _check_dir(path, source, private):
         raise ValueError(f"{source}: must not grant group or other access")
 
 
-def _read_file(path, label):
-    """Return the bytes of a private regular file, or None when absent."""
+def _read_file(path, label, *, native=False):
+    """External private files except non-writable-by-others native settings."""
+    mask = 0o022 if native else 0o077
     try:
         info = os.lstat(path)
     except FileNotFoundError:
@@ -89,8 +88,8 @@ def _read_file(path, label):
         raise _error(label, "file", "must be a regular file")
     if info.st_uid != os.getuid():
         raise _error(label, "file", "must be owned by the current user")
-    if info.st_mode & 0o077:
-        raise _error(label, "file", "must not grant group or other access")
+    if info.st_mode & mask:
+        raise _error(label, "file", "must not grant group or other access outside the allowed mode")
     if info.st_nlink != 1:
         raise _error(label, "file", "must not be a hard link")
     # O_NOFOLLOW refuses a symlink swapped in after lstat; O_NONBLOCK keeps a
@@ -107,7 +106,7 @@ def _read_file(path, label):
             not stat.S_ISREG(opened.st_mode)
             or opened.st_nlink != 1
             or opened.st_uid != os.getuid()
-            or opened.st_mode & 0o077
+            or opened.st_mode & mask
         ):
             raise _error(label, "file", "changed while opening; refusing to read it")
         while size <= MAX_FILE_BYTES:
@@ -243,8 +242,10 @@ def _identity(node, label):
 
 def _optional(value, label, where):
     if where == "isolate_client":
-        if type(value) is not bool:
-            raise _error(label, where, "must be a boolean")
+        if value is not True:
+            raise _error(
+                label, where, "native sessions always isolate the client. Omit this setting or use true"
+            )
         return value
     return {
         "client_settings": _abs_path,
@@ -271,13 +272,22 @@ def _validate_user(node, label):
 
 def _validate_project(node, label):
     fields = _fields(node, label, "root")
+    if fields.keys() & {"read_files", "search_dirs"}:
+        raise ValueError(
+            "retired read_files/search_dirs limits: retain RC3 or review native permissions in a new profile"
+        )
     _known(label, "root", fields, {"version", *SHARED_FIELDS, *PROJECT_FIELDS})
     if "version" not in fields:
         raise _error(label, "root", "is missing required field version")
-    _version(fields["version"], label, "version")
+    if type(fields["version"]) is not int or fields["version"] != 2:
+        raise _error(
+            label,
+            "version",
+            "native tools require project version 2 after access review. Keep the previous profile for RC3",
+        )
     if "identity" not in fields:
         raise _error(label, "root", "is missing required field identity")
-    profile = {"version": 1, "identity": _identity(fields["identity"], label)}
+    profile = {"version": 2, "identity": _identity(fields["identity"], label)}
     for key in SHARED_FIELDS:
         if key in fields:
             profile[key] = _optional(fields[key], label, key)
@@ -286,22 +296,21 @@ def _validate_project(node, label):
     for key in ("checks", "final_checks"):
         if key in fields:
             profile[key] = _argv_list(fields[key], label, key)
-    for key in ("protect", "read_files", "search_dirs"):
-        if key in fields:
-            values = fields[key]
-            if not isinstance(values, list):
-                raise _error(label, key, "expected a list")
-            for path in values:
-                name = _string(path, label, key)
-                if (
-                    name.startswith("/")
-                    or "\\" in name
-                    or posixpath.normpath(name) != name
-                    or ".." in name.split("/")
-                    or (name == "." and key != "search_dirs")
-                ):
-                    raise _error(label, key, "expected normalized checkout-relative paths")
-            profile[key] = values
+    if "protect" in fields:
+        values = fields["protect"]
+        if not isinstance(values, list):
+            raise _error(label, "protect", "expected a list")
+        for path in values:
+            name = _string(path, label, "protect")
+            if (
+                name.startswith("/")
+                or "\\" in name
+                or posixpath.normpath(name) != name
+                or ".." in name.split("/")
+                or name == "."
+            ):
+                raise _error(label, "protect", "expected normalized checkout-relative paths")
+        profile["protect"] = values
     if "formatter" in fields:
         profile["formatter"] = _abs_path(fields["formatter"], label, "formatter")
     return profile
@@ -323,12 +332,9 @@ def load_profile(name):
     project_data = _read_file(config / label, label)
     if project_data is None:
         raise _error(
-            label, "file", "project profile is missing; create it with version 1 and an identity object"
+            label, "file", "project profile is missing; create it with version 2 and an identity object"
         )
-    isolated = profile.get("isolate_client", False)
     profile.update(_validate_project(_parse(project_data, label), label))
-    if isolated:
-        profile["isolate_client"] = True
     return profile
 
 

@@ -4,7 +4,6 @@ on missing requirements or a bad profile; absent validation commands are warning
 """
 
 import argparse
-import shutil
 import subprocess as sp
 import sys
 from pathlib import Path
@@ -52,7 +51,6 @@ def preflight(profile=None, model=None, launcher=None):
         return
     root = Path(identity["root"])
     yield "ok", "checkout identity verified"
-    yield ("ok", "ripgrep available") if shutil.which("rg") else ("fail", "ripgrep (rg) not on PATH")
     ready, reason = _head(root)
     yield ("ok", "git HEAD exists") if ready else ("fail", f"git HEAD missing: {reason}")
     loaded = {}
@@ -82,6 +80,11 @@ def preflight(profile=None, model=None, launcher=None):
         yield "ok", "launcher resolves"
     except (ValueError, OSError, RuntimeError):
         yield "fail", "launcher must be an absolute normalized executable file outside the checkout"
+    try:
+        runtime.native_settings(loaded.get("client_settings"), root)
+        yield "ok", "native settings preflight passed. Review workspace instructions before launch"
+    except (ValueError, OSError, RuntimeError) as exc:
+        yield "fail", str(exc)
     commands = [*loaded.get("checks", []), *loaded.get("final_checks", [])]
     if "formatter" in loaded:
         try:

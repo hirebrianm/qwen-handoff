@@ -14,7 +14,6 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import checkout
-import edits
 import run
 import test_repos
 
@@ -26,9 +25,9 @@ import subprocess
 import sys
 
 args = sys.argv[1:]
-server=json.loads(args[args.index("--mcp-config")+1])["mcpServers"]["scoped"]
-if "--access" in server["args"]:
-    os.chdir(server["args"][server["args"].index("--access")+2] if "--plan-file" not in server["args"] else server["args"][server["args"].index("--plan-file")+3])
+assert Path.cwd()==Path(subprocess.check_output(["git","rev-parse","--show-toplevel"],text=True).strip())
+assert args[args.index("--approval-mode")+1]=="default"
+names=[args[i+1] for i,a in enumerate(args) if a=="--allowed-tools"]
 if Path("scenario").read_text() in ("analysis","late","overlap","cancel","duplicate"):
     mode=Path("scenario").read_text()
     home=Path(os.environ["QWEN_HOME"])
@@ -46,24 +45,16 @@ if Path("scenario").read_text() in ("analysis","late","overlap","cancel","duplic
         home.parents[1].joinpath("STOP").touch()
         time.sleep(5)
     if mode=="duplicate":
-        print(json.dumps(dict(type="system",subtype="init",tools=["structured_output","mcp__scoped__read"])))
+        print(json.dumps(dict(type="system",subtype="init",tools=names+["structured_output"])))
 
-    names=[args[i+1] for i,a in enumerate(args) if a=="--allowed-tools"]
-    assert names==["mcp__scoped__read"]
-    assert all(args[args.index(name)-1]=="--exclude-tools" for name in ("read_file","edit","write_file"))
+    assert set(names)=={"read_file","list_directory","glob","grep_search"}
+    assert all(args[args.index(name)-1]=="--exclude-tools" for name in ("edit","write_file"))
     print(json.dumps(dict(type="system",subtype="init",tools=names+["structured_output"])))
     if mode=="late":
-        print(json.dumps(dict(type="assistant",message=dict(content=[dict(type="tool_use",name="read_file")]))))
+        print(json.dumps(dict(type="assistant",message=dict(content=[dict(type="tool_use",name="edit")]))))
     print(json.dumps(dict(type="result",subtype="success",is_error=False,terminal_reason="completed",structured_result=dict(status="ready",summary="reviewed"))))
     sys.exit(0)
-grants=json.loads(server["args"][server["args"].index("--access")+1]) if "--access" in server["args"] else {}
-if Path("scenario").read_text() in ("rewrite","denied","replacement","cumulative","format_only","format_qa"):
-    pass
-elif "prompt" in grants.get("edits",[]):
-    request=dict(id=1,method="tools/call",params=dict(name="write",arguments=dict(operation="append",path="example.py",text="# fixture\\n")))
-    response=subprocess.check_output([server["command"],*server["args"]],input=json.dumps(request)+"\\n",text=True)
-    assert not json.loads(response)["result"]["isError"]
-else:
+if Path("scenario").read_text() not in ("format_only","format_qa","native","edit-late","write-late"):
     Path("worker.json").write_text(json.dumps(args))
     Path("worker-env.json").write_text(json.dumps(
         {key: os.environ.get(key) for key in ("QWEN_WORK_DIR", "TMPDIR", "TMP", "TEMP",
@@ -77,35 +68,51 @@ if status == "head":
     subprocess.run(["git", "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
                     "commit", "--allow-empty", "-qm", "unexpected"], check=True)
 if status == "stop":
+    Path.home().parent.joinpath("STOP").touch()
     import time
-    config = json.loads(args[args.index("--mcp-config") + 1])["mcpServers"]["scoped"]
-    log = Path(config["args"][config["args"].index("--plan-file")+4]) if "--plan-file" in config["args"] else Path(config["args"][-2])
-    log.with_name("STOP").touch()
     time.sleep(4)
-def run_qa(tool="make_qa"):
+def run_qa(tool="make_qa", expected_failure=None):
     config = json.loads(args[args.index("--mcp-config") + 1])["mcpServers"]["scoped"]
     request = dict(id=1, method="tools/call", params=dict(name=tool, arguments={}))
     response = subprocess.check_output([config["command"], *config["args"]],
                                        input=json.dumps(request) + "\\n", text=True)
-    if json.loads(response)["result"]["isError"]:
+    result = json.loads(response)["result"]
+    if expected_failure:
+        assert result["isError"] and expected_failure in result["content"][0]["text"]
+    elif result["isError"]:
         sys.exit(2)
     return Path(config["args"][config["args"].index("--plan-file")+4])
 
 
 if status != "missing-inventory":
-    names = [args[i+1] for i,value in enumerate(args) if value=="--allowed-tools"]
-    print(json.dumps(dict(type="system",subtype="init",tools=names+["structured_output"])),flush=True)
-if status in ("rewrite","denied","replacement","cumulative"):
-    tasks=[dict(operation="replace",text="approved\\n")]
-    if status=="cumulative":
-        tasks=[dict(old="A"*48,text=""),dict(old="B"*48,text="")]
-    for task in tasks:
-        request=dict(id=1,method="tools/call",params=dict(name="write",arguments=dict(path="example.py",**task)))
-        response=subprocess.check_output([server["command"],*server["args"]],input=json.dumps(request)+"\\n",text=True)
-        result=json.loads(response)["result"]
-        assert result["isError"]==(status=="denied")
-    if status in ("rewrite","cumulative"):
-        run_qa()
+    print(json.dumps(dict(type="system",subtype="init",tools=names+["structured_output"],
+                          cwd="/" if status=="bad-root" else str(Path.cwd()),
+                          permission_mode="yolo" if status=="bad-mode" else "default")),flush=True)
+if status == "native":
+    def event(name):
+        print(json.dumps(dict(type="assistant",message=dict(content=[dict(type="tool_use",name=name)]))),flush=True)
+    event("list_directory")
+    assert Path("Makefile") in Path(".").iterdir()
+    event("glob")
+    assert Path("example.py") in Path(".").glob("*.py")
+    event("grep_search")
+    assert "correct-new-file" in Path("Makefile").read_text()
+    event("write_file")
+    p=Path("new.txt")
+    p.write_text("draft")
+    event("read_file")
+    first=p.read_text()
+    assert first=="draft"
+    event("edit")
+    p.write_text(first+"-first")
+    run_qa(expected_failure="correct-new-file")
+    event("edit")
+    p.write_text("fixed")
+    run_qa()
+if status in ("edit-late","write-late"):
+    run_qa()
+    name="edit" if status=="edit-late" else "write_file"
+    print(json.dumps(dict(type="assistant",message=dict(content=[dict(type="tool_use",name=name)]))),flush=True)
 if status in ("fast","both"):
     run_qa("make_qa_fast")
 if status in ("qa","both","format_qa"):
@@ -142,7 +149,7 @@ class RunnerTest(unittest.TestCase):
         self.home = Path(temp.name).resolve()
         self.repo = self.home / "Code" / "example project"
         self.repo.mkdir(parents=True)
-        self.parent = self.home / ".qwen/artifacts" / self.repo.name / "assignments"
+
         self.brief = self.home / "brief"
         self.brief.write_text("Update the value in example.py.")
         self.skill = self.home / "relocated skill"
@@ -175,13 +182,19 @@ class RunnerTest(unittest.TestCase):
         self.edit = self.repo / "example.py"
         test_repos.initialize(self.repo, with_file=True)
         self.edit.write_text("existing work\n")
+        self.parent = (
+            self.home
+            / ".local/state/qwen-handoff"
+            / self.digest(checkout.identify(self.repo))
+            / "assignments"
+        )
         self.model = ["--model", "synthetic"]
         self.check = ["--final-check", "git diff --check"]
 
     def git(self, *args):
         subprocess.run(["git", *args], cwd=self.repo, env=self.env, check=True)
 
-    def invoke(self, *args, scenario="ready", code=0, legacy=True, compat=True):
+    def invoke(self, *args, scenario="ready", code=0, legacy=True):
         (self.repo / "scenario").write_text(scenario)
         sub = self.repo / "nested"
         sub.mkdir(exist_ok=True)
@@ -197,21 +210,6 @@ class RunnerTest(unittest.TestCase):
                 self.skill / "scripts/run.py",
                 self.brief,
                 *(["--legacy-launcher"] if legacy else []),
-                *(
-                    ["--legacy-tools"]
-                    if compat
-                    and not set(args).intersection(
-                        {
-                            "--allow-edit",
-                            "--read-file",
-                            "--read-only",
-                            "--search-dir",
-                            "--search-root",
-                            "--isolate-client",
-                        }
-                    )
-                    else []
-                ),
                 *args,
             ],
             cwd=sub,
@@ -238,8 +236,8 @@ class RunnerTest(unittest.TestCase):
         return root / "projects"
 
     def profile(self, name="demo", **fields):
-        """Write a private v1 profile for name under the synthetic HOME."""
-        data = dict(version=1, identity=checkout.identify(self.repo))
+        """Write a private v2 profile for name under the synthetic HOME."""
+        data = dict(version=2, identity=checkout.identify(self.repo))
         data.update(fields)
         path = self.profile_dirs() / f"{name}.json"
         path.write_text(json.dumps(data))
@@ -339,8 +337,6 @@ class RunnerTest(unittest.TestCase):
         self.profile(
             model="synthetic",
             guidance="Project rule",
-            read_files=["example.py"],
-            search_dirs=["nested"],
             protect=["scenario"],
             isolate_client=True,
         )
@@ -375,8 +371,6 @@ class RunnerTest(unittest.TestCase):
             self.brief,
             *self.model,
             "--read-only",
-            "--read-file",
-            "scenario",
         ]
 
         def start(repo):
@@ -394,7 +388,7 @@ class RunnerTest(unittest.TestCase):
         self.assertFalse(any(home.exists() for home in homes))
 
     def test_isolated_stop_unexpected_tool_and_explicit_recovery(self):
-        args = [*self.model, "--read-only", "--read-file", "example.py"]
+        args = [*self.model, "--read-only"]
         for scenario, reason in (
             ("cancel", "stop requested"),
             ("late", "unexpected tool"),
@@ -408,7 +402,7 @@ class RunnerTest(unittest.TestCase):
         self.assertEqual(self.edit.read_text(), "existing work\n")
 
     def test_read_only_validation_separate_and_explicit(self):
-        args = [*self.model, "--read-only", "--read-file", "example.py"]
+        args = [*self.model, "--read-only"]
         for flags in (
             self.check,
             ["--inspect-first"],
@@ -449,10 +443,6 @@ class RunnerTest(unittest.TestCase):
                     "demo",
                     "--next",
                     str(self.brief),
-                    "--allow-edit",
-                    "prompt",
-                    "--allow-edit",
-                    "example.py",
                     legacy=False,
                     scenario="qa",
                 )
@@ -512,16 +502,25 @@ class RunnerTest(unittest.TestCase):
             self.invoke("--profile", "demo", "--context-file", str(self.edit), legacy=False, code=2),
         )
 
-    def test_native_tools_require_explicit_compatibility(self):
-        err = self.invoke(*self.model, *self.check, code=2, legacy=False, compat=False)
-        self.assertIn("native reads with --legacy-tools", err)
+    def test_retired_grants_and_profile_migration(self):
+        for opt in (
+            "--read-file",
+            "--allow-edit",
+            "--allow-replace",
+            "--search-root",
+            "--search-dir",
+            "--legacy-tools",
+            "--isolate-client",
+            "--allow-broad-search",
+        ):
+            with self.subTest(opt=opt):
+                self.assertIn("retired", self.invoke(*self.model, *self.check, opt, legacy=False, code=2))
+        for fields in (dict(version=1), dict(read_files=[]), dict(search_dirs=["src"])):
+            old = self.profile(model="demo", **fields)
+            before = old.read_bytes()
+            self.assertIn("native", self.invoke("--profile", "demo", legacy=False, code=2))
+            self.assertEqual(old.read_bytes(), before)
         self.assertFalse((self.repo / "worker.json").exists())
-        self.assertIn(
-            "restricted",
-            self.invoke(
-                *self.model, *self.check, "--legacy-tools", "--read-file", "example.py", legacy=False, code=2
-            ),
-        )
 
     def test_generic_handoff_from_nested_directory(self):
         event = self.invoke(*self.model, *self.check, "--unit", "value")
@@ -551,7 +550,7 @@ class RunnerTest(unittest.TestCase):
         )
         self.assertCountEqual(
             [args[i + 1] for i, a in enumerate(args) if a == "--allowed-tools"],
-            ["read_file", "mcp__scoped__search"],
+            list(run.TOOLS),
         )
 
     def test_portable_excludes_implicit_client_tools(self):
@@ -560,8 +559,8 @@ class RunnerTest(unittest.TestCase):
         args = json.loads((self.repo / "worker.json").read_text())
         excluded = {args[i + 1] for i, arg in enumerate(args) if arg == "--exclude-tools"}
         implicit = {
-            "edit",
-            "write_file",
+            "run_shell_command",
+            "agent",
             "get_goal",
             "update_goal",
             "tool_search",
@@ -573,7 +572,7 @@ class RunnerTest(unittest.TestCase):
         }
         self.assertFalse(implicit - excluded, implicit - excluded)
         allowed = {args[i + 1] for i, arg in enumerate(args) if arg == "--allowed-tools"}
-        self.assertEqual(allowed, {"read_file", "mcp__scoped__search", "mcp__scoped__make_qa"})
+        self.assertEqual(allowed, {*run.TOOLS, "mcp__scoped__make_qa"})
         self.assertTrue(excluded.isdisjoint(allowed | {"structured_output"}))
 
     def test_retired_flag_cannot_authorize_formatting(self):
@@ -598,8 +597,6 @@ class RunnerTest(unittest.TestCase):
         wrapper.write_text("#!/bin/sh\n" + body + "\n")
         wrapper.chmod(0o700)
         args = [*self.model, "--formatter", str(wrapper), "--format-file", "example.py"]
-        for name in ("example.py", "prompt", "worker.json", "worker-env.json"):
-            args.extend(["--allow-edit", name])
         if developer:
             args.append("--developer-format")
         if make:
@@ -610,7 +607,7 @@ class RunnerTest(unittest.TestCase):
             args.extend(self.check)
         return self.invoke(*args, legacy=False, scenario="format_qa" if make else "format_only", code=code)
 
-    def test_supervisor_formatter_recovery_after_stale_developer_pass(self):
+    def test_supervisor_formatter_invalidates_stale_developer_pass(self):
         self.edit.write_bytes(b"staged changes\n")
         self.git("add", "example.py")
         index = (self.repo / ".git/index").read_bytes()
@@ -624,52 +621,10 @@ class RunnerTest(unittest.TestCase):
         self.assertEqual(event["checks_passed"], 0)
         self.assertFalse(event.get("qa_passed"))
         batch = Path(event["dir"])
-        self.assertEqual(edits.state(batch / "recovery", self.edit.name)[2], original)
-        cmd = [sys.executable, "-IB", self.skill / "scripts/edits.py", batch, self.edit.name]
-        self.assertIn(b"Would restore", subprocess.check_output(cmd, cwd=self.repo, env=self.env))
+        self.assertFalse((batch / "recovery").exists())
+        self.assertIn(self.edit.name, event["changed_paths"])
         self.assertEqual(self.edit.read_bytes(), b"formatted\n")
-        subprocess.run([*cmd, "--apply"], cwd=self.repo, env=self.env, check=True, capture_output=True)
-        self.assertEqual(self.edit.read_bytes(), original)
-        self.assertEqual(self.edit.stat().st_mode & 0o777, 0o750)
-        self.assertEqual((self.repo / ".git/index").read_bytes(), index)
-
-    def test_formatter_recovery_never_overwrites_later_edits(self):
-        event = self.format_trial('echo formatted > "$1"', developer=True, code=0)
-        batch = Path(event["dir"])
-        self.assertTrue(event["qa_passed"])
-        self.assertIn("Would restore", edits.restore(self.repo, batch, self.edit.name))
-        self.edit.write_bytes(b"later user work")
-        for apply in (False, True):
-            with self.assertRaises(edits.Refusal):
-                edits.restore(self.repo, batch, self.edit.name, apply)
-        self.assertEqual(self.edit.read_bytes(), b"later user work")
-
-    def test_truncating_developer_formatter_cannot_pass_with_green_qa(self):
-        event = self.format_trial(': > "$1"', developer=True)
-        self.assertEqual(event["event"], "attention")
-        self.assertTrue(event["destructive_review"])
-        self.assertFalse(event.get("qa_passed"))
-        self.assertEqual(event["developer_qa_runs"], 1)
-        self.assertEqual(event["checks_passed"], 1)
-        self.assertEqual((self.repo.parent / "order").read_text().splitlines(), ["full", "full"])
-        self.assertEqual(self.edit.read_bytes(), b"")
-        batch = Path(event["dir"])
-        entry = edits.state(batch / "recovery", self.edit.name)[1]
-        self.assertEqual(entry["loss_events"], 1)
-        edits.restore(self.repo, batch, self.edit.name, True)
-        self.assertEqual(self.edit.read_bytes(), b"existing work\n")
-
-    def test_supervisor_truncation_rejected_with_or_without_make(self):
-        for make in (False, True):
-            with self.subTest(make=make):
-                self.edit.write_bytes(b"x")
-                event = self.format_trial(': > "$1"', make=make)
-                self.assertTrue(event["destructive_review"])
-                self.assertEqual(event["event"], "attention")
-                self.assertEqual(event["checks_passed"], 0 if make else 1)
-                self.assertFalse(event.get("qa_passed"))
-                edits.restore(self.repo, Path(event["dir"]), self.edit.name, True)
-                self.assertEqual(self.edit.read_bytes(), b"x")
+        self.assertEqual(index, (self.repo / ".git/index").read_bytes())
 
     def test_failed_formatter_retains_verified_output_without_acceptance(self):
         for developer in (True, False):
@@ -678,11 +633,10 @@ class RunnerTest(unittest.TestCase):
                 self.assertEqual(event["event"], "attention")
                 self.assertFalse(event.get("qa_passed"))
                 self.assertEqual(event["checks_passed"], 0)
-                self.assertTrue(event["destructive_review"])
+                self.assertIn(self.edit.name, event["changed_paths"])
                 self.assertFalse((self.repo.parent / "order").exists())
                 self.assertEqual(self.edit.read_bytes(), b"")
-                edits.restore(self.repo, Path(event["dir"]), self.edit.name, True)
-                self.assertEqual(self.edit.read_bytes(), b"existing work\n")
+                self.edit.write_bytes(b"existing work\n")
 
     def test_interrupted_or_out_of_scope_formatters_cannot_adopt_changes(self):
         for developer in (True, False):
@@ -696,9 +650,7 @@ class RunnerTest(unittest.TestCase):
                     self.assertEqual(event["event"], "attention")
                     self.assertFalse(event.get("qa_passed"))
                     batch = Path(event["dir"])
-                    self.assertEqual(edits.state(batch / "recovery", self.edit.name)[2], b"retained")
-                    with self.assertRaises(edits.Refusal):
-                        edits.restore(self.repo, batch, self.edit.name, True)
+                    self.assertFalse((batch / "recovery").exists())
                     self.assertEqual(self.edit.read_bytes(), b"modified\n")
 
     def test_format_profile_enforces_scope_and_full_evidence(self):
@@ -712,9 +664,6 @@ class RunnerTest(unittest.TestCase):
         args = ["--profile", "demo"]
         self.assertIn("explicit format files", self.invoke(*args, legacy=False, code=2))
         args.extend(["--format-file", "example.py"])
-        self.assertIn("explicit --allow-edit", self.invoke(*args, legacy=False, code=2))
-        for path in ("example.py", "worker.json", "worker-env.json", "prompt"):
-            args.extend(["--allow-edit", path])
         order = self.repo.parent / "order"
         event = self.invoke(*args, legacy=False, scenario="qa", code=1)
         self.assertIn("formatter changed developer evidence", event["reason"])
@@ -732,7 +681,7 @@ class RunnerTest(unittest.TestCase):
         self.assertIn("requires a formatter", self.invoke(*args, legacy=False, code=2))
         fmt = self.tools / "wrapper"
         fmt.symlink_to(self.tools / "git")
-        args.extend(["--formatter", str(fmt), "--allow-edit", "example.py", "--format-file", "example.py"])
+        args.extend(["--formatter", str(fmt), "--format-file", "example.py"])
         self.assertIn("separate", self.invoke(*args, legacy=False, code=2))
         fmt.unlink()
         fmt.write_text("#!/bin/sh\nexit 99\n")
@@ -758,8 +707,7 @@ class RunnerTest(unittest.TestCase):
         self.assertEqual(
             {args[i + 1] for i, x in enumerate(args) if x == "--allowed-tools"},
             {
-                "read_file",
-                "mcp__scoped__search",
+                *run.TOOLS,
                 "mcp__scoped__make_qa",
                 "mcp__scoped__make_qa_fast",
             },
@@ -781,9 +729,6 @@ class RunnerTest(unittest.TestCase):
         )
         formatter.chmod(0o700)
         args = [*self.model, *self.check, "--formatter", str(formatter), "--format-file", "example.py"]
-        self.assertIn("explicit --allow-edit", self.invoke(*args, legacy=False, code=2))
-        for path in ("example.py", "worker.json", "worker-env.json", "prompt"):
-            args.extend(["--allow-edit", path])
         self.assertEqual(self.invoke(*args, legacy=False)["event"], "review")
         self.assertEqual(self.edit.read_text(), "formatted\n")
         formatter.write_text("#!/bin/sh\necho bad > prompt\n")
@@ -870,10 +815,11 @@ class RunnerTest(unittest.TestCase):
         self.assertEqual(args[args.index("--model") + 1], "profile-model")
         env = json.loads((self.repo / "worker-env.json").read_text())
         self.assertEqual(env["HANDOFF_LAUNCHER"], str(self.tools / "qwen"))
-        self.assertEqual(env["QWEN_WORK_DIR"], str(work))
-        self.assertEqual(env["TMPDIR"], str(folder / "tmp"))
-        self.assertEqual(env["TMP"], str(folder / "tmp"))
-        self.assertEqual(env["TEMP"], str(folder / "tmp"))
+        temporary = Path(env["QWEN_WORK_DIR"]).parent
+        self.assertEqual(temporary.parent, folder)
+        self.assertFalse(temporary.exists())
+        for key in ("TMPDIR", "TMP", "TEMP"):
+            self.assertEqual(Path(env[key]), temporary / "tmp")
         self.assertEqual((folder / "tmp").stat().st_mode & 0o777, 0o700)
         prompt = (self.repo / "prompt").read_text()
         self.assertEqual(prompt, (folder / "assignment-1-1.md").read_text())
@@ -894,7 +840,7 @@ class RunnerTest(unittest.TestCase):
         self.assertEqual(root.stat().st_mode & 0o777, 0o700)
         self.assertEqual(work.stat().st_mode & 0o777, 0o700)
         env = json.loads((self.repo / "worker-env.json").read_text())
-        self.assertEqual(env["QWEN_WORK_DIR"], str(work))
+        self.assertEqual(Path(env["QWEN_WORK_DIR"]).parents[1], Path(event["dir"]))
         self.assertFalse((self.home / ".local").exists())
 
     def test_portable_model_override_and_profile_guidance(self):
@@ -1083,63 +1029,43 @@ class RunnerTest(unittest.TestCase):
                 self.assertFalse((self.repo.parent / "checks").exists())
                 self.assertEqual(self.edit.read_text(), "value = 2\n")
 
-    def test_allow_edit_exact_paths_scope_writes(self):
-        allowed = [
-            "--allow-edit",
-            "example.py",
-            "--allow-edit",
-            "worker.json",
-            "--allow-edit",
-            "worker-env.json",
-            "--allow-edit",
-            "prompt",
-            "--allow-edit",
-            "scenario",
-        ]
-        event = self.invoke(*self.model, *self.check, "--allow-edit", "example.py", code=1, legacy=False)
-        self.assertEqual(event["event"], "attention")
-        self.assertIn("change outside assigned paths", event["reason"])
-        self.assertEqual(event["checks_passed"], 0)
-        self.assertEqual(self.edit.read_text(), "value = 2\n")
-        event = self.invoke(
-            *self.model, *self.check, *allowed, "--allow-edit", "example.py", code=0, legacy=False
+    def test_unexpected_client_root_or_approval_mode_stops_before_acceptance(self):
+        (self.repo / "Makefile").write_text("qa:\n\t@echo full >> ../checks\n")
+        for scenario, reason in (("bad-mode", "approval mode"), ("bad-root", "client cwd")):
+            event = self.invoke(*self.model, "--check", "make qa", code=1, scenario=scenario)
+            self.assertIn(reason, event["reason"])
+            self.assertFalse(event["inventory_verified"])
+            self.assertEqual(event["checks_passed"], 0)
+
+    def test_native_cycle(self):
+        (self.repo / "Makefile").write_text(
+            "qa: lint\n\t@/usr/bin/grep -qx fixed new.txt || (echo correct-new-file; exit 1)\nlint:\n\t@echo lint >> ../checks\n"
         )
-        self.assertEqual(event["event"], "review")
+        before = self.edit.read_bytes()
+        event = self.invoke(*self.model, "--check", "make qa", scenario="native", legacy=False)
         self.assertTrue(event["qa_passed"])
+        self.assertEqual(event["changed_paths"], ["new.txt"])
+        self.assertEqual(
+            event["tool_requests"],
+            {"list_directory": 1, "glob": 1, "grep_search": 1, "read_file": 1, "edit": 2, "write_file": 1},
+        )
+        self.assertEqual(event["developer_qa_runs"], 2)
+        self.assertEqual(event["developer_qa_failures"], 1)
         self.assertEqual(event["checks_passed"], 1)
+        self.assertEqual((self.repo.parent / "checks").read_text().splitlines(), ["lint"] * 3)
+        self.assertEqual(self.edit.read_bytes(), before)
+        self.assertEqual((self.repo / "new.txt").read_bytes(), b"fixed")
 
-    def test_destructive_even_with_authenticated_green_checks(self):
+    def test_native_edit_after_qa_invalidates_even_same_bytes(self):
         (self.repo / "Makefile").write_text("qa:\n\t@echo full >> ../order\n")
-        args = [*self.model, "--allow-edit", "example.py", "--final-check", "make qa"]
-        for scenario, options in [
-            ("rewrite", ["--allow-replace", "example.py"]),
-            ("cumulative", ["--read-file", "example.py"]),
-        ]:
-            self.edit.write_text("A" * 48 + "B" * 48 + "C" * 48 + "\n")
-            event = self.invoke(*args, *options, scenario=scenario, legacy=False, code=1)
-            self.assertTrue(event["destructive_review"])
-            self.assertEqual(event["event"], "attention")
-            self.assertIn("rewrite", event["reason"])
-            self.assertEqual(event["developer_qa_runs"], 1)
-            self.assertEqual(event["checks_passed"], 1)
-            self.assertFalse(event.get("qa_passed"))
-        self.assertEqual((self.repo.parent / "order").read_text().splitlines(), ["full"] * 4)
-
-    def test_replacement_requires_separate_grant_on_corrections(self):
-        args = [*self.model, *self.check, "--allow-edit", "example.py"]
-        for kind in ["initial", "correction", "recovery"]:
-            event = self.invoke(*args, "--kind", kind, scenario="denied", legacy=False)
-            self.assertEqual(event["tool_stats"]["failures"], {"permission": 1})
-            self.assertEqual(self.edit.read_text(), "existing work\n")
-        for more in [
-            ["--allow-replace", "scenario"],
-            ["--allow-replace", "example.py", "--next", str(self.brief), "--check", "git diff --check"],
-        ]:
-            self.assertIn("--allow-replace requires", self.invoke(*args, *more, legacy=False, code=2))
-        ok = self.invoke(*args, "--allow-replace", "example.py", legacy=False, scenario="replacement")
-        self.assertTrue(ok["qa_passed"])
-        self.assertEqual(self.edit.read_bytes(), b"approved\n")
-        self.assertIn("protected edit", self.invoke(*args, "--protect", "example.py", legacy=False, code=2))
+        for kind in ("initial", "correction", "recovery"):
+            for scenario in ("edit-late", "write-late"):
+                event = self.invoke(
+                    *self.model, "--kind", kind, "--check", "make qa", scenario=scenario, legacy=False, code=1
+                )
+                self.assertIn("stale", event["reason"])
+                self.assertEqual(event["checks_passed"], 0)
+        self.assertEqual((self.repo.parent / "order").read_text().splitlines(), ["full"] * 6)
 
     def test_noisy_check_hits_wall_clock_deadline(self):
         noisy = shlex.join(

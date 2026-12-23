@@ -35,6 +35,8 @@ PROTECTED_ROOT = (
     "go.sum",
     "package.json",
     ".qwen/settings.json",
+    ".mcp.json",
+    ".env",
     "install.py",
     "tests/offline.py",
     ".pymarkdown.json",
@@ -125,6 +127,7 @@ def protected(state, extra=()):
         normalized = key(rel)
         if (
             normalized in exact
+            or normalized.startswith(".qwen/")
             or normalized == "tools"
             or normalized.startswith("tools/")
             or os.path.basename(normalized) in names
@@ -221,9 +224,9 @@ def snapshot(root):
     return state
 
 
-def policy(state, extra, allowed):
-    """Freeze infrastructure and, when requested, everything outside edit scope."""
-    paths = set(extra) | set(allowed)
+def policy(state, extra):
+    """Freeze the validation infrastructure for the entire assignment."""
+    paths = set(extra)
     for name in paths:
         if (
             not name
@@ -237,16 +240,7 @@ def policy(state, extra, allowed):
     return {
         "extra": extra,
         "infra": digest(protected(state, extra)),
-        "allow": allowed,
-        "rest": outside(state, allowed),
     }
-
-
-def outside(state, allowed):
-    if not allowed:
-        return None
-    names = set(allowed)
-    return digest({name: value for name, value in state.items() if name not in names})
 
 
 def verify(state, rules):
@@ -254,5 +248,3 @@ def verify(state, rules):
         raise ValueError("validation infrastructure changed, preserve edits and review before execution")
     if rules.get("frozen") and digest(state) != rules["frozen"]:
         raise ValueError("read-only workspace changed, preserve and review")
-    if outside(state, rules["allow"]) != rules["rest"]:
-        raise ValueError("change outside assigned paths, preserve edits and review")

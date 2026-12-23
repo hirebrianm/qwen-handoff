@@ -5,14 +5,15 @@ Verify the checksum against a separately trusted digest before extracting
 into an empty directory. Alternatively clone the public mirror at
 [hirebrianm/qwen-handoff](https://github.com/hirebrianm/qwen-handoff)
 and verify the commit. Change into the directory containing `install.py`.
-Use a fresh account or disposable environment and one shell. You run setup and authorize the scope. Codex can run the
-supervisor commands in steps 8 and 11 on your behalf. Qwen calls only
-the granted tools. Run each assignment once. Stop at unexpected errors.
+Use a fresh account or disposable environment and one shell. You run setup
+and authorize the scope. Codex can run the
+supervisor commands in steps 8, 9 and 11 on your behalf. Qwen calls only
+the approved native tools. Run each assignment once. Stop at unexpected errors.
 
 ## 1. Check prerequisites
 
 Use macOS or Linux with Python 3.11+ for this exercise (runtime minimum
-3.10), Git, ripgrep, Make, Codex and a compatible Qwen Code installation.
+3.10), Git, Make, Codex and a compatible Qwen Code installation.
 Check the [platform requirements](installation.md). From the source root
 start with new paths. Keep tool directories outside the project.
 
@@ -21,7 +22,6 @@ umask 077
 SOURCE=$(pwd -P)
 python3 --version
 git --version
-rg --version
 make --version
 python3 -m venv "$HOME/.venvs/greeting-qa"
 "$HOME/.venvs/greeting-qa/bin/python" -m pip install ruff==0.17.8
@@ -76,7 +76,7 @@ launcher = shutil.which("qwen")
 assert launcher and pathlib.Path(launcher).is_absolute()
 assert json.loads(user.read_text()) == {"version": 1}
 user.write_text(json.dumps(dict(version=1, model=model, launcher=launcher,
-    isolate_client=True, client_settings=str(route),
+    client_settings=str(route),
     guidance="Preserve user work. Use supplied facts and run required QA."), indent=2))
 PY
 ```
@@ -135,8 +135,8 @@ cfg = pathlib.Path.home() / ".config/qwen-handoff"
 profile = json.loads((cfg / "lab-report.json").read_text())["profile"]
 make = shutil.which("make")
 assert make and pathlib.Path(make).is_absolute()
-profile.update(checks=[[make, "qa"]], final_checks=[], read_files=["greeting.py", "test_greeting.py"],
-               search_dirs=[], guidance="Keep greet public and preserve punctuation.")
+profile.update(checks=[[make, "qa"]], final_checks=[],
+               guidance="Keep greet public and preserve punctuation.")
 with (cfg / "projects/lab.json").open("x") as f:
     json.dump(profile, f, indent=2)
 PY
@@ -160,7 +160,7 @@ Propose a test first. No writes yet.” Decide how to verify the change.
 
 ```sh
 printf '%s\n' 'Read greeting.py once. Explain greet("Sam") without editing.' > "$CFG/read.md"
-python3 -I -B "$S/run.py" "$CFG/read.md" --profile lab --read-only --read-file greeting.py --limit 180
+python3 -I -B "$S/run.py" "$CFG/read.md" --profile lab --read-only --limit 180
 ```
 
 Expect a verified inventory and `review` with no QA claim. Confirm the
@@ -170,7 +170,7 @@ unexpected tool. Omit search entirely for this exercise.
 ## 9. Write the regression first
 
 Authorize only the test edit. This intentionally produces a failing pass.
-The scoped tool requires a unique anchor. The developer must still try QA.
+This is a scope instruction. The worker must still attempt full QA.
 These [runner options](cli.md#options) name one behavior (`--unit`),
 keep its item and total through correction, disable automatic repairs for
 the failing exercise and bound each launch in seconds. A new
@@ -180,7 +180,7 @@ overall deadline.
 ```sh
 printf '%s\n' 'In the test change only Hello to Welcome. Run full QA. Report blocked if source still says Hello.' > "$CFG/test.md"
 python3 -I -B "$S/run.py" "$CFG/test.md" --profile lab --unit greeting --item 1 --total 1 \
-  --read-file test_greeting.py --allow-edit test_greeting.py --repairs 0 --limit 240
+  --repairs 0 --limit 240
 ```
 
 ## 10. Inspect the failure
@@ -194,9 +194,9 @@ test and unchanged implementation. Investigate any unrelated failure.
 
 ```sh
 printf '%s\n' 'Test now expects Welcome, Sam! Actual result is Hello, Sam! Preserve the test.' > "$CFG/facts.md"
-printf '%s\n' 'In greeting.py use operation edit once with old=Hello and text=Welcome. Do not add lines. Run full QA.' > "$CFG/fix.md"
+printf '%s\n' 'In greeting.py change only Hello to Welcome with native edit. Do not add lines. Run full QA.' > "$CFG/fix.md"
 python3 -I -B "$S/run.py" "$CFG/fix.md" --profile lab --unit greeting --item 1 --total 1 \
-  --kind correction --context-file "$CFG/facts.md" --read-file greeting.py --allow-edit greeting.py --limit 240
+  --kind correction --context-file "$CFG/facts.md" --limit 240
 ```
 
 ## 12. Check the evidence
@@ -204,8 +204,8 @@ python3 -I -B "$S/run.py" "$CFG/fix.md" --profile lab --unit greeting --item 1 -
 Expect `review`, `qa_passed=true`, a fresh successful developer Make
 receipt and an independent supervisor check. A fast pass cannot substitute.
 Check the private batch and warnings, then run `make qa` independently.
-If a worker damages unrelated work, stop and [preview recovery](editing.md)
-from that pass before launching another.
+If a worker damages unrelated work, stop and [review the original](editing.md)
+before launching another assignment.
 
 ## 13. Review and accept
 

@@ -4,7 +4,7 @@ Configuration lives outside the checkout, under `~/.config/qwen-handoff/`.
 Use a user-owned `.config` without group or other write access. Set the
 tool and projects directories to 0700 and files to 0600. Symlinks below
 home and multiply linked files are rejected. Each UTF-8 JSON object is
-limited to 64 KiB. Specify integer `"version": 1` in every file. Unknown
+limited to 64 KiB. Use version 1 for users and 2 for projects. Unknown
 fields, duplicate keys and unsupported versions fail closed. Migrate by
 reviewing a new version explicitly. The reader never rewrites files.
 
@@ -25,7 +25,7 @@ Names use up to 64 ASCII letters, digits, underscores or hyphens, starting
 with a letter or digit. Use absolute normalized paths. Keep secrets out of
 guidance and command arguments.
 
-Only a project profile can define checkout `identity`, read and search ceilings,
+Only a project profile can define checkout `identity`, extra protection,
 an absolute `formatter` executable, and `checks` or `final_checks` as arrays of argument arrays
 with absolute executables. Treat these files as executable authority. Verify
 the project and every dependency before saving a plan. Repository files
@@ -46,15 +46,14 @@ artifact base outside the project and Git metadata. Symlinked components
 and writable non-sticky ancestor directories are refused.
 See [client isolation](#client-isolation) for routing and temporary homes.
 
-Select a profile with `run.py BRIEF --profile NAME --read-only --read-file FILE`. The runner never
+Select a profile with `run.py BRIEF --profile NAME --read-only`. The runner never
 discovers profiles automatically. An explicit `--model` wins over project
 then user defaults. A model is required. A profile owns the launcher and validation plan, so
 combining it with command or launcher switches is rejected. Inspection
 withholds both kinds of checks. Without a profile, specify `--model` and
 the trusted plan on the CLI. Use `--launcher /absolute/path` for a compatible
-executable. The opt-in `--legacy-tools --legacy-launcher` mode uses the original external
-`qwen-project` routing and may write inside a checkout with a `.qwen` directory.
-Use that option only for an already trusted legacy setup.
+executable. An explicit `--legacy-launcher` selects a reviewed qwen-project
+wrapper with the same external storage and isolated environment.
 
 A nonblocking advisory lock on the canonical checkout directory spans the
 batch independently of profile or artifact location. Different worktrees
@@ -63,7 +62,7 @@ Older supervisors cannot observe this lock. Never mix active versions.
 
 ## Validation compatibility
 
-The profile schema remains version 1 with the migration below. A project owns its build and read-only checks.
+A project owns its build and read-only checks.
 Choose [reviewed vectors](onboarding.md#consumer-make-workflow) with
 absolute programs outside the checkout. Approve Make targets separately.
 For supervised implementation put full `qa` in `checks` to verify every
@@ -93,8 +92,8 @@ step from becoming an unrestricted check.
    receives only approved paths. Set `"formatter": "/opt/project/bin/format-files"`
    in the new project profile or use `--formatter` without a profile.
    Never put writes in checks. Retain a distinct full validation command.
-3. Repeat `--format-file src/main.go --allow-edit src/main.go` for each
-   formatted file and allow other assigned edits explicitly. A configured
+3. Repeat `--format-file src/main.go` for each
+   formatted file. A configured
    wrapper requires targets at execution. For the former developer formatting
    step approve `--developer-format` with full `make qa`. Otherwise only the
    supervisor formats. Fast QA never formats. Any post-receipt change requires
@@ -104,13 +103,24 @@ step from becoming an unrestricted check.
    fails, stop, preserve edits, [roll back](installation.md) and use the
    original private profile with the previous runtime.
 
-## RC1 migration and assignment permissions
+## Native permissions and migration
 
-Stop active work before a managed upgrade. Save the installed version,
-profiles and launcher privately. Keep the RC1 profiles for rollback. Start
-with a separate v1 profile using the identity from [assessment](onboarding.md).
-There is no automatic rewrite. RC1 invocations without file or directory
-grants now stop. Review the client route and scope before retrying.
+With RC4 the worker can operate across the trusted checkout. File names in
+a brief guide engineering work. They do not restrict client access. Only
+use this mode where the entire checkout is suitable for delegation.
+
+1. Keep the old installation, profiles and recovery evidence. Finish active
+   work. Back up uncommitted files and review the [editing model](editing.md).
+2. Run assessment again. Save its **version 2** project object under a
+   new name. Review identity, launcher, model, validation inputs, commands,
+   guidance and native permission policy. User defaults stay at version 1.
+3. Version 1 projects and `read_files` or `search_dirs` fail closed. If
+   equivalent restrictions are essential, keep RC3 or use external isolation
+   and verify it before approving a new profile. Never just bump the number.
+4. Retire `--allow-edit`, `--allow-replace`, `--read-file`, `--search-dir`,
+   `--search-root`, `--allow-broad-search`, `--legacy-tools` and
+   `--isolate-client`. Old switches are rejected. Keep explicit formatter
+   targets. Run doctor and a disposable investigation before implementation.
 
 A selected profile reads optional user defaults first. For example, a
 private `user.json` can select an approved model and a separate routing file.
@@ -119,7 +129,6 @@ private `user.json` can select an approved model and a separate routing file.
 {
   "version": 1,
   "model": "MODEL_ID",
-  "isolate_client": true,
   "client_settings": "/absolute/private/route.json",
   "guidance": "Preserve existing edits. Report missing evidence."
 }
@@ -132,8 +141,6 @@ Use a separate file for a different checkout.
 ```json
 {
   "guidance": "Keep parsing errors stable. Use the existing fixtures.",
-  "read_files": ["src/parser.txt", "tests/cases.txt"],
-  "search_dirs": ["src"],
   "protect": ["ci/check"],
   "checks": [["/usr/bin/make", "qa"]],
   "final_checks": []
@@ -141,62 +148,48 @@ Use a separate file for a different checkout.
 ```
 
 Project defaults override user defaults for model, launcher, artifact root
-and client settings. An explicit CLI model or routing path wins. Isolation,
-once requested, stays on. Additional protection is cumulative and applies
+and client settings. An explicit CLI model or routing path wins. Isolation is always on.
+Additional protection is cumulative and applies
 to exact validation input paths. It does not conceal their contents. Keep
-secrets outside every search grant. The mandatory supervisor instructions
+secrets outside the workspace. The mandatory supervisor instructions
 always govern. User guidance precedes project guidance, verified context
 and the specific brief in every attempt. Resolve conflicts before launch.
-Text never changes grants, command vectors or evidence requirements.
-
-- Each `--read-file` grants one existing checkout file. Each `--allow-edit`
-  grants one existing or new file in an existing directory for this batch.
-  Neither implies the other. No profile can grant edits. The scoped write
-  tool permits creation, append and unique substitutions with read permission
-  for substitutions. See [editing and recovery](editing.md) for the separate
-  whole-file grant and newline policy.
-  Use UTF-8 files up to 4 MiB. Reads default to 200 lines from line one,
-  allow up to 500 lines and return at most 24,000 data bytes per call.
-- Each `--search-dir` grants recursive names **and matching text** in a
-  checkout directory. A regex can reveal whole lines even without file
-  grants. Omit search for file-only work. Only grant `.` to permit the
-  entire project. `--search-root` also accepts external paths. It no longer
-  implicitly includes the checkout. Avoid broad or sensitive ancestors.
-- If either project scope array is present, both form a ceiling and defaults.
-  Missing arrays mean no grant of that type. Supplying any CLI read or
-  search selector replaces both defaults together. Only listed files and
-  listed directories or subdirectories are eligible. External search is
-  unavailable with these ceilings. Separate parts if their permissions differ.
-  To widen context, stop, review the need and authorize a new grant or profile.
-- Use exact spellings and real paths. Private components, linked file
-  operands and protected edits are refused. Text searches reject trees with
-  hard-linked regular files. These checks assume a stable local filesystem
-  and trusted client. Concurrent replacement and arbitrary project programs
-  require independent OS isolation.
-
-For analysis, use an approved private brief with a selected profile.
-
-```sh
-python3 -I -B "$DEST/scripts/run.py" "$BRIEF" --profile example \
-  --read-only --read-file src/parser.txt
-```
-
-This withholds edits, formatting, developer QA and all profile checks.
-A successful review without checks has `qa_passed=false`. For a separately
-authorized supervisor plan, add `--validate-read-only`. A command can write
-or execute project code even when called by a read-only assignment.
-Snapshot differences stop acceptance. Passive assessment needs no worker.
+Text cannot change commands or evidence requirements.
 
 ## Client isolation
 
-Scoped launches always isolate. Each attempt gets a fresh private HOME,
-QWEN_HOME, working directory and temporary storage outside the checkout.
-The worker inherits PATH and selected locale and time variables. It receives
-no ambient credential environment, user hooks or global assignment file
-through the normal home paths. Developer validation gets a separate home.
-Review system settings, ancestor instructions and wrapper behavior. A wrapper
-must respect the provided environment and leave the private working directory
-in place. This is not a sandbox. Test the actual client and backend first.
+The worker starts at the verified Git root with fresh HOME, QWEN_HOME,
+temporary storage and telemetry for each attempt. Isolation is mandatory.
+The transitional `isolate_client` setting accepts only true. Choose the
+launcher and provider explicitly. Ambient credentials, shared hooks,
+global instructions and unrelated settings are excluded.
+
+Configure native permission rules in Qwen Code. The runner imports
+`permissions.allow`, `permissions.ask` and `permissions.deny`. It adds
+legacy `tools.exclude` entries to denials. An existing `tools.core` filter,
+legacy `coreTools` or `excludeTools`, or unrecognized permission fields
+require separate review and block launch. The user file is `$QWEN_HOME/settings.json` (default
+`~/.qwen/settings.json`). These files must be owned, regular, single-link,
+at most 64 KiB and protected from writes by others. Native approval works
+in default mode. CLI approvals cover the selected tools, so verify effective
+denials and ask rules with a disposable project. A missing required tool
+stops the handoff. Never use a launcher that overrides approvals.
+
+Qwen Code 0.30.6 can change older workspace settings during startup.
+The runner accepts only a permission-only `.qwen/settings.json` in client
+schema 4. For example, review this with the native client before use.
+
+```json
+{"$version": 4, "permissions": {"deny": ["Read(./private/**)"]}}
+```
+
+Handoff also checks for project extensions, hooks, local overrides,
+`.mcp.json` and automatically loaded environment files in the workspace
+and its ancestors. Use a clean worktree when refused. Never remove a
+security rule to pass preflight. Review system policy, workspace trust,
+auto-loaded instructions and project customizations. A fresh home does
+not isolate the filesystem or guarantee that every discovery tool hides
+names. For confidential data use separate OS isolation.
 
 Use `--client-settings` or `client_settings` for an explicitly trusted
 routing-only JSON file outside the checkout in a private directory. Keep it
@@ -213,11 +206,6 @@ Private session telemetry is sampled before normal cleanup, including
 handled interruptions. Batch summaries and logs remain private. After a
 crash or forced kill, verify no processes remain before securely removing
 leftover client directories. Never share an active home across attempts.
-
-For a separately approved unrestricted RC1 workflow only, `--legacy-tools`
-enables native reads only with ambient settings and checkout-wide
-search. It cannot combine with scoped grants, isolation or read-only mode.
-It still requires startup inventory. Never use it to bypass a refusal.
 
 ## Where to put recurring decisions
 

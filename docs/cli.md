@@ -1,6 +1,6 @@
 # CLI reference
 
-Version 0.1.0-rc.3. Run every entry point with `python3 -I -B` and an absolute
+Version 0.1.0-rc.4. Run every entry point with `python3 -I -B` and an absolute
 path so no bytecode is created in the tree. The runner is
 `skill/scripts/run.py`. The helpers are `install.py` at the repository root
 and `skill/scripts/config.py`, `assess.py` and `doctor.py` next to the
@@ -31,17 +31,10 @@ worker.
 | `--next FILE` | none | Repeatable. Next related assignment in a fresh worker context. Needs `--check` at every boundary |
 | `--final-check CMD` | none | Repeatable. Trusted argv run against the combined result after the final part |
 | `--inspect-first` | off | Single part with worker edits allowed and all validation withheld. Ends as unverified attention |
-| `--allow-replace FILE` | none | Repeatable, existing exact edit grant only, single part. See [recovery](editing.md) |
-| `--read-file FILE` | none | Repeatable exact checkout read grant |
-| `--search-dir DIR` | none | Repeatable relative directory for names and text |
-| `--search-root DIR` | none | Repeatable search grant, including external directories |
 | `--read-only` | off | Single analysis without edits or developer checks |
 | `--validate-read-only` | off | Enable explicitly approved supervisor checks for analysis |
-| `--isolate-client` | automatic with grants | Require a private client home |
 | `--client-settings FILE` | none | Private absolute routing file |
 | `--context-file FILE` | none | Private absolute UTF-8 facts file outside checkout, 1 to 8192 bytes |
-| `--legacy-tools` | off | Explicit unrestricted native RC1 reads and root search |
-| `--allow-broad-search DIR` | none | Repeatable. Only for an explicitly required `/`, `/Users` or home root |
 | `--unit LABEL` | batch directory name | Short behavioral label shared by follow-up attempts |
 | `--item N` | absent | Positive host plan number, preserved through repairs |
 | `--total N` | absent | Known plan size, requires item and cannot be smaller |
@@ -49,16 +42,15 @@ worker.
 | `--kind KIND` | `initial` | One of `initial`, `correction`, `recovery` |
 | `--profile NAME` | none | Named profile under `~/.config/qwen-handoff/projects/` |
 | `--launcher PATH` | `qwen` on PATH | Absolute normalized trusted client executable outside the checkout |
-| `--legacy-launcher` | off | Opt in to the original external `qwen-project` wrapper and storage layout |
+| `--legacy-launcher` | off | Verified qwen-project wrapper with external storage |
 | `--model ID` | required | Explicit Qwen Code model identifier. A selected profile can inherit it from `user.json` |
 | `--verified-output-limit N` | none | Positive operator-verified token cap, abandoned-response detection metadata only |
 | `--formatter PATH` | none | External file-scoped formatter, CLI plans only |
-| `--format-file PATH` | none | Repeat for each existing formatter target also listed in `--allow-edit` |
+| `--format-file PATH` | none | Repeat for each existing authorized formatter target |
 | `--developer-format` | off | Also run the approved CLI or profile formatter before developer full Make QA |
 | `--check CMD` | none | Repeatable. Trusted argv string parsed with shlex, never a shell |
 | `--repairs N` | 1 | Supervisor check repairs per part, one of 0, 1 or 2 |
 | `--protect PATH` | none | Repeatable. Extra validation dependency frozen for the batch |
-| `--allow-edit PATH` | none | Repeatable. Grant scoped writes only to these relative files |
 | `--check-timeout S` | 120 | Per-check deadline in seconds, 1 to 3600 |
 | `--warn S` | 600 | Quiet warning threshold in seconds |
 | `--idle S` | 1200 | Quiet stop threshold in seconds |
@@ -76,9 +68,8 @@ See [host guidance](../skill/references/codex-waiting.md) for resolving a cutoff
 - A profile owns the launcher and validation commands. Combining `--profile`
   with `--launcher`, `--legacy-launcher`, `--check`, `--formatter` or `--final-check`
   is rejected. Set `formatter` in the profile and name targets on the CLI.
-- Specify [grants and routing](configuration.md#rc1-migration-and-assignment-permissions).
-  All modes require exact startup inventory. Broad search and the legacy
-  launcher require `--legacy-tools`. Read-only validation requires an
+- Review [native permissions and migration](configuration.md#native-permissions-and-migration).
+  All modes require exact startup inventory. Read-only validation requires an
   explicit plan and `--validate-read-only` and never requests repairs.
 - Except for `--inspect-first` and `--read-only`, each batch needs `--final-check` or an exact `make qa` argv
   among its checks. A `qa:` target matched in the `Makefile` requires that
@@ -97,9 +88,9 @@ See [host guidance](../skill/references/codex-waiting.md) for resolving a cutoff
   for ordering, write boundaries and evidence requirements.
 - In implementation mode, exact `make qa` enables the fixed developer tool `mcp__scoped__make_qa`,
   which accepts no arguments and runs any approved developer formatting before
-  `make qa`. Missing, failed or stale evidence blocks review. Verified
-  [formatter results](editing.md#formatter-results) can be recovered even
-  when supervisor formatting invalidates a developer pass.
+  `make qa`. Missing, failed or stale evidence blocks review. Review
+  [formatter results](editing.md#formatter-results) and obtain a new pass
+  if supervisor formatting changes the validated tree.
 
 ### Outcomes
 
@@ -138,7 +129,7 @@ python3 -I -B /absolute/path/to/install.py COMMAND --dest /absolute/.../qwen-han
   leaf `qwen-handoff` inside an owned private parent directory.
 - Preview is the default. `--apply` performs the mutation.
 - `--version` prints the skill version and exits.
-- Install and upgrade verify Git, ripgrep and POSIX `waitid` with `WNOWAIT`
+- Install and upgrade verify Git and POSIX `waitid` with `WNOWAIT`
   and `fwalk` support in Python. See [installation](installation.md).
 
 ## config.py
@@ -170,7 +161,7 @@ python3 -I -B /absolute/path/to/skill/scripts/doctor.py --profile NAME
 python3 -I -B /absolute/path/to/skill/scripts/doctor.py --model MODEL_ID --launcher /absolute/path/to/client
 ```
 
-Read-only preflight for checkout identity, HEAD, ripgrep, model selection,
+Read-only preflight for checkout identity, HEAD, native settings, model selection,
 launcher and validation executables. A missing plan produces a warning.
 Missing prerequisites, invalid external configuration or identity mismatch
 exit nonzero. A profile owns its launcher, so omit `--launcher` with
@@ -190,7 +181,7 @@ exit nonzero. A profile owns its launcher, so omit `--launcher` with
 | `symlinked Makefile requires inspection` | Inspect the link manually before authorizing edits or checks |
 | `inspection must be a single part without execution` | `--inspect-first` takes no `--next`, `--check` or `--final-check` |
 | `validation executable not found` | Resolve the tool to a trusted absolute path outside the checkout |
-| `retired write check` | Migrate to a file-scoped wrapper and explicit file permissions |
+| `retired write check` | Migrate to a file-scoped wrapper and explicit formatter targets |
 | `PATH must exclude the checkout and its subdirectories` | Use trusted external tools, including virtual environments outside the checkout |
 | `qwen launcher not found on PATH` | Install a compatible client or pass `--launcher`. PATH entries must be absolute |
 | `qwen-project is unavailable` | Legacy mode needs the external wrapper on PATH |
@@ -200,7 +191,7 @@ exit nonzero. A profile owns its launcher, so omit `--launcher` with
 | `Git HEAD or branch changed during batch` | A concurrent writer acted. Preserve edits, review the tree and rerun |
 | `stop requested` | A `STOP` file appeared. Confirm cleanup and retained edits |
 | `unverified changes require inspection and project QA` | The expected ending of `--inspect-first`. Inspection and QA remain outstanding |
-| `Search and depth-one retry timed out` | Narrow the directory or use an exact path. Never widen grants to fix a timeout |
+| Native tool or permission denied | Review the client policy and scope. Stop if authorization is insufficient |
 
 Argument validation errors such as `empty check`, `empty assignment`,
 `check timeout must be 1 to 3600 seconds` and

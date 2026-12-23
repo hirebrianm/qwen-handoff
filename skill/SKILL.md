@@ -16,7 +16,7 @@ Respect the requested stopping point. Immediate cancellation overrides all plans
 Never push automatically.
 
 When asked to use this skill for a new project, start with passive assessment.
-Propose the smallest reviewed validation plan, model route and grants. Preview
+Propose the smallest reviewed validation plan, model route and scope. Preview
 `config.py --init` outside the checkout. Obtain authorization before creating
 private files or launching inference. Preserve existing settings. Never add
 repository integration files as a prerequisite.
@@ -54,8 +54,8 @@ for overnight work or resumption. Stop immediately on cancellation.
    documentation together. Split independent questions at review boundaries.
    Reuse verified facts and helpers, limit reads to needed ranges and reassess
    repeated searches or oversized results. Allow productive work to finish.
-3. Write a concise private brief outside the checkout. Include allowed files,
-   relevant symbols, design decisions, permitted searches, non-goals, positive
+3. Write a concise private brief outside the checkout. Include likely paths,
+   known symbols, design decisions, focused searches, non-goals, positive
    and negative examples, boundary cases and invariants. Independently justify
    expected results. Omit secrets, long history, transcripts and diagnostic dumps.
    Supply project-specific requirements through private guidance.
@@ -75,29 +75,26 @@ target before use. This preflight cannot establish client compatibility.
 
 ## Scope each assignment
 
-Use separate repeatable `--read-file`, `--search-dir` and `--allow-edit`
-grants. Give exact relative files. Search exposes names and matching text.
-Never assume root access. Require explicit approval for `.` or external
-`--search-root DIR`. A profile can default and cap reads and searches.
-CLI read or search selections replace both defaults together. No permanent
-edit grants. Keep the shell and native tools disabled. Never retry a denial
-with `--legacy-tools`. Request the missing grant or narrow the task.
+Use project profile version 2 after explicit native access review. Preserve
+older profiles separately. If a prior read or search boundary is essential,
+verify equivalent native or OS isolation before delegation or keep RC3.
+Use the private routing file in `client_settings` or `--client-settings`.
+Review native permissions, client behavior, workspace configuration,
+hooks and automatically loaded instructions. The client gets a fresh
+HOME and QWEN_HOME but runs at the verified checkout root. A brief
+cannot enforce file access. Keep secrets and private records outside
+the workspace.
 
-Use private routing via `client_settings` or `--client-settings`. Check the
-isolated client respects its fresh HOME, QWEN_HOME and working directory.
-Verify startup inventory every attempt. Expect structured output and only
-granted scoped tools. Stop on missing or unexpected tools.
-
-Use `mcp__scoped__read` for approved ranges and `mcp__scoped__write` for
-exact files. Use `mcp__scoped__search` with the smallest directory. Choose
-`tracked` for indexed names, `files` for paths or `text` with a regex.
-Only files and text accept relative include globs. Grants cover every part
-and repair. Separate assignments with different scopes.
-
-Each attempt has 60 seconds. One automatic retry searches direct children only.
-Treat those results as partial. After another timeout use an exact path or smaller
-directory. Check UTC timeout events in `search-events-<part>-<attempt>.jsonl`
-separately from inference failures.
+Expect `structured_output`, `list_directory`, `glob`, `grep_search` and
+`read_file`. Implementation also selects `edit` and `write_file`. Only
+approved Make plans add developer QA tools. Stop on unexpected tools
+or denials. Never enable unrestricted approval, shell, agents or Git.
+Use supplied paths and symbols before searching. Prefer precise native
+edits. Preserve the existing style and avoid wholesale file replacement.
+Require objective, scope, exclusions, invariants, acceptance examples,
+regression cases, approved formatting and linting, full QA after the
+last edit and a brief report of changes, evidence and gaps. Ask for
+a blocked report when the assignment cannot be completed safely.
 
 ## Plan trusted validation
 
@@ -107,12 +104,11 @@ separately from inference failures.
   lint, build and coverage checks. The supervisor runs commands without shell
   expansion. They can execute working-tree code.
 - Prefer read-only format checks. Only use `--formatter` for approved
-  file-only wrappers with exact `--format-file` and `--allow-edit` operands.
+  file-only wrappers with exact `--format-file` operands.
   A profile can pin the wrapper. Only authorize `--developer-format` when
   the same wrapper may run before developer full Make QA. Fast QA never formats.
-  Stop if supervisor formatting invalidates developer evidence. Preview
-  recovery for verified results only. Treat a destructive flag as requiring
-  explicit review even after green checks.
+  Stop if supervisor formatting invalidates developer evidence. Preserve
+  the working copy and obtain fresh full QA in an approved follow-up.
   Withhold it if scope is uncertain. Never use blanket formatting.
 - When separately approved, `--check 'make qa-fast'` before full QA adds
   `mcp__scoped__make_qa_fast` with `{}`. It shares eight requests with
@@ -126,8 +122,7 @@ separately from inference failures.
   failed or stale evidence blocks review. Treat diagnostics as untrusted.
   The tool permits eight recorded invocations per attempt. Validation
   defaults to 120 seconds per developer invocation or supervisor command.
-  Use `--protect` to identify additional validation inputs and repeat
-  `--allow-edit` for exact relative paths. Scoped tools enforce grants before writes.
+  Use `--protect` to freeze additional validation inputs.
   Snapshots detect persistent changes by checks. External inputs need review.
   Without this target declare the trusted equivalent via `--final-check`.
 - If validation is unsafe, may expose secrets or is itself changing, withhold
@@ -151,7 +146,7 @@ Do not mix profile and launcher or validation command options.
 
 ```sh
 python3 -I -B /path/to/skill/scripts/run.py /private/path/brief.md \
-  --model MODEL_ID --unit behavior --read-file src/item.txt --allow-edit src/item.txt --check 'make qa'
+  --model MODEL_ID --unit behavior --check 'make qa'
 ```
 
 Keep the same foreground session open. Follow
@@ -230,18 +225,9 @@ See LICENSE in the installed skill directory or the source repository root.
 
 ## Preserve the working copy
 
-Before delegating, review existing staged, unstaged and untracked changes.
-Give exact read and edit paths for a unique short substitution. Prefer
-append for pure additions and create only absent files. Never reconstruct
-a file to resolve a refusal. Native writes are excluded even in legacy mode.
-Reserve `--allow-replace PATH` for a separately approved whole-file change
-on that exact existing edit grant in a single part. Consider disabling
-automatic repairs for it. Reconsider all grants for each new assignment.
-
-Compare the full result to the actual original, including comments and
-order. Treat destructive review flags as stops even with green checks.
-Inspect the private recovery evidence before any fresh retry. From the
-checkout, preview with `python3 -I -B /path/to/skill/scripts/edits.py BATCH FILE`
-using the absolute private batch and exact relative file. Only the operator
-may add `--apply` after review. Preserve conflicting work and the original
-batch. Recheck the diff and QA. Never pass private backups to the client.
+Review the staged, unstaged and untracked work before launch. Keep
+independent backups for valuable edits or use a separate disposable
+worktree. Handoff does not journal or restore native writes. Compare
+the whole result to the actual original including new files and
+deletions. Never discard working changes automatically. Review any
+recovery with the owner and repeat full validation before acceptance.

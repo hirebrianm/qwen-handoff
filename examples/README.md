@@ -55,7 +55,7 @@ start with these validation fields.
 }
 ```
 
-Set `search_dirs` to an empty list and use the exact `read_files` above.
+Give the worker the relevant paths in the brief. Review native permissions.
 For optional fast feedback prepend `["/usr/bin/make", "qa-fast"]` to
 `checks` using the same executable. The supervisor then runs both on
 each part, even if full QA already includes those quick checks.
@@ -82,9 +82,7 @@ absolute programs. Test these vectors yourself. No shell expansion occurs.
     ["/opt/tools/ruff", "format", "--isolated", "--no-cache", "--check", "."],
     ["/opt/tools/ruff", "check", "--isolated", "--no-cache", "."]
   ],
-  "final_checks": [["/opt/tools/python3", "-B", "-m", "unittest", "discover"]],
-  "read_files": ["greeting.py", "test_greeting.py"],
-  "search_dirs": []
+  "final_checks": [["/opt/tools/python3", "-B", "-m", "unittest", "discover"]]
 }
 ```
 

@@ -67,11 +67,9 @@ transitive dependencies manually. Reassess any infrastructure change
 separately before execution.
 `--inspect-first` permits edits but skips validation and never approves them.
 
-Use repeatable `--allow-edit relative/file` to detect changes outside an
-exact set, including newly created directories or output files. This can
-also block generated files. Direct build products, coverage and tool caches
-to private external scratch space. Ignoring them in Git does not exempt
-them. Without edit grants, scoped sessions freeze the entire snapshot.
+Review all changed paths, including untracked files. Direct build products,
+coverage and tool caches to private external scratch space. Ignoring them
+in Git does not exempt them. Read-only analysis freezes the full snapshot.
 The report includes the count and up to 100 paths. Detection occurs at
 boundaries, after writes may already have happened. Preserve the working
 tree and review changes, including initial user edits.
@@ -120,14 +118,13 @@ specific to your project. Codex handles validation changes separately.
 
 Prefer a read-only format check. For CLI plans a reviewed absolute
 `--formatter /opt/project/bin/format-files` receives just the ordered
-`--format-file src/item.py` values. Also specify `--allow-edit src/item.py`
-and all other assigned files. The wrapper must fix options itself, accept
+`--format-file src/item.py` values. The wrapper must fix options itself, accept
 only those operands and disable discovery of extra targets. Bytecode
 cache paths excluded from snapshots cannot be formatter targets. The supervisor
 runs it before validation. It checks exact names, links, boundaries and
 checkout identity. A changed developer tree requires a new full developer
-pass, even when [formatter recovery](editing.md#formatter-results) is
-available. A project profile can pin the wrapper using `formatter`. Either mode
+pass. See [formatter results](editing.md#formatter-results). A profile
+can pin the wrapper using `formatter`. Either mode
 requires explicit targets on each execution. To run the same wrapper before
 developer full QA, add `--developer-format`. Fast checks never format.
 Neither guidance nor a blanket

@@ -25,15 +25,14 @@ vectors for [non-Make projects](../examples/README.md#without-make).
 A repeatable Make interface gives developers, workers and CI the same
 entry points and supports authenticated developer QA.
 
-**Does Qwen have unrestricted access?** Scoped sessions offer exact reads,
-searchable directories and exact edit grants separately. Search exposes
-matching text. Keep secrets outside all grants. Client and program trust
-remain necessary. Avoid legacy reads.
+**What can Qwen access?** Native tools run in the checkout with
+[client permissions](configuration.md#client-isolation). The default
+inventory excludes shell and delegation. Briefs cannot enforce file
+boundaries. Use a separate environment for sensitive work.
 
-**Can Qwen overwrite my work?** An authorized edit can still be wrong.
-Creation refuses existing files. Whole replacement needs a separate
-grant. [Recovery](editing.md) retains working copies and large rewrites
-can stop review. Read the entire diff even after passing QA.
+**Can Qwen overwrite my work?** Yes. Review the baseline and keep
+[independent backups](editing.md) before delegating. Read the whole
+diff and inspect new files even after passing QA.
 
 **How is validation independent?** The supervisor verifies required Make
 receipts against final workspace state and runs approved commands itself.
@@ -45,7 +44,7 @@ private state. Use one writer per checkout. Coordinate shared model capacity
 and budgets outside the supervisor.
 
 **What does supervision leave to me?** You choose trusted programs,
-providers, grants and acceptance criteria. This is a cooperative workflow
+providers, native permissions and acceptance criteria. This is a cooperative workflow
 with process and evidence checks. It cannot sandbox hostile code, guarantee
 semantic correctness or substitute for backups.
 
@@ -83,12 +82,11 @@ a correction to preserve a comment or handle an overlooked case.
 | Missing tools or targets | Run doctor, check PATH and inspect build definitions before explicitly provisioning tools |
 | Manual QA passes only | Compare working directory, clean HOME, PATH, timeout, environment and generated files. Move caches and reports outside the worktree |
 | Stale evidence | Inspect the last write, formatter and pending marker. Repeat full developer QA after final edits. Preserve pending evidence |
-| Edit denied | Check exact spelling, directory, grants, ownership and protected inputs. Request narrower revised authority if necessary |
-| Replacement rejected | Use one unique current anchor with read authority or append. Never simulate whole replacement with a series of deletions |
+| Edit denied | Stop and review native permissions, scope and workspace trust. Never bypass a denial |
 | Deadline reached | Preserve partial edits and private checkpoint. Obtain explicit resumption authority with a new budget |
 | Silent worker | Check current status and progress timestamps. Request STOP and wait for cleanup. Review private logs before a fresh recovery |
 | Lock after interruption | Check for surviving processes. Advisory locks release when descriptors close. A leftover filename alone proves nothing. Never unlink a live lock |
-| Unintended changes | Stop and preview [per-file recovery](editing.md). Preserve later edits and resolve conflicts manually |
+| Unintended changes | Preserve the working tree and compare it with [independent backups](editing.md) |
 | Upgrade or rollback refused | Verify destination, staging and backup manifests. Keep unexpected data and consult [maintenance](installation.md) before retrying |
 
 See [safeguards](safeguards.md) for guard stops and [CLI](cli.md) for

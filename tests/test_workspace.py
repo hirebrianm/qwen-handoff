@@ -143,7 +143,7 @@ class WorkspaceTest(unittest.TestCase):
 
     def test_protection_freezes_case_and_unicode_variants(self):
         state = {"MAKEFILE": "1", "repo/RULES.MK": "2", "GO.MOD": "3", "cafe\u0301.py": "4", "other.py": "5"}
-        rules = workspace.policy(state, ["Café.py"], [])
+        rules = workspace.policy(state, ["Café.py"])
         for name in list(state)[:4]:
             with self.subTest(name=name), self.assertRaisesRegex(ValueError, "infrastructure"):
                 workspace.verify(dict(state, **{name: "changed"}), rules)
@@ -153,7 +153,7 @@ class WorkspaceTest(unittest.TestCase):
         (self.root / "Makefile").write_text("include rules\n")
         (self.root / "rules").write_text("-include optional\n")
         inputs = workspace.make_inputs(self.root)
-        rules = workspace.policy(workspace.snapshot(self.root), inputs, [])
+        rules = workspace.policy(workspace.snapshot(self.root), inputs)
         for file in (
             "rules",
             "optional",

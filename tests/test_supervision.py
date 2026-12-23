@@ -94,12 +94,12 @@ class SupervisionTest(unittest.TestCase):
             with self.assertRaisesRegex(run.Stop, "check 1 exit 1"):
                 self.batch.checks(["make qa"], "1-2", 2)
 
-    def test_wrapper_compatible_artifact_locations(self):
+    def test_external_artifacts_even_for_checkout_with_qwen_directory(self):
         home = self.folder / "home"
-        base = home / ".qwen/artifacts"
-        other = self.folder / "external"
+        root = self.folder / "external"
+        (root / ".qwen").mkdir(parents=True)
+        identity = dict(root=str(root), git_dir=str(root / ".git"), common_dir=str(root / ".git"))
         with patch.object(Path, "home", return_value=home):
-            self.assertEqual(run.work_directory(home / "Code/team/project"), base / "team/project")
-            self.assertEqual(run.work_directory(other), base / "_external" / other.relative_to("/"))
-            (other / ".qwen").mkdir(parents=True)
-            self.assertEqual(run.work_directory(other), other / ".qwen/work")
+            storage = run.runtime.work_directory(identity)
+        self.assertTrue(storage.is_relative_to(home / ".local/state/qwen-handoff"))
+        self.assertFalse((root / ".qwen/work").exists())

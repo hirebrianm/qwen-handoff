@@ -2,7 +2,7 @@
 
 ## Authority and preservation
 
-User approval for delegation, resumption, extra roots and Git actions is an
+User approval for delegation, resumption and Git actions is an
 operating rule enforced by the supervisor's operator. A CLI flag cannot prove
 consent. Keep one writer per checkout. The runner takes a nonblocking advisory
 lock on the checkout directory independent of profile or storage selection.
@@ -61,21 +61,19 @@ sensitive. Keep raw evidence private and separate QA from independent acceptance
 
 ## Search and tools
 
-Worker tool selection allows reading, editing, writing and scoped MCP tools.
-The runner excludes shell, native searches, delegation and worktree tools.
-Scoped file tools check grants before returning data or writing, separately
-from [directory search](configuration.md#rc1-migration-and-assignment-permissions).
-Only explicit legacy mode retains native reads and default root search.
-Verify client behavior independently. Prefer exact paths. Tracked mode uses Git's index. Files and text
-use ripgrep without following symlinks, with filters for sensitive directories
-and environment files. All three modes filter private components including
-`.git`, `.qwen`, `.codex`, `.ssh`, `.gnupg`, `.aws`, `.agents`, `.local`, `.config`, `.netrc`, `.npmrc` and `.env*`. Searches
-that encompass the current external work area are denied. Tracked mode
-filters complete NUL-delimited names. Other sensitive filenames can still
-appear. The search subprocess drops ambient Git and ripgrep overrides. Each
-attempt has a 24,000-byte output budget and a 60-second timeout. Timeout events
-are logged separately. One depth-one retry returns partial results or an error.
-Never widen access as recovery.
+Qwen Code handles file operations under its native policy. Implementation
+selects `read_file`, `list_directory`, `glob`, `grep_search`, `edit` and
+`write_file`. Investigation excludes both write tools and checks for
+persistent workspace changes. Both modes require `structured_output`.
+The supervisor verifies inventory before accepting events and rejects
+unexpected requests. CLI exclusions cover shell, agents and worktrees.
+Approval flags alone cannot filter the tool registry.
+
+Keep searches narrow. Native search has its own limits. There is no
+supervisor search engine, depth retry or per-query timeout. The outer
+deadline, inactivity checks and STOP remain available. Scope instructions,
+snapshots and inventory checks do not provide sandboxing. Evaluate
+[client settings](configuration.md#client-isolation) before launch.
 
 ## Validation, repairs and acceptance
 
@@ -87,8 +85,8 @@ project with [passive assessment](onboarding.md). `--inspect-first` permits
 edits and withholds checks. It always requires inspection and separate QA.
 
 The [validation plan](validation.md) freezes known infrastructure and extra
-`--protect` paths. The optional `--allow-edit` list detects changes outside
-named paths during snapshot comparisons. Detection cannot prevent a write.
+`--protect` paths. Ordinary source changes are reported for independent
+review. Detection cannot prevent a write.
 If infrastructure changes, preserve edits, review the changed dependencies
 and authorize a fresh plan before executing checks.
 

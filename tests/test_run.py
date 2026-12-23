@@ -19,7 +19,15 @@ from retry_guard import RetryGuard, metrics
 
 class InventoryTest(unittest.TestCase):
     def test_exact_inventory_across_modes(self):
-        names = ["read_file", "structured_output", "mcp__scoped__search"]
+        names = [
+            "read_file",
+            "glob",
+            "grep_search",
+            "list_directory",
+            "edit",
+            "write_file",
+            "structured_output",
+        ]
         for qa in (None, {"fast": False}, {"fast": True}):
             if qa:
                 names.append("mcp__scoped__make_qa_fast" if qa["fast"] else "mcp__scoped__make_qa")
@@ -261,7 +269,7 @@ time.sleep(4)
                 dict(
                     type="system",
                     subtype="init",
-                    tools=[*run.TOOLS, run.SEARCH_TOOL, "structured_output"],
+                    tools=[*run.TOOLS, "structured_output"],
                     model="local",
                 )
             ),
@@ -593,7 +601,7 @@ from pathlib import Path
 import time
 base = Path(__file__).parent
 (base / "edited").write_text("partial")
-print({emit(dict(type="system", subtype="init", tools=[*run.TOOLS, run.SEARCH_TOOL, "structured_output"], model="local"))!r})
+print({emit(dict(type="system", subtype="init", tools=[*run.TOOLS, "structured_output"], model="local"))!r})
 print({emit(thinking())!r})
 print({emit(retry())!r})
 print({emit(thinking())!r})
@@ -719,7 +727,7 @@ class RepetitionTest(GuardFixture):
             dict(
                 type="system",
                 subtype="init",
-                tools=[*run.TOOLS, run.SEARCH_TOOL, "structured_output"],
+                tools=[*run.TOOLS, "structured_output"],
                 session_id=self.session,
                 model="local",
             )

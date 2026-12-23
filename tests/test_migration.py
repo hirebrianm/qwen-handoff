@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 
 import config
-import scoped_search
+import qa
 import validation
 
 
@@ -23,7 +23,7 @@ class MigrationTest(unittest.TestCase):
             (["make qa"], "/bin/f", []),
         ]:
             with self.assertRaisesRegex(ValueError, "assigned formatter"):
-                scoped_search.qa_plan(Path.cwd(), cmds, False, formatter=fmt, files=files)
+                qa.qa_plan(Path.cwd(), cmds, False, formatter=fmt, files=files)
 
     def test_project_fields_reject_legacy_vectors(self):
         for suffix in ([], ["-s"], ["-s", "-w"], ["-w", "-s", "main.go"], ["-s", "-w", "main.go"]):
@@ -35,10 +35,10 @@ class MigrationTest(unittest.TestCase):
             repo = Path(tmp)
             (repo / "Makefile").touch()
             (repo / "notes").touch()
-            plan = scoped_search.qa_plan(repo, ["make qa"], False)
+            plan = qa.qa_plan(repo, ["make qa"], False)
             self.assertEqual(plan["files"], [])
             self.assertIsNone(plan["formatter"])
-            fmt = scoped_search.qa_plan(repo, ["make qa"], False, formatter="/tools/format", files=["notes"])
+            fmt = qa.qa_plan(repo, ["make qa"], False, formatter="/tools/format", files=["notes"])
             self.assertEqual(fmt["files"], ["notes"])
             self.assertEqual(fmt["formatter"], "/tools/format")
 

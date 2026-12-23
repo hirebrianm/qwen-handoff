@@ -1,125 +1,83 @@
-# Qwen Handoff v0.1.0-rc.3
+# Qwen Handoff v0.1.0-rc.4
 
-This is the third release candidate for v0.1.0. Try it in a disposable
-checkout before you consider replacing an existing workflow.
+Discuss the design with Codex, delegate implementation to Qwen Code and
+bring the result back for independent review. The aim is to spend less
+Codex time on routine implementation. Actual usage depends on the task,
+model and review workload.
 
-I built Qwen Handoff so I could spend more of my time with Codex on design
-decisions and code review. Once we agree on a plan, Codex can give Qwen Code
-a small implementation task with explicit boundaries and a way to test the
-result. You can use a local model or another compatible Qwen Code backend.
+## Changes since RC3
 
-## Changes since RC2
+Qwen Code now lists directories, finds and searches files, reads, creates
+and edits through native tools at the checkout root. A worker can create
+a file, inspect its work, correct failed checks and try again in one
+assignment. The brief supplies scope and known facts. No file list is
+required up front.
 
-- New-file creation refuses collisions. Edit an existing file with a unique
-  anchor or append. Whole replacement requires a separate exact grant.
-- Preserve actual pre-edit working copies outside the checkout. Preview
-  recovery before applying it. Suspicious cumulative losses stop for
-  independent review even when checks pass. Verified formatter changes
-  remain recoverable when supervisor formatting invalidates developer
-  evidence. Repeated formatter output does not inflate loss counts.
-- Configure independent full Make QA in `checks` after every part.
-  Reserve `final_checks` for extra checks on the combined result.
-- See classified tool failures and read-range counts, distinguish completed
-  investigations from validated work and check retained paths after STOP.
-- Start with the [guided tutorial](tutorial.md), try the [consumer
-  examples](../examples/README.md) and adapt the [prompt cookbook](prompts.md).
-
-## What a handoff looks like
-
-- Assess a checkout without running project code. Review its identity,
-  choose a model and approve a validation plan in a private profile.
-- Give Qwen a focused brief. Scoped search, explicit edit boundaries and a
-  checkout lock help keep the work on task. The worker receives the full
-  brief without the path to the supervisor's private assignment record.
-- Let the project define its own tools. With approved Make targets, Qwen can
-  run quick checks and must finish with fresh full QA. Without Make, approve
-  explicit command vectors for the supervisor. Formatting requires an
-  approved executable and named files.
-- The supervisor independently runs the approved checks. A failed check can
-  prompt a targeted correction. A successful handoff still needs human or
-  supervising host review of the complete diff.
-- Follow progress by local time, branch and assignment number. Use a deadline
-  or a STOP file to interrupt work. Inspect retained edits before explicitly
-  authorizing recovery.
+Handoff coordinates one foreground worker, checks tool inventory, enforces
+deadlines and STOP, tracks changed paths and verifies validation evidence.
+The MCP server offers only assigned Make QA. A successful developer pass
+must follow the last edit, including in correction and recovery attempts.
+The supervisor independently runs approved commands. Codex reviews the
+entire result before acceptance.
 
 ## Try the candidate
 
-On macOS or Linux, use Python 3.10+, Git with absolute rev-parse paths,
-ripgrep, POSIX directory locks, fwalk and waitid with WNOWAIT. Install zone
-data for named deadlines. The installer and supervisor use the Python
-standard library. Live work also requires a compatible Qwen Code client,
-an approved model and backend, and the project's own tools.
-
-Verify the source archive against its checksum and review the source.
-From the extracted directory, preview installation in a new private location
-and apply it only after checking the destination.
+Use a trusted macOS or Linux environment with Python 3.10+, Git,
+POSIX directory locking, fwalk and waitid with WNOWAIT. Install a
+compatible Qwen Code client and select an approved [provider](providers.md).
+Start with a disposable project. From a verified extracted archive run
 
 ```sh
-python3 -I -B install.py --version
+umask 077
 parent=$(mktemp -d)
-parent=$(cd "$parent" && pwd -P)
-DEST="$parent/qwen-handoff"
-python3 -I -B install.py install --dest "$DEST"
-python3 -I -B install.py install --dest "$DEST" --apply
-python3 -I -B install.py status --dest "$DEST"
+dest="$parent/qwen-handoff"
+python3 -I -B install.py --version
+python3 -I -B install.py install --dest "$dest"
+python3 -I -B install.py install --dest "$dest" --apply
+python3 -I -B install.py status --dest "$dest"
 ```
 
-Expect version `0.1.0-rc.3`. Follow the README quick start to initialize
-configuration outside the checkout, assess a test project and create a
-private profile. Run the preflight doctor before starting a live assignment.
+Expect 0.1.0-rc.4. Follow the [tutorial](tutorial.md) for persistent
+discovery, private configuration and assessment. In a fresh Codex
+conversation ask **Use $qwen-handoff for this project.** Review project
+trust before authorizing any commands. Prefer full Make QA in per-part
+checks. Projects without Make can supply [approved argument vectors](../examples/README.md#without-make)
+for supervisor validation without a developer receipt.
 
-## Compatibility and trust
+## Compatibility and limitations
 
-Disposable RC3 trials with Qwen Code 0.30.6 and a local model on Apple
-Silicon macOS exercised isolated investigation, guarded creation,
-substitution, replacement denial and approval, correction and Make QA.
-Review for duplicates and unrelated changes even when tests pass.
-Other clients and routes need separate verification. No hosted inference
-was tested.
+Disposable trials with Qwen Code 0.30.6 on Apple Silicon exercised native
+discovery, read-only analysis, editing a newly created module, failed QA,
+correction and fresh successful QA in one assignment. Verify other
+clients, models and providers independently. A separate exact-byte
+exercise failed to preserve a final newline and stopped at its deadline.
+Use project-owned format checks and review file endings.
 
-Tool restrictions and evidence checks do not sandbox the client. Approved
-commands can execute checkout code and access local files or the network.
-Review the actual startup inventory, executable paths, dependencies and
-project checks. Stop if the client advertises unexpected authority. A lock
-cannot prevent unrelated processes from editing files.
+Isolated homes preserve reviewed routing and native permission rules.
+Check project and system configuration before launch. Older workspace
+settings may be rewritten automatically by the client. Preflight requires
+reviewed schema 4 permission-only workspace settings if present. Native
+search does not have RC3's shallow retry. Keep searches narrow.
+Inventory checks and workspace comparisons cannot sandbox same-user
+processes. Inspect and protect every input that defines validation.
 
-## Upgrading from RC2
+## Migration and recovery
 
-Stop assignments, back up the current installation and configuration,
-and verify any earlier rollback slot before moving it to private storage.
-Keep valid schema 1 profiles. Review every assignment for independent
-read and write grants. Never infer replacement authority from an edit
-grant. Use `--allow-replace` only for deliberate single-part regeneration.
-Legacy native writes are disabled. Review storage bounds, retention,
-file metadata limitations and the [recovery procedure](editing.md).
-Rehearse the managed upgrade and rollback before real work.
-
-## Upgrading from RC1 or a development build
-
-Stop assignments before upgrading. Keep private copies of the RC1 profiles.
-Existing invocations need reviewed file or search grants. Use a separate
-profile for the candidate. See the [migration guide](configuration.md#rc1-migration-and-assignment-permissions).
-Select private client routing explicitly. Unrestricted legacy reads require
-a separate opt-in. Clients omitting startup inventory now fail closed.
-Use [installation and rollback](installation.md) to rehearse the switch.
-
-Back up the skill and profiles first. The preview-first installer writes
-manifest v5 and recognizes exact v1, v2, v3 and v4 layouts for upgrade and
-rollback. The earlier `0.2.0-dev` label was unpublished. For an unmanaged
-installation, rehearse a separate fresh install and preserve the original
-tree for recovery. See `docs/installation.md`.
-
-Legacy `--go`, the `go` profile field and direct `gofmt` write checks are
-rejected. Migrate guidance and checks to a separate reviewed profile using
-`docs/configuration.md`. Assessment consumers should read
-`indicators.manifests` in place of the old language flags.
+Finish active work, back up the installation and existing working files,
+then rehearse [upgrade and rollback](installation.md). Installer layout
+6 recognizes the exact previous layouts including RC3. Keep the old
+private profiles and [historical recovery evidence](editing.md#historical-rc3-evidence).
+Follow [native migration](configuration.md#native-permissions-and-migration)
+and create a new version 2 project profile. Never translate path grants
+to unrestricted access automatically. RC4 has no custom editor, rewrite
+heuristics or per-file restore command. Review new and deleted files as
+carefully as modified ones. Use external isolation where access must be
+restricted mechanically.
 
 ## Feedback and license
 
-Please report installation, tool inventory, validation or recovery problems.
-Include the operating system, Python and Qwen Code versions, a minimal
-reproduction and the expected and observed results. Remove credentials,
-private paths, prompts, source and client logs before sharing.
+This is a release candidate. Report reproducible compatibility issues with
+client and platform versions, expected behavior and a sanitized synthetic
+example. Omit credentials, private paths, transcripts and project files.
 
-Copyright 2026 Brian McGowan. Licensed under the Apache License 2.0
-(SPDX `Apache-2.0`). The archive and installed skill include LICENSE.
+Copyright 2026 Brian McGowan. Licensed under [Apache-2.0](../LICENSE).

@@ -26,7 +26,13 @@ commands for development builds, QA builds and CI, making results easier
 to reproduce. Projects without Makefiles can approve equivalent commands
 directly.
 
-**Third release candidate** — Version 0.1.0-rc.3. Try a disposable project first.
+**Fourth release candidate** — Version 0.1.0-rc.4. Try a disposable project first.
+
+Qwen Code reads, searches and edits files in your checkout with its native
+tools. Give it an engineering brief and an approved project QA plan.
+You can create and refine files in one assignment without listing every
+path beforehand. Review [permissions and migration](docs/configuration.md#native-permissions-and-migration)
+and back up valuable work first.
 Local inference keeps Qwen's model calls on your own infrastructure.
 Compatible hosted services may offer a lower-cost option. Review costs,
 data handling and tool support for your own setup.
@@ -34,11 +40,12 @@ data handling and tool support for your own setup.
 ```mermaid
 flowchart TD
   H[Developer] --> C[Codex plans and reviews]
-  C -->|Scoped assignment or correction| S[Qwen Handoff]
+  C -->|Focused assignment or correction| S[Qwen Handoff]
   S --> Q[Qwen Code]
   Q <--> M[Local or hosted model]
-  Q -->|Scoped tools| P[Consumer project]
-  P --> V[Project QA]
+  Q -->|Native file and search tools| P[Consumer project]
+  Q -->|Approved Make QA| V[Project QA]
+  P --> V
   S -->|Independent checks| V
   V --> C
   C -->|Acceptance decision| H
@@ -48,7 +55,7 @@ flowchart TD
 
 1. Download and verify a [candidate source archive](docs/release.md)
    or clone the public mirror and verify the reviewed commit. Use macOS
-   or Linux with Python 3.10+, Git, ripgrep and Codex. The tutorial
+   or Linux with Python 3.10+, Git and Codex. The tutorial
    additionally uses Python 3.11+, Make and a private Ruff installation.
    [Choose a provider and install Qwen Code](docs/providers.md).
    Development trials use client 0.30.6 on Apple Silicon macOS.
@@ -64,7 +71,7 @@ flowchart TD
    supervisor independently verifies every part. With other build systems
    only the supervisor executes validation. Inspect the entire diff and
    warnings. Passing checks alone cannot establish correctness or
-   preservation. Request a focused correction or [recover a file](docs/editing.md).
+   preservation. Request a focused correction or [review recovery options](docs/editing.md).
 
 ## Guides
 

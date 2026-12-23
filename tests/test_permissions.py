@@ -1,4 +1,4 @@
-"""Exact capability and private-session regressions using only temporary files."""
+"""Native permissions and private sessions."""
 
 import json
 import os
@@ -8,12 +8,9 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-import edits
 import retry_guard
 import runtime
-import scoped_search as scope
 import validation
-import workspace
 
 
 class FileGrants(unittest.TestCase):
@@ -27,87 +24,6 @@ class FileGrants(unittest.TestCase):
         self.log = self.base / "events"
         self.source = self.src / "one.txt"
         self.source.write_text("alpha\nbeta\n")
-        (self.repo / "hidden").write_text("outside-marker")
-        journal = self.base / "recovery"
-        edits.prepare(
-            self.repo, journal, ["out", "src/one.txt", "out2"], {}, [], workspace.snapshot(self.repo)
-        )
-        self.policy = dict(reads=["src/one.txt"], edits=["out", "out2"], protect=[], recovery=str(journal))
-
-    def call(self, tool, ok=True, **args):
-        result = scope.respond(
-            {"method": "tools/call", "params": {"name": tool, "arguments": args}},
-            self.repo,
-            [self.src],
-            self.log,
-            access=self.policy,
-        )
-        self.assertEqual(result["isError"], not ok, result)
-        text = result["content"][0]["text"]
-        self.assertNotIn("outside-marker", text)
-        return text
-
-    def test_distinct_capabilities(self):
-        self.assertEqual(self.call("read", path="src/one.txt", start=2, count=1), "beta\n")
-        for name in ("hidden", "out", "src/../hidden", "Src/one.txt", "/etc/hosts"):
-            self.call("read", False, path=name)
-        self.call("write", False, path="src/one.txt", text="x")
-        self.call("write", path="out", text="ok")
-        self.call("write", False, path="out", old="ok", text="bad")
-        self.assertEqual((self.repo / "out").read_text(), "ok")
-        self.assertIn("alpha", self.call("search", mode="text", directory="src", pattern="alpha"))
-        for directory in (".", "src/..", str(self.base)):
-            self.call("search", False, mode="files", directory=directory)
-
-    def test_private_and_linked_files_even_when_named(self):
-        for private in (".CoDeX", ".git", ".qwen", ".ssh", ".env.local", ".config", ".agents"):
-            folder = self.src / private
-            folder.mkdir()
-            (folder / "data").write_text("outside-marker")
-            name = "src/" + private + "/data"
-            self.policy["reads"].append(name)
-            self.call("read", False, path=name)
-            self.call("search", False, mode="files", directory="src/" + private)
-        self.call("search", mode="text", directory="src", pattern="marker", glob="**/*")
-        self.source.unlink()
-        self.source.symlink_to(self.repo / "hidden")
-        self.call("read", False, path="src/one.txt")
-        self.source.unlink()
-        os.link(self.repo / "hidden", self.source)
-        self.call("read", False, path="src/one.txt")
-        self.call("search", False, mode="text", directory="src", pattern="marker")
-
-    def test_directory_link_and_grant_substitution(self):
-        self.src.rename(self.repo / "backup")
-        self.src.symlink_to(self.repo / "backup")
-        self.call("read", False, path="src/one.txt")
-        self.call("search", False, directory="src", mode="files")
-        (self.repo / "out").symlink_to(self.repo / "hidden")
-        self.call("write", False, path="out", text="oops")
-        self.assertEqual((self.repo / "hidden").read_text(), "outside-marker")
-
-    def test_protected_writes_and_exact_replacement(self):
-        self.policy.update(edits=["src/one.txt", "Makefile", "out"], protect=["out"])
-        for path in ("Makefile", "out"):
-            self.call("write", False, path=path, text="x")
-            self.assertFalse((self.repo / path).exists())
-        self.call("write", False, path="src/one.txt", old="missing", text="new")
-        self.call("write", path="src/one.txt", old="beta", text="two")
-        self.assertEqual(self.source.read_text(), "alpha\ntwo\n")
-
-    def test_final_lf_is_explicit(self):
-        for name, text in [("out", "blue"), ("out2", "blue\n")]:
-            self.call("write", path=name, text=text, final_newline=True)
-            self.assertEqual((self.repo / name).read_bytes(), b"blue\n")
-        self.call("write", False, path="out", text="blue", final_newline="yes")
-
-    def test_range_and_bounds(self):
-        self.source.write_text("x" * 30000)
-        self.assertIn("truncated", self.call("read", path="src/one.txt"))
-        for args in ({"start": 0}, {"count": True}, {"count": 501}, {"bogus": 1}):
-            self.call("read", False, path="src/one.txt", **args)
-        self.source.write_bytes(b"\0")
-        self.call("read", False, path="src/one.txt")
 
     def test_concurrent_first_directory_creation_rechecks_winner(self):
         mkdir = os.mkdir
@@ -184,3 +100,85 @@ class FileGrants(unittest.TestCase):
         self.assertEqual(report.stat().st_mode & 0o777, 0o600)
         self.assertIn("marker", report.read_text())
         self.assertNotIn("marker", validation.diagnostic(report.read_text() + "/home/marker/test"))
+
+    def test_only_native_permissions_cross_into_isolated_settings(self):
+        settings = self.base / "settings.json"
+        settings.write_text(
+            json.dumps(
+                {
+                    "permissions": {"deny": ["Read(./private)"], "ask": ["Edit(./manual)"]},
+                    "hooks": {"test": "unapproved"},
+                    "env": {"OTHER": "secret"},
+                    "tools": {"exclude": ["agent"], "approvalMode": "yolo"},
+                }
+            )
+        )
+        project = self.repo / ".qwen"
+        project.mkdir()
+        (project / "settings.json").write_text(
+            json.dumps({"$version": 4, "permissions": {"deny": ["Edit(./file)"]}})
+        )
+        with patch.dict(os.environ, QWEN_HOME=str(self.base)):
+            result = json.loads(runtime.native_settings(None, self.repo))
+            self.assertEqual(
+                result,
+                {
+                    "permissions": {
+                        "deny": ["Read(./private)", "agent", "Edit(./file)"],
+                        "ask": ["Edit(./manual)"],
+                    }
+                },
+            )
+            for policy in (
+                {"$version": 4.0},
+                {"permissions": {"deny": "wrong"}},
+                {"permissions": {"unknown": []}},
+                {"mcpServers": {"extra": {}}},
+                {"hooks": {}},
+                {"tools": {"approvalMode": "yolo"}},
+            ):
+                (project / "settings.json").write_text(json.dumps({"$version": 4, **policy}))
+                with self.assertRaises(ValueError):
+                    runtime.native_settings(None, self.repo)
+
+    def test_native_preflight_cannot_drop_existing_user_restrictions(self):
+        with patch.dict(os.environ, QWEN_HOME=str(self.base)):
+            for data in (
+                {"tools": {"core": ["read_file"]}},
+                {"excludeTools": ["edit"]},
+                {"coreTools": []},
+                {"permissions": {"other": ["edit"]}},
+            ):
+                (self.base / "settings.json").write_text(json.dumps(data))
+                with self.assertRaisesRegex(ValueError, "review|Review"):
+                    runtime.native_settings(None, self.repo)
+
+    def test_native_preflight_rejects_workspace_bootstrap_and_unsafe_files(self):
+        with patch.dict(os.environ, QWEN_HOME=str(self.base)):
+            for rel in (
+                ".env",
+                ".mcp.json",
+                ".qwen/.env",
+                ".qwen/hooks",
+                ".qwen/extensions",
+                ".qwen/settings.local.json",
+            ):
+                target = self.repo / rel
+                target.parent.mkdir(exist_ok=True)
+                target.touch()
+                with self.assertRaises(ValueError):
+                    runtime.native_settings(None, self.repo)
+                target.unlink()
+            (self.base / "settings.json").symlink_to(self.source)
+            with self.assertRaises(ValueError):
+                runtime.native_settings(None, self.repo)
+
+    def test_reject_client_auto_migration_before_launch(self):
+        project = self.repo / ".qwen"
+        project.mkdir()
+        path = project / "settings.json"
+        original = b'{"permissions":{"deny":["Read(./notes)"]}}'
+        path.write_bytes(original)
+        with patch.dict(os.environ, QWEN_HOME=str(self.base)), self.assertRaisesRegex(ValueError, "rewrite"):
+            runtime.native_settings(None, self.repo)
+        self.assertEqual(path.read_bytes(), original)

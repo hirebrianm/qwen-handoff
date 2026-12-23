@@ -56,7 +56,7 @@ class DoctorTest(unittest.TestCase):
         return path
 
     def write_profile(self, name, **overrides):
-        data = {"version": 1, "identity": checkout.identify(self.repo)}
+        data = {"version": 2, "identity": checkout.identify(self.repo)}
         data.update(overrides)
         path = self.projects / f"{name}.json"
         path.write_text(json.dumps(data), encoding="utf-8")
@@ -104,7 +104,6 @@ class DoctorTest(unittest.TestCase):
         output = self.invoke("--profile", "demo", code=0)
         for line in (
             "ok: checkout identity verified",
-            "ok: ripgrep available",
             "ok: git HEAD exists",
             "ok: external profile loaded; identity matches",
             "ok: model supplied",
@@ -167,9 +166,9 @@ class DoctorTest(unittest.TestCase):
         (tools / "git").symlink_to(Path(shutil.which("git")).absolute())
         self.write_launcher(tools / "qwen")
         env = dict(self.env, PATH=str(tools))
-        output = self.invoke("--model", "synthetic", env=env, code=1)
+        output = self.invoke("--model", "synthetic", env=env, code=0)
         lines = output.splitlines()
-        self.assertIn("fail: ripgrep (rg) not on PATH", lines)
+        self.assertNotIn("ripgrep", output)
         self.assertIn("ok: launcher resolves", lines)
 
     def test_unresolvable_launcher(self):
@@ -215,7 +214,7 @@ class DoctorTest(unittest.TestCase):
 
     def test_missing_profile(self):
         output = self.invoke("--profile", "ghost", code=1)
-        self.assertIn("fail: external profile rejected:", output.splitlines()[3])
+        self.assertRegex(output, r"(?m)^fail: external profile rejected: .+")
 
     def test_malformed_profiles(self):
         cases = (
@@ -231,7 +230,7 @@ class DoctorTest(unittest.TestCase):
                     path.write_text(raw, encoding="utf-8")
                     path.chmod(0o600)
                 output = self.invoke("--profile", name, code=1)
-                self.assertIn("fail: external profile rejected:", output.splitlines()[3])
+                self.assertRegex(output, r"(?m)^fail: external profile rejected: .+")
 
     def test_identity_mismatch(self):
         self.profile(identity={**checkout.identify(self.repo), "root": "/srv/other"})

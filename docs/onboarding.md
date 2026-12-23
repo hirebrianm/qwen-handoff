@@ -9,7 +9,7 @@ python3 -I -B /path/to/skill/scripts/assess.py "/path/to/project"
 
 If omitted, the directory defaults to the current working directory. The report includes the following fields.
 
-- `profile` holds just version 1 and the identity. The same `identity` field provides the canonical
+- `profile` holds just project version 2 and the identity. The same `identity` field provides the canonical
   checkout identity exactly as
   `checkout.identify` computes it (root, per-worktree and common Git
   directories, plus device and inode numbers for the root and Git
@@ -64,9 +64,9 @@ dependency yourself before authorizing anything.
 4. Create the trusted profile **outside** the checkout, at
    `~/.config/qwen-handoff/projects/NAME.json`, following the private
    directory, ownership and permission rules in
-   [configuration](configuration.md). Every file requires
-   `"version": 1`. Unknown fields fail closed.
-5. Select the profile explicitly with [explicit grants](configuration.md#rc1-migration-and-assignment-permissions). The
+   [configuration](configuration.md). Keep user defaults at version 1.
+   New project profiles use version 2. Unknown fields fail closed.
+5. Review [native permissions](configuration.md#native-permissions-and-migration). The
    runner never discovers profiles automatically and a model is required.
 
 In a project profile, `checks` and `final_checks` are arrays of argv arrays
@@ -147,7 +147,7 @@ the interpreter, arguments and tests before creating a private profile.
 
 ```json
 {
-  "version": 1,
+  "version": 2,
   "identity": {
     "root": "/example/project",
     "git_dir": "/example/project/.git",

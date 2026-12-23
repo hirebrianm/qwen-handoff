@@ -2,26 +2,26 @@
 
 ## Baseline
 
-The original supervisor relied on an external wrapper for project routing.
-The portable runner keeps the foreground batch, scoped tools and independent
-review model. It adds a direct launcher, external profiles and a read-only
-onboarding path. Offline regressions exercise synthetic clients. A working
-older integration does not establish live compatibility for this build.
+Codex plans the change and reviews every result. Qwen Code finds, reads
+and edits source with native tools. Handoff checks the launch, coordinates
+attempts and verifies evidence. The consumer supplies the quality gates.
+File scope in a brief is an engineering instruction. Review native policy
+and the checkout before launch.
 
 ## Development lifecycle
 
 ```mermaid
 flowchart TD
-  A[Developer and Codex agree on scope] --> B[Codex prepares private brief and grants]
+  A[Developer and Codex agree on scope] --> B[Codex prepares private brief and validation plan]
   B --> C[Check identity and lock checkout]
-  C --> D[Save working copies for edit grants]
+  C --> D[Snapshot workspace and validation inputs]
   D --> E[Verify isolated client inventory]
-  E --> F[Scoped worker tools]
+  E --> F[Native Qwen discovery and file tools]
   F --> G{Investigation only?}
   G -->|Yes| H[Report findings and any approved checks]
   G -->|No| I{Make QA plan?}
   I -->|Yes| J[Worker requests full QA after edits]
-  J -->|Fix within grants| F
+  J -->|Fix within scope| F
   J --> K[Verify signed evidence and tree]
   K --> L[Supervisor runs approved checks]
   I -->|Other vectors| L
@@ -34,11 +34,11 @@ flowchart TD
   H --> O
 ```
 
-The diagram shows one ordinary scoped part. Read-only runs omit recovery
-capture and checks unless applicable. Explicit inspection with edits stops
+The diagram shows one part. Read-only runs omit editing tools and
+require separate authorization for checks. Explicit inspection with edits stops
 unverified. Startup checks gate acceptance of events. The trusted client
 and validation executables run with host privileges. Review their behavior
-before launch. A supervisor repair retains the same grants and deadline.
+before launch. A supervisor repair retains the same plan and deadline.
 See [editing and recovery](editing.md) for stops after successful validation.
 
 ## Components
@@ -51,9 +51,8 @@ See [editing and recovery](editing.md) for stops after successful validation.
 | [checkout.py](../skill/scripts/checkout.py) and [runtime.py](../skill/scripts/runtime.py) | Identity, locks, executable checks, storage and environment |
 | [budget.py](../skill/scripts/budget.py) | Host helper for explicit local cutoffs and monotonic launch budgets |
 | [run.py](../skill/scripts/run.py) | CLI, batch state, worker launch, streaming supervision and checks |
-| [edits.py](../skill/scripts/edits.py) | Scoped publication, formatter reconciliation, cumulative loss review and private working-copy recovery |
 | [retry_guard.py](../skill/scripts/retry_guard.py) | Session lookup, request correlation, optional metrics and three stop detectors |
-| [scoped_search.py](../skill/scripts/scoped_search.py) | Stdio MCP server for scoped reads, writes, searches and optional developer QA |
+| [qa.py](../skill/scripts/qa.py) | Stdio MCP server for approved Make QA only |
 | [validation.py](../skill/scripts/validation.py), [workspace.py](../skill/scripts/workspace.py) and [receipts.py](../skill/scripts/receipts.py) | Command budgets, snapshots and per-attempt QA evidence |
 | [Codex waiting](../skill/references/codex-waiting.md) | Foreground waiting instructions |
 
@@ -79,7 +78,8 @@ harness](../tests/offline.py) stay in the source checkout.
    attempt has a distinct log and, where enabled, a short-lived developer
    QA plan. Only approved Make operations are offered. The fast tool
    issues a distinct signed event and cannot satisfy full evidence.
-   Optional progress fields stay in private reporting. The client starts the MCP server. General shell tools are
+   Optional progress fields stay in private reporting. For Make QA the client starts
+   the MCP server. General shell tools are
    excluded. The host must verify effective permissions.
 4. The supervisor checks completion and required [evidence](validation.md),
    runs per-part checks and runs combined checks on the last part.
@@ -91,19 +91,15 @@ harness](../tests/offline.py) stay in the source checkout.
 
 The default launcher is `qwen` on a trusted PATH. A configured absolute
 executable or wrapper must honor the [private environment](configuration.md#client-isolation)
-and working directory supplied for each attempt. The supervisor and scoped
-tools operate on the canonical checkout. The client runs outside it. Ambient
-client settings are retained only with explicit `--legacy-tools`.
-
-Only `--legacy-launcher` requests the old `qwen-project` wrapper and relies
-on it to set the worker environment. That route can select `.qwen/work`
-inside the checkout or derive paths from the checkout location under
-`~/.qwen/artifacts/`. It lacks portable storage checks. Use it only after
-independently verifying the wrapper, permissions and routing.
+and the verified checkout root as its working directory. Each invocation
+uses a separate client home. Review project instructions and native
+permissions before allowing access. Even the optional qwen-project
+launcher uses the external artifact directory. Verify it preserves the
+approved environment, arguments and working directory.
 
 Each `batch-*` directory holds atomically replaced `status.json`, optional
 `STOP`, assignment Markdown, per-attempt `pass-*.json`, worker stderr, check
-logs and any search timeout or QA receipt files. An interruption can leave
+logs and any QA receipt files. An interruption can leave
 incomplete records. Protect the directory and verify the process state.
 
 ## Qwen Code contract

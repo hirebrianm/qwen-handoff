@@ -43,8 +43,16 @@ FILES_V3 = (
 # Historical names are recognized only for exact upgrade and rollback manifests.
 FILES_V1 = (*FILES_V3, "references/go.md")
 FILES_V4 = (*FILES_V3, "LICENSE")
-FILES = (*FILES_V4, "scripts/edits.py")
-LAYOUTS = {1: FILES_V1, 2: (*FILES_V1, "scripts/go_compat.py"), 3: FILES_V3, 4: FILES_V4, 5: FILES}
+FILES_V5 = (*FILES_V4, "scripts/edits.py")
+FILES = tuple(name for name in FILES_V4 if name != "scripts/scoped_search.py") + ("scripts/qa.py",)
+LAYOUTS = {
+    1: FILES_V1,
+    2: (*FILES_V1, "scripts/go_compat.py"),
+    3: FILES_V3,
+    4: FILES_V4,
+    5: FILES_V5,
+    6: FILES,
+}
 
 
 def refuse(message):
@@ -236,7 +244,7 @@ def write_tree(root, hashes):
     skill_version = (SOURCE / VERSION_FILE).read_text().strip()
     if not skill_version:
         refuse(f"source VERSION is empty: {SOURCE / VERSION_FILE}")
-    payload = {"version": 5, "product": PRODUCT, "skill_version": skill_version, "files": hashes}
+    payload = {"version": 6, "product": PRODUCT, "skill_version": skill_version, "files": hashes}
     handle = os.open(root / MANIFEST, os.O_WRONLY | os.O_CREAT | os.O_EXCL, FILE_MODE)
     with os.fdopen(handle, "w", encoding="utf-8") as stream:
         json.dump(payload, stream, indent=1, sort_keys=True)
@@ -438,9 +446,8 @@ def main(argv=None):
     if not args.command:
         parser.error("a command is required")
     if args.command in ("install", "upgrade"):
-        for tool in ("git", "rg"):
-            if not shutil.which(tool):
-                refuse(f"missing prerequisite on PATH: {tool}")
+        if not shutil.which("git"):
+            refuse("missing prerequisite on PATH: git")
         if not all(hasattr(os, key) for key in ("waitid", "P_PID", "WNOWAIT", "WEXITED", "fwalk")):
             refuse("requires POSIX waitid with WNOWAIT and fwalk")
     if not args.dest:

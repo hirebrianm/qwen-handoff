@@ -30,9 +30,7 @@ def retry(**kw):
 
 
 def init(model):
-    return dict(
-        type="system", subtype="init", model=model, tools=[*run.TOOLS, run.SEARCH_TOOL, "structured_output"]
-    )
+    return dict(type="system", subtype="init", model=model, tools=[*run.TOOLS, "structured_output"])
 
 
 def edit_request(name="edit"):

@@ -88,7 +88,7 @@ class AssessTest(unittest.TestCase):
         self.assertEqual(
             set(report["identity"]), {"root", "git_dir", "common_dir", "dev", "ino", "git_dev", "git_ino"}
         )
-        self.assertEqual(report["profile"], {"version": 1, "identity": report["identity"]})
+        self.assertEqual(report["profile"], {"version": 2, "identity": report["identity"]})
         self.assertNotIn("checks", report["identity"])
         self.assertNotIn("guidance", report["identity"])
         indicators = report["indicators"]

@@ -1,8 +1,26 @@
 # Changelog
 
+## Unreleased
+
+Candidate changes are listed below. Stable publication remains pending.
+
+## v0.1.0-rc.4
+
+Fourth candidate. See the [release notes](docs/release-notes.md).
+
+- Restore native Qwen file and discovery tools at the verified checkout.
+  Retain isolated routing, native permissions and exact inventory checks.
+- Replace the custom file and search server with a Make QA server.
+  Native write requests invalidate prior evidence. Report changed files
+  for Codex review and preserve validation inputs and independent checks.
+- Remove grants, custom writes, loss scoring and recovery journals.
+  Migrate explicitly to version 2 project profiles. User defaults stay
+  at version 1. Keep RC3 available for historical recovery.
+- Install manifest v6 with upgrade and rollback support for v5.
+
 ## v0.1.0-rc.3 — 2026-12-22
 
-Third candidate. See the [release notes](docs/release-notes.md).
+Third candidate.
 
 - Record verified formatter results before rejecting stale developer QA.
   Apply destructive review to formatter losses and recommend independent
@@ -31,7 +49,7 @@ Second candidate.
 - Retain private QA diagnostics, summarize warnings and avoid duplicate
   final Make QA when already run at each boundary.
 - Separate potentially modifying target names during passive assessment.
-  See [RC1 migration](docs/configuration.md#rc1-migration-and-assignment-permissions)
+  See [RC1 migration](docs/configuration.md#native-permissions-and-migration)
   before reusing existing launch commands.
 
 ## v0.1.0-rc.1 — 2026-12-22

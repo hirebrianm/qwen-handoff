@@ -201,9 +201,61 @@ def routing(path, root):
     return raw
 
 
+def native_settings(path, root):
+    """Import permissions only. Native workspace discovery still requires a trusted checkout."""
+    settings = json.loads(routing(path, root) or b"{}")
+    home = Path(os.environ.get("QWEN_HOME") or Path.home() / ".qwen")
+    if not home.is_absolute() or home.resolve() != home or checkout.touches_tree(home, root):
+        raise ValueError("native settings must be external to the checkout")
+    # Qwen searches ancestors for .env even with an isolated HOME.
+    for parent in (root, *root.parents):
+        if any(os.path.lexists(parent / name) for name in (".env", ".qwen/.env")):
+            raise ValueError("Qwen can load workspace or ancestor .env files. Use a clean trusted worktree")
+    if (root / ".qwen").is_symlink() or any(
+        os.path.lexists(root / name)
+        for name in (".mcp.json", ".qwen/extensions", ".qwen/hooks", ".qwen/settings.local.json")
+    ):
+        raise ValueError("review workspace Qwen integrations in a clean worktree before delegation")
+    permissions: dict[str, list[str]] = {}
+    for folder in (home, root / ".qwen"):
+        raw = config._read_file(folder / "settings.json", "native settings", native=True)
+        if raw is None:
+            continue
+        data = config._parse(raw, "native settings")
+        if folder != home and (type(data.get("$version")) is not int or data["$version"] != 4):
+            raise ValueError(
+                "Qwen Code may rewrite project settings. Review client schema 4 separately before launch"
+            )
+        if folder != home and data.keys() - {"$version", "permissions"}:
+            raise ValueError("use only native permissions in project settings or a clean trusted worktree")
+        policy = data.get("permissions", {})
+        tools = data.get("tools", {})
+        if not isinstance(policy, dict) or not isinstance(tools, dict):
+            raise ValueError("invalid native permission settings")
+        if "core" in tools or data.keys() & {"coreTools", "excludeTools"}:
+            raise ValueError("review native tool restrictions before launch. Use explicit permission denials")
+        if policy.keys() - {"allow", "ask", "deny"}:
+            raise ValueError("unsupported native permission settings. Review client policy before launch")
+        for field, rules in (
+            ("deny", policy.get("deny", [])),
+            ("deny", tools.get("exclude", [])),
+            ("ask", policy.get("ask", [])),
+            ("allow", policy.get("allow", [])),
+        ):
+            if not isinstance(rules, list) or not all(
+                isinstance(rule, str) and rule.strip() for rule in rules
+            ):
+                raise ValueError("invalid native permission rules")
+            if rules:
+                permissions.setdefault(field, []).extend(rules)
+    if permissions:
+        settings["permissions"] = permissions
+    return json.dumps(settings).encode()
+
+
 @contextmanager
 def client_home(args, folder):
-    """Give each isolated attempt a fresh home, cwd and telemetry namespace."""
+    """Give each isolated attempt a fresh home and telemetry namespace at the verified checkout."""
     if not getattr(args, "isolate_client", False):
         yield
         return
@@ -227,7 +279,7 @@ def client_home(args, folder):
         token = retry_guard.SESSION_HOME.set(qwen)
         try:
             args.client_env = env
-            args.client_cwd = work
+            args.client_cwd = Path.cwd()
             yield
         finally:
             retry_guard.SESSION_HOME.reset(token)
