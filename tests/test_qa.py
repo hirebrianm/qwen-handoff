@@ -229,6 +229,11 @@ class DeveloperQATest(unittest.TestCase):
                 'expected "Command was cancelled by user" in stderr',
                 "example\nSignal: 15 test cases\nok",
                 "Execution Error: 0\nPassed: 4",
+                "Execution Error: 0, Failed: 0, Passed: 21",
+                "Execution Error: 0 (0%)\nPassed: 21",
+                "Execution Error: 0 tests\nPassed: 21",
+                "Execution Error: 0件\n成功: 21件",
+                'expected "Command was cancelled by user before it could start."',
             )
         )
         for text in samples:
@@ -244,6 +249,10 @@ class DeveloperQATest(unittest.TestCase):
             "Command terminated by signal: 15",
             "Command terminated by signal: SIGTERM\nCancelled: 0",
             "Command exited with code: 2",
+            "Passed: 12\nCommand exited with code: 2",
+            "Exit Code: 2\nSignal: (none)",
+            "Command was cancelled by user before it could start.",
+            "building\nCommand cancelled by user.",
             "Signal: SIGKILL\nCancelled: 0",
             "Directory: (root)\nOutput (stdout and stderr combined): ok\nExit Code: 0",
             "Directory: (root)\nOutput (stdout and stderr combined): ok\nExecution Error: (none)\n"
@@ -251,6 +260,59 @@ class DeveloperQATest(unittest.TestCase):
         ):
             with self.subTest(text=text):
                 self.assertFalse(validation.shell_success(dict(is_error=False, content=text)))
+
+    def test_project_text_inside_a_successful_envelope_is_not_a_terminal(self):
+        text = "Command was cancelled by user before it could start."
+        envelope = (
+            f"Directory: (root)\nOutput (stdout and stderr combined): {text}\n"
+            "Execution Error: (none)\nExit Code: 0\nSignal: (none)\nProcess Group PGID: 42"
+        )
+        for output, error, accepted in (
+            (text, False, False),
+            (envelope, False, True),
+            (envelope, True, False),
+        ):
+            with self.subTest(output=output, error=error):
+                self.assertEqual(validation.shell_success(dict(content=output, is_error=error)), accepted)
+
+    def test_explicit_call_identity_must_agree_before_settling_a_write(self):
+        for parent in (None, "parent"):
+            origin = dict(session="s", parent=parent)
+            call = dict(
+                id="w",
+                name="edit",
+                tool_name="edit",
+                tool_use_id="w",
+                session_id="s",
+                parent_tool_use_id=parent,
+            )
+            result = dict(call, is_error=False)
+            qa = validation.NativeQA(["make", "qa"], {})
+            qa.request(call, partial=True, **origin)
+            for field, value in (
+                ("name", "read_file"),
+                ("tool_name", "read_file"),
+                ("session_id", "other"),
+                ("parent_tool_use_id", "other"),
+                ("tool_use_id", "different"),
+                ("id", "different"),
+            ):
+                for wrong in (value, None, False, []):
+                    with self.subTest(parent=parent, field=field, wrong=wrong):
+                        if wrong == call[field]:
+                            continue
+                        with self.assertRaises(ValueError):
+                            qa.request(dict(call, **{field: wrong}), **origin)
+            qa.request(call, **origin)
+            for field in call:
+                for wrong in ("other", None, False, []):
+                    if wrong == call[field]:
+                        continue
+                    with self.subTest(parent=parent, field=field, wrong=wrong), self.assertRaises(ValueError):
+                        qa.result(dict(result, **{field: wrong}), **origin)
+                    self.assertIn("w", qa.writers)
+            qa.result(result, **origin)
+            self.assertFalse(qa.writers)
 
     def test_writer_terminal_shape_and_owner(self):
         for parent in (None, "child"):

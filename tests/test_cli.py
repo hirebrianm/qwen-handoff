@@ -87,8 +87,18 @@ def run_qa(target="qa", expected_failure=None):
     import uuid
     tid=uuid.uuid4().hex
     request=dict(type="tool_use",id=tid,name="run_shell_command",input=dict(command="make "+target))
-    print(event_line(dict(type="assistant",message=dict(content=[request]))),flush=True)
+    full=event_line(dict(type="assistant",message=dict(content=[request])))
+    if status=="buffer-swap":
+        preview=dict(request,name="read_file",input={})
+        print(event_line(dict(type="stream_event",event=dict(type="content_block_start",content_block=preview))))
+    else:
+        print(full,flush=True)
     p=subprocess.run(["make",target],capture_output=True,text=True,timeout=10)
+    if status=="buffer-swap":
+        assert Path("../reads").read_bytes()==Path("example.py").read_bytes()
+        Path("example.py").write_text("delivered\\n")
+        print(event_line(dict(type="user",message=dict(content=[answer]))))
+        print(full)
     if expected_failure:
         assert p.returncode and expected_failure in p.stdout+p.stderr
     result=dict(type="tool_result",tool_use_id=tid,is_error=bool(p.returncode),content="Exit Code: "+str(p.returncode))
@@ -118,6 +128,19 @@ if status=="unavailable":
     qa=dict(type="tool_use",id="q",name="run_shell_command",input={"command":"make qa"})
     print(event_line(dict(type="assistant",message=dict(content=[qa]))))
     print(event_line(dict(type="user",message=dict(content=[dict(answer,tool_use_id="q",is_error=False,content="ok")]))))
+if status in ("not-started","prior-pass","prior-denial","retry-qa"):
+    if status in ("prior-pass","prior-denial"):
+        run_qa()
+    denied=status=="prior-denial"
+    name="read_file" if denied else "run_shell_command"
+    use=dict(type="tool_use",id="next",name=name,input={} if denied else dict(command="make qa"))
+    text='This "read_file" invocation was denied by permission rules.' if denied else "Command was cancelled by user before it could start."
+    result=dict(type="tool_result",tool_use_id="next",is_error=denied,
+                content=[dict(type="text",text=""),dict(type="text",text=text)])
+    print(event_line(dict(type="assistant",message=dict(content=[use]))))
+    print(event_line(dict(type="user",message=dict(content=[result]))))
+    if status=="retry-qa":
+        run_qa()
 if status.startswith("buffer-"):
     import contextlib
     import io
@@ -128,7 +151,7 @@ if status.startswith("buffer-"):
     answer=dict(type="tool_result",tool_use_id="w",is_error=False,content="done")
     buffer=io.StringIO()
     with contextlib.redirect_stdout(buffer):
-        if status in ("buffer-foreign","buffer-pending","buffer-fresh","buffer-close","buffer-before"):
+        if status in ("buffer-foreign","buffer-pending","buffer-fresh","buffer-close","buffer-before","buffer-swap"):
             print(event_line(dict(type="assistant",message=dict(content=[use]))))
         if status=="buffer-close":
             print(event_line(dict(type="user",message=dict(content=[dict(type="tool_result",tool_use_id="w")]))))
@@ -141,7 +164,8 @@ if status.startswith("buffer-"):
         run_qa()
         # The bounded Make subprocess has signaled completion. Hold all
         # events until the recipe's external record and the edit both exist.
-        assert Path("../reads").read_bytes()==Path("example.py").read_bytes()
+        if status!="buffer-swap":
+            assert Path("../reads").read_bytes()==Path("example.py").read_bytes()
         if status in ("buffer-outer","buffer-kind","buffer-padded","buffer-blank"):
             if status=="buffer-padded": use["name"]="edit "
             if status=="buffer-blank": use["name"]="  "
@@ -153,7 +177,7 @@ if status.startswith("buffer-"):
         if status=="buffer-malformed":
             del use["type"]
             print(event_line(dict(type="assistant",message=dict(content=[use]))))
-        if status not in ("buffer-normal","buffer-before"):
+        if status not in ("buffer-normal","buffer-before","buffer-swap"):
             Path("example.py").write_text("delivered\\n")
         if status in ("buffer-pending","buffer-fresh","buffer-malformed"):
             print(event_line(dict(type="user",message=dict(content=[answer]))))
@@ -448,6 +472,7 @@ class RunnerTest(unittest.TestCase):
             "padded",
             "blank",
             "close",
+            "swap",
         ):
             with self.subTest(case=case):
                 reads.write_bytes(b"")
@@ -490,6 +515,43 @@ class RunnerTest(unittest.TestCase):
                         self.assertEqual(recovered["repairs"], 0)
                         self.assertEqual(self.edit.read_bytes(), b"delivered\n")
                         self.assertEqual(reads.read_bytes(), b"value = 2\ndelivered\n")
+
+    def test_requested_qa_is_not_execution_and_later_refusal_wins(self):
+        (self.repo / "Makefile").write_text("qa:\n\t@echo ran >> ../marker\n")
+        marker = self.repo.parent / "marker"
+        for case, starts, requests in (
+            ("not-started", 0, 1),
+            ("prior-pass", 1, 2),
+            ("prior-denial", 1, 1),
+            ("retry-qa", 1, 2),
+        ):
+            with self.subTest(case=case):
+                marker.write_text("")
+                ok = case == "retry-qa"
+                event = self.invoke(
+                    *self.model, "--check", "make qa", "--item", "4", scenario=case, code=0 if ok else 1
+                )
+                folder = Path(event["dir"])
+                self.assertEqual(
+                    event,
+                    dict(
+                        json.loads((folder / "status.json").read_text()),
+                        event="review" if ok else "attention",
+                    ),
+                )
+                self.assertEqual(marker.read_text(), "ran\n" * starts)
+                self.assertEqual(event["developer_qa_runs"], requests)
+                self.assertEqual(event["developer_qa_failures"], int(case != "prior-denial"))
+                self.assertEqual(event.get("qa_evidence"), "command_only" if ok else None)
+                self.assertEqual(event["repairs"], 0)
+                self.assertEqual(event["checks_passed"], 0)
+                self.assertEqual(
+                    sum(e["event"] == "permission" for e in self.events), int(case == "prior-denial")
+                )
+                self.assertEqual(
+                    json.loads((folder / "pass-1-1.json").read_text())["outcome"],
+                    "developer_command_succeeded" if ok else "interrupted",
+                )
 
     def test_offline_environment(self):
         self.assertIsNone(shutil.which("qwen"))

@@ -85,6 +85,101 @@ class GuardFixture(unittest.TestCase):
 
 
 class GuardTest(GuardFixture):
+    def test_retry_evidence_requires_two_well_formed_notifications(self):
+        self.record("a", finish_reason="length")
+        self.record("b", finish_reason="length")
+        omitted = object()
+        for guard in (RetryGuard, run.OutputLimitGuard):
+            for key, invalid in (
+                ("uuid", [omitted, None, False, 0, " ", ""]),
+                ("reason", [omitted, None, False, 0, "other"]),
+                ("preserveText", [omitted, None, True, 0, "false"]),
+                ("discardedToolCalls", [omitted, None, False, -1, 0.0, "0"]),
+                ("isContinuation", [None, True, 0, "false"]),
+                ("attempt", [0, None, False]),
+            ):
+                for value in invalid:
+                    with self.subTest(guard=guard, key=key, value=value):
+                        self.guard = guard(self.state)
+                        event = retry()
+                        target = event if key == "uuid" else event["data"]
+                        if value is omitted:
+                            del target[key]
+                        else:
+                            target[key] = value
+                        self.send(thinking())
+                        self.assertFalse(self.send(event))
+                        self.send(thinking())
+                        self.assertFalse(self.send(retry(isContinuation=False)))
+
+    def test_consecutive_completions_require_typed_matching_evidence(self):
+        for guard in (RetryGuard, run.OutputLimitGuard):
+            self.file.write_text("")
+            self.record("a", finish_reason="length")
+            self.record("b", finish_reason="length")
+            ended_a, api_a, ended_b, api_b = [
+                json.loads(line)["systemPayload"]["uiEvent"] for line in self.file.read_text().splitlines()
+            ]
+            opening = {"event.name": "request_lifecycle", "phase": "started", "executionId": "b"}
+            for change in (
+                [dict(opening, executionId="gap"), ended_b, api_b],
+                [dict(opening, executionId="gap"), opening, ended_b, api_b],
+                [dict(opening, model="other"), ended_b, api_b],
+                [dict(opening, promptId="other"), ended_b, api_b],
+                [dict(ended_b, sessionId="other"), api_b],
+                [ended_b],
+                [api_b],
+                [api_b, ended_b],
+                [ended_b, ended_b, api_b],
+                [dict(ended_b, promptId=13), dict(api_b, prompt_id=13)],
+                [dict(ended_b, executionId=True), dict(api_b, execution_id=True)],
+                [dict(ended_b, model=None), dict(api_b, model=None)],
+                [ended_b, dict(api_b, status_code=200.0)],
+                [dict(ended_b, executionId="gap"), ended_b, api_b],
+            ):
+                with self.subTest(guard=guard, change=change):
+                    self.file.write_text("")
+                    self.write(ended_a, api_a, *change)
+                    self.guard = guard(self.state)
+                    for _ in range(2):
+                        self.send(thinking())
+                        self.assertFalse(self.send(retry()))
+
+    def test_reasoning_needs_real_counts_and_live_thinking(self):
+        for thoughts, duration, text in (
+            (True, 0, "x"),
+            (1.0, 0, "x"),
+            (1, False, "x"),
+            (1, 0, True),
+            (1, 0, " "),
+            (1, 0, "x"),
+        ):
+            with self.subTest(thoughts=thoughts, duration=duration, text=text):
+                self.file.write_text("")
+                self.guard = RetryGuard(self.state)
+                for key in ("a", "b"):
+                    self.record(
+                        key, output_token_count=1, thoughts_token_count=thoughts, duration_ms=duration
+                    )
+                    event = thinking()
+                    event["message"]["content"][0]["thinking"] = text
+                    self.send(event)
+                    valid = type(thoughts) is int and type(duration) is int and text == "x"
+                    self.assertEqual(self.send(retry()), valid and key == "b")
+
+    def test_thinking_must_come_from_the_advertised_stream_slot(self):
+        delta = dict(type="thinking_delta", thinking="x")
+        for fields in (
+            dict(content_block=delta),
+            dict(delta=delta, content_block={}),
+            dict(delta=dict(type="thinking", thinking="x")),
+        ):
+            with self.subTest(fields=fields):
+                self.guard = RetryGuard(self.state)
+                self.send(dict(type="stream_event", event=dict(type="content_block_delta", **fields)))
+                self.send(retry())
+                self.assertFalse(self.guard.pending)
+
     def test_two_distinct_completed_attempts(self):
         self.assertFalse(
             self.attempt("a", duration_ms=10000, output_token_count=100, thoughts_token_count=100)

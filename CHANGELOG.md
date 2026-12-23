@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Match tool identities from preview through completion, including reads.
+  Withhold QA credit for cancellations before launch and incomplete status
+  reports. Accept numeric project summaries with units and multiple counts.
+- Report disabled built-ins and refusals after leading blank text blocks.
+  Require consecutive, well-formed retry evidence before stopping a worker.
 - Track streamed write starts through complete requests and matching
   terminal results. Reject malformed tool envelopes and incomplete writer
   results. Allow ordinary test counters in successful native QA output.

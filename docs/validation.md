@@ -86,9 +86,19 @@ parent. Child refusals still stop work. Observed edits, file or notebook
 writes and shell requests invalidate pending and completed evidence.
 An optional streamed tool start and its full assistant request describe
 one call. A write starts at the first of those records. Only the complete
-request can supply a QA command. Wait for all writes, including child
+request can supply a QA command. Even a read preview must agree with
+the complete request. Wait for all writes, including child
 writes, to finish before starting QA. Closing a write later cannot make
 an overlapping command count.
+
+The outer `session_id` and `parent_tool_use_id` identify the origin.
+An absent or null parent indicates the main session. A preview in
+`event.content_block` and a request in `message.content` use `id` and
+`name`. The result uses `tool_use_id`. Repeated origin fields in the
+event, message or tool block must agree with the envelope. Redundant
+call IDs and tool names in the tool block must agree with the request.
+The message's own ID, event UUID, arguments and ordinary metadata are
+separate from the call identity.
 
 A writer's result must match the call ID, session and parent context and
 carry a boolean `is_error`. A failed operation can finish a write. The
@@ -107,7 +117,13 @@ error or signal. Some plain output is indistinguishable from a status
 report. The runner conservatively rejects a bare `Cancelled` first line,
 a standalone `Signal: SIGTERM` line, recognizable interruption reports
 and conflicting or incomplete status fields. Quoted diagnostics and
-summary counts alone do not establish an interruption.
+summary counts alone do not establish an interruption. Numeric summaries
+such as `Execution Error: 0 (0%)` can include units or other counts.
+A command cancelled before execution can still have a request ID. The
+client can project exactly the same text and error flag for a cancellation
+and for a successful program printing the cancellation message. In that
+case the runner withholds credit. Check the native result and project
+evidence before deciding whether to authorize another attempt.
 The supervisor compares the observed workspace again after the worker.
 Stream buffering, unreported writes, unknown tools and transient changes
 can evade observation. Trust the client and inspect the actual changes.

@@ -63,6 +63,15 @@ Status is refreshed periodically. A host wait yield does not end the batch.
   the worker. Text output, replayed messages, tool arguments and child sessions
   do not qualify. The guard records counts only.
 
+Both retry guards require distinct main-session notifications with a
+nonblank UUID, retry reason, `preserveText=false` and a nonnegative
+integer count of discarded calls. Reasoning-only retries require zero.
+Transport attempts and continuations do not count. The runner pairs
+successful lifecycle endings with API responses by execution, model
+and prompt. When a request start is available, its identity must agree
+with the ending. Missing responses break consecutiveness. Boolean values
+cannot supply numeric counts. A delayed flush can still confirm a pair.
+
 For optional metadata, the runner uses explicit `QWEN_RUNTIME_DIR`,
 then `QWEN_HOME`, then `~/.qwen`, with the current checkout's client
 project name and session UUID. It never searches other projects or reads

@@ -56,7 +56,8 @@ to `protect`, including ignored files that determine whether QA passes.
 Ordinary ignored build output can stay in the project.
 
 A fresh native Make QA success can yield `qa_evidence=command_only` at
-review. Wait for edits to finish before QA. A dry run can look identical.
+review. Wait for edits to finish before QA. Conflicting tool identities
+and recognizable cancellations prevent credit. A dry run can look identical.
 Check the project's execution safeguards and actual
 test evidence before acceptance. See [what the result means](docs/validation.md).
 

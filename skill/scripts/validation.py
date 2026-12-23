@@ -68,12 +68,19 @@ def permission_issue(block, requested=None):
     """Recognize native refusal messages only on failed tool results, never ordinary output."""
     if block.get("is_error") is not True:
         return None
-    text = block.get("content")
-    if isinstance(text, list):
-        text = next((b.get("text") for b in text if isinstance(b, dict) and b.get("type") == "text"), "")
-    if not isinstance(text, str):
-        return None
-    text = text.lstrip().removeprefix("[tool_call bridge refused] ")
+    text = (result_text(block) or "").strip().removeprefix("[tool_call bridge refused] ").lstrip()
+    prefix = f'Tool "{requested}" '
+    if requested in ("list_directory", "todo_write") and text.startswith(prefix):
+        detail = text.removeprefix(prefix)
+        if detail.startswith(
+            (
+                "is a built-in tool that is disabled by default",
+                "has been disabled for this workspace via the workspace tools toggle.",
+            )
+        ):
+            return requested, "tool unavailable"
+        if detail.startswith("is blocked by the permissions.deny or --exclude-tools rule "):
+            return requested, "access denied"
     # A missing registry entry does not say why a tool is unavailable.
     # Match the failed request, never an arbitrary tool named in shell output.
     if requested in (
@@ -85,6 +92,7 @@ def permission_issue(block, requested=None):
         "glob",
         "grep_search",
         "list_directory",
+        "todo_write",
         "structured_output",
     ) and re.fullmatch(
         rf'Tool "{requested}" not found in registry\. Tools must use the exact names that are registered\.'
@@ -140,11 +148,17 @@ def tool_name(block):
         or not name
         or name != name.strip()
         or not isinstance(block.get("input", {}), dict)
-        or "tool_use_id" in block
+        or block.get("tool_use_id", block.get("id")) != block.get("id")
+        or block.get("tool_name", name) != name
         or "is_error" in block
     ):
         raise ValueError("ambiguous tool request: malformed name or arguments")
     return name
+
+
+def same_origin(record, session, parent):
+    """An explicit copy cannot contradict the enclosing session or parent."""
+    return record.get("session_id", session) == session and record.get("parent_tool_use_id", parent) == parent
 
 
 def result_text(block):
@@ -182,28 +196,36 @@ def shell_success(block):
                 re.DOTALL,
             )
         )
-    # Outside the envelope Qwen can project arbitrary stdout. Only reject
-    # standalone status lines and recognizable client interruption reports.
-    first = text.partition("\n")[0].strip()
-    if re.fullmatch(
-        r"failed|failure|error|exit code:|\[Operation Cancelled\] Reason: .*"
-        r"|(?:tool |command )?(?:execution )?(?:was )?"
-        r"(?:cancelled|canceled|interrupted|aborted|timed out)(?: by (?:the )?user)?[.!]?"
-        r"|Command (?:was cancelled by user|timed out after \d+(?:ms|s))"
-        r"(?: before it could complete\..*|[.!]?)"
-        r"|Command exited with code: -?[1-9]\d*",
-        first,
-        re.IGNORECASE,
-    ):
-        return False
-    if re.search(
-        r"(?m)^(?:Signal|Command terminated by signal):[ \t]*(?:SIG[A-Z0-9]+|-?[1-9]\d*)[ \t\r]*$",
-        text,
-    ):
-        return False
-    if re.search(r"(?m)^Execution Error:(?![ \t]*\d+[ \t\r]*$)|^Process Group PGID:", text):
-        return False
-    return len(re.findall(r"(?m)^Exit Code:", text)) < 2
+    # The adapter can project either a native diagnostic or plain stdout.
+    # Match complete terminal records, not words inside project summaries.
+    exits = 0
+    signal = False
+    for index, raw in enumerate(text.splitlines()):
+        line = raw.strip()
+        if index == 0 and re.fullmatch(
+            r"failed|failure|error|(?:tool |command )?(?:execution )?(?:was )?"
+            r"(?:cancelled|canceled|interrupted|aborted|timed out)(?: by (?:the )?user)?[.!]?",
+            line,
+            re.IGNORECASE,
+        ):
+            return False
+        if re.fullmatch(
+            r"\[Operation Cancelled\] Reason: .*|Command exited with code: -?[1-9]\d*"
+            r"|Command (?:(?:was )?cancelled by user|timed out after \d+(?:ms|s))"
+            r"(?: before it could (?:start|complete)\..*|[.!]?)"
+            r"|(?:Signal|Command terminated by signal):\s*(?:SIG[A-Z0-9]+|-?[1-9]\d*)",
+            line,
+            re.IGNORECASE,
+        ):
+            return False
+        if line.startswith("Execution Error:") and not re.match(r"Execution Error:\s*\d", line):
+            return False
+        if line.startswith("Process Group PGID:") or line.lower() == "exit code:":
+            return False
+        exits += bool(re.fullmatch(r"Exit Code:\s*-?\d+", line))
+        signal |= line == "Signal: (none)"
+    # A single exit-code example is valid stdout. A partial footer is not.
+    return exits == 0 or (exits == 1 and not signal)
 
 
 class NativeQA:
@@ -219,7 +241,7 @@ class NativeQA:
         self.state = state
         self.pending = None
         self.success_id: str | None = None
-        self.seen: dict[str, tuple[str | None, str | None]] = {}
+        self.seen: dict[str, tuple[str | None, str | None, str]] = {}
         self.results: set[str] = set()
         self.writers: set[str] = set()
         self.starts: dict[str, tuple[str | None, str | None, str]] = {}
@@ -244,20 +266,21 @@ class NativeQA:
         # A streamed start and its complete assistant block are one call.
         # Reserve the write immediately. Only the complete call can start QA.
         start = self.starts.get(tool_id)
-        if start and (partial or start != (session, parent, name)):
+        identity = (session, parent, name)
+        if not same_origin(block, session, parent) or (start and (partial or start != identity)):
             raise ValueError("ambiguous developer QA: conflicting tool start")
-        if not partial:
-            self.seen[tool_id] = (session, parent)
+        if partial:
+            self.starts[tool_id] = identity
+        else:
+            self.starts.pop(tool_id, None)
+            self.seen[tool_id] = identity
         if name not in WRITERS:
             return False
-        if start:
-            del self.starts[tool_id]
-        else:
+        if not start:
             self.success_id = self.pending = None
             self.eligible = None if self.writers else tool_id
             self.writers.add(tool_id)
         if partial:
-            self.starts[tool_id] = (session, parent, name)
             return False
         args = block.get("input")
         if (
@@ -285,14 +308,17 @@ class NativeQA:
             raise ValueError("ambiguous developer QA: missing or duplicate tool result")
         # A foreign result must never release an outstanding edit, even
         # when no QA command is pending yet.
-        if tool_id in self.seen and self.seen[tool_id] != (session, parent):
+        call = self.seen.get(tool_id)
+        if not same_origin(block, session, parent) or (call and call[:2] != (session, parent)):
             raise ValueError("ambiguous developer QA: conflicting tool result origin")
+        if tool_id in self.starts:
+            raise ValueError("ambiguous developer QA: result before complete request")
+        if block.get("id", tool_id) != tool_id or (
+            call and (block.get("name", call[2]) != call[2] or block.get("tool_name", call[2]) != call[2])
+        ):
+            raise ValueError("ambiguous developer QA: conflicting call or writer result identity")
         if tool_id in self.writers and (
-            tool_id in self.starts
-            or not isinstance(block.get("is_error"), bool)
-            or result_text(block) is None
-            or "input" in block
-            or block.get("id", tool_id) != tool_id
+            not isinstance(block.get("is_error"), bool) or result_text(block) is None or "input" in block
         ):
             raise ValueError("ambiguous developer QA: invalid writer result")
         self.results.add(tool_id)

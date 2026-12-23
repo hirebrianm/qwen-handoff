@@ -32,13 +32,45 @@ def metadata(path):
     return stream
 
 
+def _identifier(value):
+    return isinstance(value, str) and bool(value.strip())
+
+
+def _main_event(msg, session):
+    return _identifier(session) and msg.get("session_id") == session and msg.get("parent_tool_use_id") is None
+
+
+def _unique(pairs):
+    obj = dict(pairs)
+    if len(obj) != len(pairs):
+        raise ValueError("ambiguous telemetry")
+    return obj
+
+
+def _consistent_lifecycle(start, end, session):
+    # Starts are optional. A new in-flight start can follow a confirmed
+    # pair, but an observed start must agree with its own ending.
+    return end.get("sessionId", session) == session and (
+        start is None
+        or (
+            start.get("sessionId", session) == session
+            and start.get("executionId") == end.get("executionId")
+            and all(start.get(k, end.get(k)) == end.get(k) for k in ("promptId", "model"))
+        )
+    )
+
+
 def responses(session, model, path=None, *, strict=False):
     """Read only this session's metadata. Yield None on an intervening tool or error."""
-    ended = None
+    started = ended = None
     seen = set()
     with metadata(path or session_file(session, "telemetry.json")) as events:
         for line in events:
-            record = json.loads(line)
+            record = json.loads(line, object_pairs_hook=_unique)
+            if strict and not _identifier(record.get("sessionId")):
+                started = ended = None
+                yield None
+                continue
             if record.get("sessionId") != session:
                 continue
             event = record["systemPayload"]["uiEvent"]
@@ -47,28 +79,46 @@ def responses(session, model, path=None, *, strict=False):
                 if strict and ended is not None:
                     # A successful lifecycle without its API record is a gap.
                     yield None
-                if event.get("phase") == "started":
+                phase = event.get("phase")
+                if phase == "started":
+                    if strict and started is not None:
+                        yield None
+                    started = event
                     ended = None
-                elif event.get("phase") == "ended":
+                    continue
+                if phase == "ended":
                     ended = event if event.get("outcome") == "success" else None
+                    if strict and not _consistent_lifecycle(started, event, session):
+                        ended = None
                     if not ended:
                         yield None
+                elif strict:
+                    ended = None
+                    yield None
+                started = None
             elif name == "qwen-code.api_response":
+                started = None
                 key = event.get("execution_id")
-                if strict and (not isinstance(key, str) or not key):
+                if strict and not _identifier(key):
                     ended = None
                     yield None
                     continue
                 if not key or key in seen:
+                    if strict and ended:
+                        if ended.get("executionId") != key:
+                            yield None
+                        ended = None
                     continue
                 seen.add(key)
                 if (
                     ended
+                    and _identifier(model)
                     and ended.get("executionId") == key
                     and ended.get("model") == model
                     and event.get("model") == model
-                    and event.get("status_code") == 200
-                    and event.get("prompt_id")
+                    and type(event.get("status_code")) is int
+                    and event["status_code"] == 200
+                    and _identifier(event.get("prompt_id"))
                     and event["prompt_id"] == ended.get("promptId")
                 ):
                     yield event
@@ -76,7 +126,7 @@ def responses(session, model, path=None, *, strict=False):
                     yield None
                 ended = None
             elif name in ("qwen-code.tool_call", "qwen-code.api_error"):
-                ended = None
+                started = ended = None
                 yield None
     if strict and ended is not None:
         yield None
@@ -90,7 +140,8 @@ def thoughts_only(event: dict | None) -> bool:
     return (
         type(count) is int
         and count > 0
-        and count == event.get("thoughts_token_count")
+        and type(event.get("thoughts_token_count")) is int
+        and count == event["thoughts_token_count"]
         and type(duration) is int
         and duration >= 0
     )
@@ -125,6 +176,31 @@ def metrics(session, model, started):
         return {}
 
 
+def _retry_data(msg):
+    """A discarded attempt, distinct from transport retries and preserved continuations."""
+    data = msg.get("data")
+    if not _identifier(msg.get("uuid")) or not isinstance(data, dict):
+        return None
+    discarded = data.get("discardedToolCalls")
+    if (
+        data.get("reason") != "retry"
+        or data.get("preserveText") is not False
+        or data.get("isContinuation", False) is not False
+        or "attempt" in data
+        or type(discarded) is not int
+        or discarded < 0
+    ):
+        return None
+    return data
+
+
+def _stream_block(event):
+    """A preview and a delta have different slots. Never use one as fallback for the other."""
+    if "content_block" in event and "delta" in event:
+        return None
+    return event.get("content_block" if event.get("type") == "content_block_start" else "delta")
+
+
 class RetryGuard:
     """Count failed provider attempts, never thoughts, deltas or stderr lines."""
 
@@ -138,37 +214,31 @@ class RetryGuard:
         self.barrier = set()
 
     def observe(self, msg):
-        if msg.get("parent_tool_use_id") or not self.state.get("session"):
-            return
-        if msg.get("session_id") != self.state["session"]:
+        if not _main_event(msg, self.state.get("session")):
             return
         kind = msg.get("type")
         if kind == "system" and msg.get("subtype") == "retry":
-            uid = msg.get("uuid")
-            if isinstance(uid, str):
-                if uid in self.retry_ids:
-                    return
-                self.retry_ids.add(uid)
-            data = msg.get("data")
-            if (
-                not isinstance(data, dict)
-                or data.get("reason") != "retry"
-                or data.get("preserveText") is not False
-                or data.get("discardedToolCalls") != 0
-                or "attempt" in data
-                or self.visible
-            ):
+            data = _retry_data(msg)
+            if data is None or data["discardedToolCalls"] or self.visible:
                 self.reset()
-            elif self.thinking:
+                return
+            uid = msg["uuid"]
+            if uid in self.retry_ids:
+                return
+            self.retry_ids.add(uid)
+            if self.thinking:
                 self.pending = True
                 self.streak += 1
                 self.last_read = None
                 self.thinking = False
             # Repeated retry notifications without new output are not completions.
             return
-        if kind in ("user", "result"):
+        if kind in ("user", "result", "tool_result") or (
+            kind == "system" and msg.get("subtype") in ("init", "model_fallback", "chat_compressed")
+        ):
             self.reset()
             return
+        thinking_type = "thinking"
         if kind == "assistant":
             payload = msg.get("message")
             blocks = payload.get("content") if isinstance(payload, dict) else None
@@ -182,13 +252,17 @@ class RetryGuard:
                 return
             if event.get("type") not in ("content_block_start", "content_block_delta"):
                 return
-            blocks = [event.get("content_block") or event.get("delta")]
+            if event["type"] == "content_block_delta":
+                thinking_type = "thinking_delta"
+            blocks = [_stream_block(event)]
         else:
             return
         for block in blocks:
             key = block.get("type") if isinstance(block, dict) else None
-            if key in ("thinking", "thinking_delta"):
-                if block.get("thinking"):
+            if key == thinking_type:
+                if not isinstance(block.get("thinking"), str):
+                    self.visible = True
+                elif block["thinking"].strip():
                     # A new stream supersedes any unconfirmed earlier signal.
                     self.pending = False
                     self.thinking = True
@@ -219,7 +293,7 @@ class RetryGuard:
             if self.last_read == version:
                 return False
             self.last_read = version
-            events = list(responses(self.state["session"], self.state["model"], path))
+            events = deque(responses(self.state["session"], self.state["model"], path, strict=True), maxlen=2)
             if not events or not thoughts_only(events[-1]):
                 return False
             last = events[-1]
@@ -234,7 +308,7 @@ class RetryGuard:
                 and events[-2]["execution_id"] not in self.barrier
                 and events[-2]["prompt_id"] == last["prompt_id"]
             )
-            for item in events[-2:] if consecutive else [last]:
+            for item in events if consecutive else [last]:
                 key = item["execution_id"]
                 if key not in self.counted:
                     self.counted.add(key)
@@ -281,6 +355,8 @@ def output_limit_evidence(event, retry_reason, fallback=None):
             return "finish_reason"
         return None
     limit = event.get("max_output_tokens", event.get("max_tokens", fallback))
+    if "max_tokens" in event and (type(event["max_tokens"]) is not int or event["max_tokens"] != limit):
+        return None
     if type(limit) is int and limit > 0 and type(count) is int and count == limit:
         return "token_count"
     return None
@@ -314,8 +390,7 @@ class OutputLimitGuard:
         self.state.pop("output_limit_evidence", None)
 
     def observe(self, msg):
-        session = self.state.get("session")
-        if not session or msg.get("session_id") != session or msg.get("parent_tool_use_id"):
+        if not _main_event(msg, self.state.get("session")):
             return
         kind = msg.get("type")
         if kind in ("user", "result", "tool_result"):
@@ -338,11 +413,13 @@ class OutputLimitGuard:
             else:
                 self.remember(payload)
         elif kind == "stream_event":
-            event = msg.get("event") or {}
+            event = msg.get("event")
             if not isinstance(event, dict):
                 self.reset()
                 return
-            block = event.get("content_block") or event.get("delta") or {}
+            if event.get("type") not in ("message_delta", "content_block_start", "content_block_delta"):
+                return
+            block = _stream_block(event)
             if not isinstance(block, dict):
                 self.reset()
             elif block.get("type") in ("tool_use", "input_json_delta"):
@@ -359,25 +436,14 @@ class OutputLimitGuard:
                 self.finish = reason
 
     def retry(self, msg):
-        uid, data = msg.get("uuid"), msg.get("data")
-        if not isinstance(uid, str) or not uid or not isinstance(data, dict):
+        data = _retry_data(msg)
+        if data is None or (self.tool and not data["discardedToolCalls"]):
             self.reset()
             return
+        uid = msg["uuid"]
         if uid in self.retry_ids:
             return
         self.retry_ids.add(uid)
-        discarded = data.get("discardedToolCalls")
-        if (
-            data.get("reason") != "retry"
-            or data.get("preserveText") is not False
-            or data.get("isContinuation")
-            or "attempt" in data
-            or type(discarded) is not int
-            or discarded < 0
-            or (self.tool and not discarded)
-        ):
-            self.reset()
-            return
         self.remember(data)
         if self.finish is False:
             self.reset()
@@ -416,8 +482,6 @@ class OutputLimitGuard:
                     or (streak and item["prompt_id"] != streak[0]["prompt_id"])
                 ):
                     break
-                if not isinstance(item["prompt_id"], str):
-                    break
                 source = output_limit_evidence(item, reason, fallback)
                 if not source:
                     break
@@ -448,8 +512,7 @@ class RepetitionGuard:
         self.count = 0
 
     def observe(self, msg):
-        session = self.state.get("session")
-        if not session or msg.get("session_id") != session or msg.get("parent_tool_use_id"):
+        if not _main_event(msg, self.state.get("session")):
             return False
         event = msg.get("event")
         if (
@@ -459,7 +522,7 @@ class RepetitionGuard:
         ):
             self.reset()
             return False
-        delta = event.get("delta")
+        delta = _stream_block(event)
         index = event.get("index")
         if (
             type(index) is not int

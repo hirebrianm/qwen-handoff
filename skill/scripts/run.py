@@ -81,7 +81,7 @@ def _tool_shaped(block):
     return (
         kind in ("tool_use", "tool_result")
         or ("tool_use_id" in block and (not kind or "content" in block or "is_error" in block))
-        or ("input" in block and ("name" in block or "id" in block))
+        or ("input" in block and ("name" in block or "tool_name" in block or "id" in block))
         or (
             "id" in block
             and "name" in block
@@ -353,6 +353,8 @@ class Batch:
                 or envelope != "stream_event"
                 or event.get("type") != "content_block_start"
                 or start.get("type") != "tool_use"
+                or not validation.same_origin(event, session, parent)
+                or not validation.same_origin(start, session, parent)
             ):
                 self.result_defect = True
             elif self.qa:
@@ -395,6 +397,8 @@ class Batch:
                 or request != (envelope == "assistant")
                 or message.get("role", envelope) != envelope
                 or message.get("type", "message") != "message"
+                or not validation.same_origin(message, session, parent)
+                or not validation.same_origin(block, session, parent)
             ):
                 self.result_defect = True
                 continue
@@ -506,6 +510,7 @@ class Batch:
                         )
                     )
                     if not ready and guard and guard.confirmed():
+                        self.remaining()
                         raise ReasoningOnly()
                     for key, _ in ready:
                         data = os.read(key.fd, 65536)
@@ -569,6 +574,7 @@ class Batch:
                             guard.observe(msg)
                             limits.observe(msg)
                             if guard.pending and kind == "system" and guard.confirmed():
+                                self.remaining()
                                 raise ReasoningOnly()
                             if kind in ("assistant", "user", "result"):
                                 last_turn = time.monotonic()
@@ -663,7 +669,8 @@ in the checkout root to run exactly {self.qa.display} in the foreground as its o
 Review diagnostics. Fix only in-scope failures. Rerun full QA after every change.
 A fresh successful command is required before reporting ready. A fast check cannot substitute.
 Report blocked immediately if permissions or scope prevent success. Keep the failing evidence.
-Report command results and warnings. Do not infer checks ran from exit status alone.
+Report command results and warnings. A request or cancelled command cannot establish success.
+Do not infer checks ran from exit status alone.
 """
         if getattr(self.args, "user_guidance", None):
             scope += "\nUser guidance\n" + self.args.user_guidance + "\n"
@@ -1072,17 +1079,16 @@ def launch(parser, args, assignments, root, profile):
         return batch.run(assignments)
     except (Stop, ValueError, OSError, sp.SubprocessError, KeyboardInterrupt) as exc:
         message = validation.diagnostic(str(exc))[:220] or "interrupted"
-        if "deadline" in message or "timed out" in message:
+        if (issue := batch.state.get("permission_issue")) and message != "stop requested":
+            # A shutdown error must not replace an already published native refusal.
+            batch.state["failure_category"] = "permission"
+            if not isinstance(exc, Stop):
+                message = "Shutdown interrupted. Verify worker cleanup and retained edits."
+            message = f"{issue['tool']} {issue['reason']}. {message}"
+        elif "deadline" in message or "timed out" in message:
             batch.state["failure_category"] = "timeout"
         elif isinstance(exc, PermissionError):
             batch.state["failure_category"] = "host_permission"
-        elif (
-            (issue := batch.state.get("permission_issue"))
-            and isinstance(exc, Stop)
-            and message != "stop requested"
-        ):
-            batch.state["failure_category"] = "permission"
-            message = f"{issue['tool']} {issue['reason']}. {message}"
         elif isinstance(exc, (OSError, sp.SubprocessError)):
             batch.state["failure_category"] = "internal"
         # An interrupted supervise() can skip the normal post-worker snapshot.

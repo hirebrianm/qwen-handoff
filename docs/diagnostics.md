@@ -54,7 +54,9 @@ client may report a problem only at completion. With no active host,
 consult the private records. The runner cannot open a chat itself.
 
 The same alert channel reports `tool unavailable` when a failed core
-tool request matches the client's registry lookup error. A missing tool
+tool request matches the client's registry lookup error or a built-in
+reports that it is disabled. The runner checks the start of the failed
+result across text blocks, skipping leading whitespace. A missing tool
 and an explicit denial can produce different messages. Report the tool
 and impact without inferring the cause. Preserve edits, stop and review
 the native setup with the operator. Do not substitute another tool.

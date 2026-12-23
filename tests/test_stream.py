@@ -340,6 +340,35 @@ class MalformedEventTest(TelemetryFixture):
 
 
 class NativePermissionsTest(TelemetryFixture):
+    def test_unavailability_requires_a_matching_failed_call_and_leading_diagnostic(self):
+        text = (
+            'Tool "list_directory" is a built-in tool that is disabled by default because '
+            "glob covers directory listing in most cases. Enable it with the "
+            "tools.listDirectory.enabled setting. Use glob instead."
+        )
+        for name, prefix, failed, alert in (
+            ("list_directory", " ", True, True),
+            ("list_directory", "", False, False),
+            ("list_directory", "quoted output", True, False),
+            ("read_file", "", True, False),
+        ):
+            with self.subTest(name=name, prefix=prefix, failed=failed):
+                use = edit_request(name)
+                use["message"]["content"][0]["id"] = "w"
+                blocks = [dict(type="text", text=t) for t in (prefix, text)]
+                result = dict(type="tool_result", tool_use_id="w", is_error=failed, content=blocks)
+                answer = dict(type="user", message=dict(content=[result]))
+                lines = [self.line(dict(m, parent_tool_use_id="p")) for m in (use, answer)]
+                lines.append(self.line(completion()))
+                batch, error, out = self.run_batch(self.worker(lines), self.batch_args())
+                self.assertEqual(error is not None, alert)
+                self.assertEqual(out.getvalue().count('"event": "permission"'), int(alert))
+                if alert:
+                    self.assertEqual(
+                        batch.state["permission_issue"], dict(tool=name, reason="tool unavailable")
+                    )
+                    self.assertNotIn("tools.listDirectory", out.getvalue())
+
     def test_registry_failure_needs_matching_native_request(self):
         template = 'Tool "{}" not found in registry. Tools must use the exact names that are registered.'
         message = template.format("edit")
@@ -543,7 +572,7 @@ class CompletionDefectTest(TelemetryFixture):
             return dict(type="user", message=dict(role="user", content=[result]), **outer)
 
         def check(records, accepted=False):
-            lines = list(map(self.line, [*records, completion()]))
+            lines = [json.dumps({"session_id": self.session, **m}) + "\n" for m in [*records, completion()]]
             batch, exc, out = self.run_batch(
                 self.worker(lines), self.batch_args(investigate=False, qa=["make", "qa"])
             )
@@ -593,6 +622,19 @@ class CompletionDefectTest(TelemetryFixture):
         check([use(shell), start(edit), close("q"), use(edit), close("w")])
         check([start(edit), use(edit, parent_tool_use_id="p"), close("w", parent_tool_use_id="p"), *qa])
         check([start(edit), use(dict(edit, name="read_file")), close("w"), *qa])
+        reader = dict(shell, name="read_file", input={})
+        check([start(reader), *qa])
+        check([dict(start(reader), parent_tool_use_id="child"), *qa])
+        check([*qa, start(edit), use(dict(edit, name="read_file")), close("w")])
+        check([start(reader), close("q"), *qa])
+        check([use(shell), close("q", session_id="foreign")])
+        for records, index, slot in (
+            ([start(shell), *qa], 0, "event"),
+            ([use(shell), close("q")], 0, "message"),
+            ([use(shell), close("q")], 1, "message"),
+        ):
+            records[index][slot]["session_id"] = "other"
+            check(records)
         check([start(edit), close("w"), *qa])
         check([start(edit), start(edit), use(edit), close("w"), *qa])
         check([use(edit), close("w"), use(edit), close("w"), *qa])

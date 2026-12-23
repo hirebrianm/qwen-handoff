@@ -65,7 +65,8 @@ lint is separate, ask Qwen to run it before full QA. An extra supervisor
 lint run requires operator approval and leaves that duty in place. Require Qwen
 to fix in-scope failures and wait for all writes to finish before full QA
 on every part and attempt, including repairs and recoveries. Repeat full QA
-after any further change. A quick check cannot substitute.
+after any further change. A quick check cannot substitute. A counted
+request can be cancelled before execution. Check the terminal outcome.
 For test-only work, report blocked if passing requires an unapproved change.
 For other projects agree on equivalent commands for the supervisor.
 Extra checks follow each ready part, with final extras on the last part.
