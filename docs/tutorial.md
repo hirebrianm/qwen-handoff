@@ -150,6 +150,10 @@ Doctor checks prerequisites without launching the model. Expect one
 passing test in QA. For a moved checkout assess its new location, verify
 identity and create a separate profile. See [common fixes](faq.md).
 
+The example Makefile contains the checks directly. For a project that
+calls a validation script, add its path to `protect` during review,
+including ignored dependencies. See [validation integrity](validation.md).
+
 ## 7. Discuss first
 
 Open this project in Codex. Ask “Use $qwen-handoff with profile lab.

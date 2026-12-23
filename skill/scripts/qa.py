@@ -53,7 +53,8 @@ def qa_plan(repo, checks, inspect_first, *, rules=None, bound=None, timeout=120,
     if len({c[0] for c in make}) > 1:
         raise ValueError("Use one executable per validation tool")
     if rules is None:
-        rules = workspace.policy(workspace.snapshot(repo), [])
+        inputs = workspace.make_inputs(repo)
+        rules = workspace.policy(workspace.snapshot(repo, [*inputs, *files]), inputs, files)
     return receipts.bind(
         {
             "makefile": makefile_id(repo),
@@ -77,7 +78,7 @@ def checked_state(repo, plan):
             raise ValueError("checkout changed during validation")
         if list(revision) != plan["git"]:
             raise ValueError("Git HEAD or branch changed during validation")
-    state = workspace.snapshot(repo)
+    state = workspace.snapshot(repo, plan["rules"]["inputs"])
     workspace.verify(state, plan["rules"])
     if makefile_id(repo) != plan["makefile"]:
         raise ValueError("Makefile changed. Stop for review.")

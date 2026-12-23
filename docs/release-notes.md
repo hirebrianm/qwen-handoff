@@ -56,10 +56,18 @@ Use project-owned format checks and review file endings.
 Isolated homes preserve reviewed routing and native permission rules.
 Check project and system configuration before launch. Older workspace
 settings may be rewritten automatically by the client. Preflight requires
-reviewed schema 4 permission-only workspace settings if present. Native
+schema 4 if workspace settings exist. Ordinary dotenv files, separate
+MCP configuration and privacy preferences can remain in place under
+the [client policy](configuration.md#client-isolation). Native
 search does not have RC3's shallow retry. Keep searches narrow.
 Inventory checks and workspace comparisons cannot sandbox same-user
 processes. Inspect and protect every input that defines validation.
+
+Git selects development files for monitoring. Ignored build products
+generally stay out of the snapshot. Make entry points and literal
+includes remain protected. Add exact paths to `protect` for other
+validation dependencies, including ignored files. No special directory,
+lock file, compiler or package manifest is presumed to define QA.
 
 ## Migration and recovery
 

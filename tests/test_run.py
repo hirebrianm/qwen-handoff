@@ -18,7 +18,7 @@ from retry_guard import RetryGuard, metrics
 
 
 class InventoryTest(unittest.TestCase):
-    def test_exact_inventory_across_modes(self):
+    def test_required_inventory_across_modes(self):
         names = [
             "read_file",
             "glob",
@@ -32,10 +32,15 @@ class InventoryTest(unittest.TestCase):
             if qa:
                 names.append("mcp__scoped__make_qa_fast" if qa["fast"] else "mcp__scoped__make_qa")
             run.check_inventory(names, qa)
+            run.check_inventory([*names, "get_goal", "prune_tool_result"], qa)
             for invalid in (
                 None,
                 names[:-1],
                 names + ["tool_search"],
+                names + ["run_shell_command"],
+                names + ["agent"],
+                names + ["get_goal", "get_goal"],
+                names + ["mcp__external__check"],
                 names + ["write_file"],
                 names + ["edit"],
                 names[:-1] + [names[0]],
@@ -252,8 +257,10 @@ import time
 base = Path(__file__).parent
 (base/'edited').write_text('partial change')
 print(init,flush=True)
+destination = Path.home() / sidecar
+destination.parent.mkdir(parents=True)
 for record, event in attempts:
-    with Path(sidecar).open('a') as out:
+    with destination.open('a') as out:
         out.write(record)
     print(assistant, flush=True)
     print(event, flush=True)
@@ -274,7 +281,7 @@ time.sleep(4)
                 )
             ),
             assistant=stream(thinking()),
-            sidecar=str(self.file),
+            sidecar=str(self.file.relative_to(self.home)),
             attempts=[("".join(records[i : i + 2]), stream(retry())) for i in (0, 2)],
         )
         worker.write_text("globals().update(" + repr(setup) + ")\n" + worker.read_text())
@@ -607,7 +614,9 @@ print({emit(retry())!r})
 print({emit(thinking())!r})
 print({emit(retry())!r}, flush=True)
 time.sleep(.1)
-Path({str(self.file)!r}).write_text({records!r})
+destination = Path.home() / {str(self.file.relative_to(self.home))!r}
+destination.parent.mkdir(parents=True)
+destination.write_text({records!r})
 for _ in range(300):
     print({emit(dict(type="stream_event", event=dict(type="content_block_delta", delta=dict(type="thinking_delta", thinking="."))))!r},flush=True)
     time.sleep(.01)

@@ -78,9 +78,9 @@ checks. Keep generated output and caches outside the workspace.
 
 Stop workers before upgrading. Keep a private copy of the original profile,
 assignment and installed tree. The installer never rewrites configuration.
-A legacy `go` field, even false, is unknown. `--go` and direct `gofmt` check
-vectors are rejected before any worker starts. This prevents an old write
-step from becoming an unrestricted check.
+A legacy `go` field and `--go` are rejected. Project version 1 profiles
+cannot run under the native model. Version 2 treats validation executables
+uniformly. Never copy a former write command into a validation vector.
 
 1. Create a separate private profile under a new name with the same verified
    checkout identity. Leave the original available to the previous runtime.
@@ -175,21 +175,37 @@ in default mode. CLI approvals cover the selected tools, so verify effective
 denials and ask rules with a disposable project. A missing required tool
 stops the handoff. Never use a launcher that overrides approvals.
 
-Qwen Code 0.30.6 can change older workspace settings during startup.
-The runner accepts only a permission-only `.qwen/settings.json` in client
-schema 4. For example, review this with the native client before use.
+Qwen Code 0.30.6 can rewrite older workspace settings. Review and migrate
+them separately before launch. A project `.qwen/settings.json` can use
+schema 4 with permissions, privacy, UI, theme or language preferences.
+For example, verify the following with a disposable project.
 
 ```json
-{"$version": 4, "permissions": {"deny": ["Read(./private/**)"]}}
+{
+  "$version": 4,
+  "privacy": {"usageStatisticsEnabled": false},
+  "permissions": {"deny": ["Read(./private/**)"]}
+}
 ```
 
-Handoff also checks for project extensions, hooks, local overrides,
-`.mcp.json` and automatically loaded environment files in the workspace
-and its ancestors. Use a clean worktree when refused. Never remove a
-security rule to pass preflight. Review system policy, workspace trust,
-auto-loaded instructions and project customizations. A fresh home does
-not isolate the filesystem or guarantee that every discovery tool hides
-names. For confidential data use separate OS isolation.
+Handoff uses the client's MCP server allowlist. Ordinary `.mcp.json` files
+may stay in place. Reserve server names `scoped` and `none`. Use plain
+JSON objects. The preflight checks ownership, mode, regular file type and
+the 64 KiB limit for settings, MCP and environment files. Workspace hooks,
+extension directories, local settings overrides, linked configuration
+and additional settings that could change startup require review. A
+user folder-trust gate cannot be carried into an isolated home. The runner
+stops when that gate is enabled. Preserve your trust policy.
+
+For the nearest project or ancestor `.env`, Handoff passes variable names
+to the client's `advanced.excludedEnvVars` setting. It does not copy their
+values into worker settings. Nonempty assignments in `.qwen/.env` bypass
+this client control and block launch. Use private routing for worker
+credentials. Native exclusion affects environment loading only. File
+contents can still be read by permitted tools and project commands.
+Review system policy, workspace instructions, hooks and effective
+permissions. A fresh home cannot isolate the filesystem or guarantee
+that discovery tools hide names. Use OS isolation for confidential data.
 
 Use `--client-settings` or `client_settings` for an explicitly trusted
 routing-only JSON file outside the checkout in a private directory. Keep it

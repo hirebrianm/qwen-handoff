@@ -33,6 +33,12 @@ tools. Give it an engineering brief and an approved project QA plan.
 You can create and refine files in one assignment without listing every
 path beforehand. Review [permissions and migration](docs/configuration.md#native-permissions-and-migration)
 and back up valuable work first.
+
+Handoff monitors tracked and nonignored files. It protects Make entry
+points and literal includes. Add other [validation inputs](docs/validation.md)
+to `protect`, including ignored files that determine whether QA passes.
+Ordinary ignored build output can stay in the project.
+
 Local inference keeps Qwen's model calls on your own infrastructure.
 Compatible hosted services may offer a lower-cost option. Review costs,
 data handling and tool support for your own setup.

@@ -142,10 +142,14 @@ class TelemetryFixture(unittest.TestCase):
 
     def worker(self, lines, sleep=0, flush=None):
         script = "import time\n" if sleep or flush else ""
+        script += f"sidecar = Path.home() / {str(self.file.relative_to(self.home))!r}\n"
+        script += "sidecar.parent.mkdir(parents=True)\n"
+        if self.file.exists():
+            script += f"sidecar.write_bytes({self.file.read_bytes()!r})\n"
         script += f"for line in {lines!r}:\n    print(line, flush=True)\n"
         if flush:
             # A sidecar flush can land mid-stream, after the retry signals.
-            script += f"time.sleep(1)\nPath({str(self.file)!r}).open('a').write({flush!r})\n"
+            script += f"time.sleep(1)\nsidecar.open('a').write({flush!r})\n"
         if sleep:
             script += f"time.sleep({sleep})\n"
         path = self.home / f"worker-{uuid.uuid4().hex[:8]}.py"
@@ -297,6 +301,16 @@ class CompletionDefectTest(TelemetryFixture):
         self.assertNotIn('"event": "review"', out.getvalue())
         self.assertEqual(batch.state["checks_passed"], 0)
         self.assertFalse(batch.state.get("qa_passed"))
+
+    def test_context_tool_must_be_advertised_before_use(self):
+        info = init("local")
+        request = self.line(edit_request("prune_tool_result"))
+        self.refuse([self.line(info), request, self.line(completion())], "unexpected tool request")
+        info["tools"].append("prune_tool_result")
+        lines = [self.line(info), request, self.line(completion())]
+        batch, error, _ = self.run_batch(self.worker(lines), self.batch_args())
+        self.assertIsNone(error)
+        self.assertEqual(batch.state["tool_requests"], {"prune_tool_result": 1})
 
     def test_ambiguous_completion_records(self):
         first = self.line(init("local"))

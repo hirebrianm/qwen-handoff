@@ -80,7 +80,7 @@ a correction to preserve a comment or handle an overlooked case.
 | Desktop cannot create artifacts | Grant access to the specific private external location or choose an authorized private artifact root. Verify from the same launch environment |
 | Identity mismatch, move or new worktree | Stop, run passive assessment again, compare actual paths and identities and approve a separate profile |
 | Missing tools or targets | Run doctor, check PATH and inspect build definitions before explicitly provisioning tools |
-| Manual QA passes only | Compare working directory, clean HOME, PATH, timeout, environment and generated files. Move caches and reports outside the worktree |
+| Manual QA passes only | Compare working directory, clean HOME, PATH, timeout, environment and generated files. Use ignored or external paths for disposable reports. Protect ignored validation inputs |
 | Stale evidence | Inspect the last write, formatter and pending marker. Repeat full developer QA after final edits. Preserve pending evidence |
 | Edit denied | Stop and review native permissions, scope and workspace trust. Never bypass a denial |
 | Deadline reached | Preserve partial edits and private checkpoint. Obtain explicit resumption authority with a new budget |

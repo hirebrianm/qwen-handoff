@@ -94,11 +94,10 @@ class FormatPathsTest(unittest.TestCase):
         (self.repo / "__pycache__").mkdir()
         for name in ("__pycache__/a.src", "@args", "-option"):
             (self.repo / name).write_text("fixture")
-        for name in ("__pycache__/a.src", "@args", "-option", "link.src", "hl1.src", "NOTES.TXT"):
+        for name in ("@args", "-option", "link.src", "hl1.src", "NOTES.TXT"):
             with self.subTest(name=name), self.assertRaises(ValueError):
                 validation.format_paths(self.repo, [name])
-        with self.assertRaises(ValueError):
-            validation.format_paths(self.repo, ["__pycache__/a.src"])
+        validation.format_paths(self.repo, ["__pycache__/a.src"])
 
     def test_rejects_unsafe_names(self):
         bad = [

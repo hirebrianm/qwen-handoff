@@ -200,13 +200,6 @@ def _version(value, label, where):
     return value
 
 
-def check_validation_tool(executable):
-    # Fail closed during migration. A formerly constrained write step must
-    # never be reinterpreted as an arbitrary read-only validation command.
-    if Path(executable).name.casefold() == "gofmt":
-        raise ValueError("retired write check, migrate to a file-scoped formatter wrapper")
-
-
 def _argv_list(value: object, label: str, where: str) -> list[list[str]]:
     if not isinstance(value, list):
         raise _error(label, where, "must be a list of argv lists")
@@ -217,7 +210,7 @@ def _argv_list(value: object, label: str, where: str) -> list[list[str]]:
         for position, argument in enumerate(argv):
             part = f"{at}[{position}]"
             if position == 0:
-                check_validation_tool(_abs_path(argument, label, part))
+                _abs_path(argument, label, part)
             else:
                 _string(argument, label, part)
     return value

@@ -9,6 +9,7 @@ per-checkout artifact area outside the checkout and its Git directories.
 import hashlib
 import json
 import os
+import re
 import stat
 import tempfile
 from contextlib import contextmanager
@@ -18,7 +19,6 @@ import checkout
 import config
 import retry_guard
 
-WORK_DIRS = ("assignments", "tmp", "logs", "scripts", "evidence", "screenshots")
 DEFAULT_BASE = ".local/state/qwen-handoff"
 
 
@@ -146,28 +146,14 @@ def work_directory(identity, artifact_root=None):
     _private_dir(base)
     digest = hashlib.sha256(json.dumps(identity, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
     work = _private_dir(base / digest)
-    for name in WORK_DIRS:
-        _private_dir(work / name)
+    _private_dir(work / "assignments")
     return work
 
 
-def worker_environment(work, batch):
-    """Return a sanitized COPY of the environment for one worker batch.
-
-    Inherited ``GIT_*`` overrides and shell startup variables are dropped; the
-    global environment is never mutated.
-    """
-    env = {
-        key: value
-        for key, value in os.environ.items()
-        if not key.startswith("GIT_") and key not in ("BASH_ENV", "ENV")
-    }
-    env["QWEN_WORK_DIR"] = str(work)
-    try:
-        batch = Path(os.fspath(batch))
-    except TypeError:
-        raise ValueError("batch must be a string or path-like") from None
-    tmp = _private_dir(batch / "tmp")
+def worker_environment(batch):
+    """Carry only the variables used by validation and isolated launches."""
+    env = {key: os.environ[key] for key in ("PATH", "LANG", "LC_ALL", "TZ", "HOME") if key in os.environ}
+    tmp = _private_dir(Path(batch) / "tmp")
     for key in ("TMPDIR", "TMP", "TEMP"):
         env[key] = str(tmp)
     return env
@@ -201,21 +187,47 @@ def routing(path, root):
     return raw
 
 
+def _workspace_settings(root, settings):
+    """Use the client's exclusions for ordinary dotenv keys. Never import their values."""
+    if (root / ".qwen").is_symlink():
+        raise ValueError("review linked .qwen before launch. Use a real settings directory")
+    for name in (".qwen/extensions", ".qwen/hooks", ".qwen/settings.local.json"):
+        if os.path.lexists(root / name):
+            raise ValueError(f"{name} can change worker startup. Review and isolate this integration first")
+    raw = config._read_file(root / ".mcp.json", ".mcp.json", native=True)
+    if raw and raw.strip():
+        data = config._parse(raw, ".mcp.json")
+        servers = data.get("mcpServers", data)
+        if not isinstance(servers, dict) or {"scoped", "none"} & servers.keys():
+            raise ValueError("review .mcp.json and reserve the MCP names scoped and none for Handoff")
+    # Qwen chooses the nearest file. Its .qwen/.env bypasses excludedEnvVars.
+    for parent in (root, *root.parents):
+        for name in (".qwen/.env", ".env"):
+            raw = config._read_file(parent / name, f"{name} in workspace or ancestor", native=True)
+            if raw is None:
+                continue
+            text = raw.decode("utf-8-sig")
+            if name == ".qwen/.env":
+                if any(line.strip() and not line.lstrip().startswith("#") for line in text.splitlines()):
+                    raise ValueError(
+                        ".qwen/.env bypasses native exclusions. Separate worker routing from project variables"
+                    )
+            else:
+                keys = re.findall(
+                    r"(?m)^[^\S\n]*(?:export\s+)?([a-zA-Z0-9_.-]+)\s*[:=]", text.replace("\r", "\n")
+                )
+                if keys:
+                    settings["advanced"] = {"excludedEnvVars": sorted({"DEBUG", "DEBUG_MODE", *keys})}
+            return
+
+
 def native_settings(path, root):
     """Import permissions only. Native workspace discovery still requires a trusted checkout."""
     settings = json.loads(routing(path, root) or b"{}")
     home = Path(os.environ.get("QWEN_HOME") or Path.home() / ".qwen")
     if not home.is_absolute() or home.resolve() != home or checkout.touches_tree(home, root):
         raise ValueError("native settings must be external to the checkout")
-    # Qwen searches ancestors for .env even with an isolated HOME.
-    for parent in (root, *root.parents):
-        if any(os.path.lexists(parent / name) for name in (".env", ".qwen/.env")):
-            raise ValueError("Qwen can load workspace or ancestor .env files. Use a clean trusted worktree")
-    if (root / ".qwen").is_symlink() or any(
-        os.path.lexists(root / name)
-        for name in (".mcp.json", ".qwen/extensions", ".qwen/hooks", ".qwen/settings.local.json")
-    ):
-        raise ValueError("review workspace Qwen integrations in a clean worktree before delegation")
+    _workspace_settings(root, settings)
     permissions: dict[str, list[str]] = {}
     for folder in (home, root / ".qwen"):
         raw = config._read_file(folder / "settings.json", "native settings", native=True)
@@ -226,8 +238,20 @@ def native_settings(path, root):
             raise ValueError(
                 "Qwen Code may rewrite project settings. Review client schema 4 separately before launch"
             )
-        if folder != home and data.keys() - {"$version", "permissions"}:
-            raise ValueError("use only native permissions in project settings or a clean trusted worktree")
+        if folder != home:
+            unsupported = data.keys() - {"$version", "permissions", "privacy", "ui", "theme", "language"}
+            if unsupported:
+                raise ValueError(
+                    f"review project settings field {min(unsupported)!r} before launch. "
+                    "Keep routing and integrations separate from supervised sessions"
+                )
+        else:
+            security = config._fields(data.get("security", {}), "native settings", "security")
+            trust = config._fields(security.get("folderTrust", {}), "native settings", "folderTrust")
+            if trust.get("enabled"):
+                raise ValueError(
+                    "native folder trust is enabled. Isolated homes cannot inherit trusted folders"
+                )
         policy = data.get("permissions", {})
         tools = data.get("tools", {})
         if not isinstance(policy, dict) or not isinstance(tools, dict):
@@ -256,18 +280,16 @@ def native_settings(path, root):
 @contextmanager
 def client_home(args, folder):
     """Give each isolated attempt a fresh home and telemetry namespace at the verified checkout."""
-    if not getattr(args, "isolate_client", False):
-        yield
-        return
     with tempfile.TemporaryDirectory(dir=folder, prefix="client-") as tmp:
         home = Path(tmp)
         qwen = home / ".qwen"
         work = home / "work"
         for d in (work, qwen, home / "tmp", home / "validation"):
             d.mkdir(mode=0o700)
-        if args.routing:
+        if getattr(args, "routing", None):
             (qwen / "settings.json").write_bytes(args.routing)
-        env = {k: args.worker_env[k] for k in ("PATH", "LANG", "LC_ALL", "TZ") if k in args.worker_env}
+        source = getattr(args, "worker_env", os.environ)
+        env = {k: source[k] for k in ("PATH", "LANG", "LC_ALL", "TZ") if k in source}
         env.update(
             HOME=tmp,
             QWEN_HOME=str(qwen),

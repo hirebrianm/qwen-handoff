@@ -84,7 +84,7 @@ transitive inputs and use OS isolation when appropriate. Inspect an unfamiliar
 project with [passive assessment](onboarding.md). `--inspect-first` permits
 edits and withholds checks. It always requires inspection and separate QA.
 
-The [validation plan](validation.md) freezes known infrastructure and extra
+The [validation plan](validation.md) freezes Make and client inputs and extra
 `--protect` paths. Ordinary source changes are reported for independent
 review. Detection cannot prevent a write.
 If infrastructure changes, preserve edits, review the changed dependencies

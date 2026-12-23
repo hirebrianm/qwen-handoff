@@ -25,7 +25,8 @@ The supervisor runs non-Make checks.
 
 ## 2. Passive assessment
 
-> Assess the current checkout passively.
+> Assess the current checkout passively. Identify the QA entry point and any
+> scripts or ignored configuration that determine whether it passes.
 > Use assess.py only. Do not run project code or start inference.
 > Summarize layout, build entry points, and test targets.
 > Flag risks for later work.

@@ -6,15 +6,15 @@ from pathlib import Path
 
 import config
 import qa
+import test_repos
 import validation
 
 
 class MigrationTest(unittest.TestCase):
-    def test_format_vectors(self):
-        for tool in ("gofmt", "/trusted/gofmt", "/trusted/GOFMT"):
-            with self.assertRaisesRegex(ValueError, "retired"):
-                config.check_validation_tool(tool)
-        self.assertIsNone(config.check_validation_tool("/tools/format-check"))
+    def test_project_validators_are_language_neutral(self):
+        for name in ("gofmt", "GOFMT", "custom-validator"):
+            vector = [[f"/tools/{name}", "-l", "src"]]
+            self.assertEqual(config._argv_list(vector, "project", "checks"), vector)
 
     def test_check_commands_order_and_scope(self):
         for cmds, fmt, files in [
@@ -25,14 +25,15 @@ class MigrationTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "assigned formatter"):
                 qa.qa_plan(Path.cwd(), cmds, False, formatter=fmt, files=files)
 
-    def test_project_fields_reject_legacy_vectors(self):
+    def test_legacy_profile_never_converts_write_commands_to_checks(self):
         for suffix in ([], ["-s"], ["-s", "-w"], ["-w", "-s", "main.go"], ["-s", "-w", "main.go"]):
-            with self.assertRaisesRegex(ValueError, "retired"):
-                config._argv_list([["/tools/gofmt", *suffix]], "legacy", "checks")
+            with self.assertRaisesRegex(ValueError, "version 2"):
+                config._validate_project({"version": 1, "checks": [["/tools/gofmt", *suffix]]}, "legacy")
 
     def test_formatter_explicit_plan_only(self):
         with tempfile.TemporaryDirectory() as tmp:
-            repo = Path(tmp)
+            repo = Path(tmp).resolve()
+            test_repos.initialize(repo)
             (repo / "Makefile").touch()
             (repo / "notes").touch()
             plan = qa.qa_plan(repo, ["make qa"], False)

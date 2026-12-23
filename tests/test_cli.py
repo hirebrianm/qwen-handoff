@@ -561,12 +561,10 @@ class RunnerTest(unittest.TestCase):
         implicit = {
             "run_shell_command",
             "agent",
-            "get_goal",
             "update_goal",
             "tool_search",
             "report_findings",
             "record_artifact",
-            "prune_tool_result",
             "list_agents",
             "task_stop",
         }
@@ -582,7 +580,11 @@ class RunnerTest(unittest.TestCase):
 
     def test_old_profile_preserved_before_explicit_migration(self):
         check = [[str(self.tools / "git"), "diff", "--check"]]
-        for retired in ({"go": True}, {"go": False}, {"checks": [["/tools/gofmt", "-s", "-w", "main.go"]]}):
+        for retired in (
+            {"go": True},
+            {"go": False},
+            {"version": 1, "checks": [["/tools/gofmt", "-s", "-w", "main.go"]]},
+        ):
             old = self.profile(model="demo", final_checks=check, **retired)
             before = old.read_bytes()
             self.assertIn("error:", self.invoke("--profile", "demo", legacy=False, code=2))
@@ -811,8 +813,7 @@ class RunnerTest(unittest.TestCase):
         folder = Path(event["dir"])
         self.assertEqual(folder.parent, work / "assignments")
         self.assertEqual(folder.stat().st_mode & 0o777, 0o700)
-        for name in ("assignments", "tmp", "logs", "scripts", "evidence", "screenshots"):
-            self.assertEqual((work / name).stat().st_mode & 0o777, 0o700)
+        self.assertEqual((work / "assignments").stat().st_mode & 0o777, 0o700)
         self.assertFalse((self.home / ".qwen").exists())
         args = json.loads((self.repo / "worker.json").read_text())
         self.assertEqual(args[args.index("--model") + 1], "profile-model")
@@ -1018,6 +1019,9 @@ class RunnerTest(unittest.TestCase):
 
     def test_infra_changes_block_checks_and_preserve_edits(self):
         (self.repo / "Makefile").write_text("qa:\n\t@echo tested >> ../checks\n")
+        with (self.repo / "Makefile").open("a") as make:
+            make.write("-include rules.mk\n")
+        (self.repo / ".gitignore").write_text("deploy.txt\nrules.mk\n")
         (self.repo / "deploy.txt").write_text("original\n")
         cases = [("infra", []), ("mk", []), ("protect", ["--protect", "deploy.txt"])]
         for scenario, extra in cases:
@@ -1039,6 +1043,22 @@ class RunnerTest(unittest.TestCase):
             self.assertIn(reason, event["reason"])
             self.assertFalse(event["inventory_verified"])
             self.assertEqual(event["checks_passed"], 0)
+
+    def test_ignored_build_output_does_not_block_read_only_or_full_qa(self):
+        (self.repo / ".gitignore").write_text("build/\nMakefile\n")
+        build = self.repo / "build"
+        build.mkdir()
+        with (build / "large").open("wb") as output:
+            output.truncate(257 * 1024**2)
+        (self.repo / "Makefile").write_text("qa:\n\t@echo result >> build/output\n")
+        event = self.invoke(*self.model, "--read-only", scenario="analysis", legacy=False)
+        self.assertEqual(event["changed_paths"], [])
+        event = self.invoke(*self.model, "--check", "make qa", scenario="qa", legacy=False)
+        self.assertTrue(event["qa_passed"])
+        self.assertEqual((event["developer_qa_runs"], event["checks_passed"]), (1, 1))
+        self.assertEqual((build / "output").read_text().splitlines(), ["result"] * 2)
+        event = self.invoke(*self.model, "--check", "make qa", scenario="infra", legacy=False, code=1)
+        self.assertIn("infrastructure changed", event["reason"])
 
     def test_native_cycle(self):
         (self.repo / "Makefile").write_text(

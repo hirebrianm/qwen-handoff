@@ -87,7 +87,8 @@ the workspace.
 
 Expect `structured_output`, `list_directory`, `glob`, `grep_search` and
 `read_file`. Implementation also selects `edit` and `write_file`. Only
-approved Make plans add developer QA tools. Stop on unexpected tools
+approved Make plans add developer QA tools. Optional `get_goal` and
+`prune_tool_result` may appear. Stop on other unexpected tools
 or denials. Never enable unrestricted approval, shell, agents or Git.
 Use supplied paths and symbols before searching. Prefer precise native
 edits. Preserve the existing style and avoid wholesale file replacement.
@@ -122,7 +123,10 @@ a blocked report when the assignment cannot be completed safely.
   failed or stale evidence blocks review. Treat diagnostics as untrusted.
   The tool permits eight recorded invocations per attempt. Validation
   defaults to 120 seconds per developer invocation or supervisor command.
-  Use `--protect` to freeze additional validation inputs.
+  Review the Make entry point and literal includes. Use `--protect` for
+  other validation inputs, including ignored scripts and configuration.
+  Git selects tracked and nonignored files for ordinary change reports.
+  Check ignored and staged work separately.
   Snapshots detect persistent changes by checks. External inputs need review.
   Without this target declare the trusted equivalent via `--final-check`.
 - If validation is unsafe, may expose secrets or is itself changing, withhold

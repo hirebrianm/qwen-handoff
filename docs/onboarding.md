@@ -80,7 +80,7 @@ Use repeatable targets for setup, build, quick checks and complete QA.
 Make the default build useful and list the targets in help. Humans and
 agents can then repeat the same build during onboarding, development,
 QA builds, CI and independent review. Keep setup explicit and separate.
-Write build products and caches outside the checkout. Give each failed
+Use ignored or external paths for build output and caches. Give each failed
 check a nonzero exit and a short diagnostic naming the failing input.
 For a small Python consumer, one possible reviewed Makefile is below.
 
@@ -107,6 +107,11 @@ part, including the last. Substitute the verified absolute Make path.
   "final_checks": []
 }
 ```
+
+The Makefile and literal includes are covered. If QA delegates to a
+script such as `ci/check`, add `"protect": ["ci/check"]` to the project
+object. Include any ignored inputs that determine acceptance.
+See [validation integrity](validation.md).
 
 Keep any additional combined checks in `final_checks`. To enable fast
 feedback, place the approved `qa-fast` vector before `qa` in `checks`.

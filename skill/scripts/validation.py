@@ -56,8 +56,8 @@ def format_paths(repo, files):
         ):
             raise ValueError(f"invalid file name: {name!r}")
         parts = Path(name).parts
-        if not parts or any(part.startswith(".") or part.casefold() == "__pycache__" for part in parts):
-            raise ValueError(f"file name must be relative without dot or cache components: {name!r}")
+        if not parts or any(part.startswith(".") for part in parts):
+            raise ValueError(f"file name must be relative without dot components: {name!r}")
         alias = unicodedata.normalize("NFC", name).casefold()
         if alias in seen:
             raise ValueError(f"duplicate file: {name!r}")

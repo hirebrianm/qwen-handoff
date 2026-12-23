@@ -1,17 +1,29 @@
 # Validation integrity
 
-Workspace comparisons use bounded local snapshots of relative paths, modes,
-regular file contents and symlink spellings. They include existing edits and
-untracked or ignored files. They skip Git metadata, Python bytecode cache
-directories and the legacy root `.qwen/work` tree. Symlink targets outside
-the tree, concurrent changes between snapshots, Git index changes and external
-dependencies require independent inspection. The digest reflects the contents without retaining source
-text. Protect the local evidence and treat paths as sensitive.
+Git lists tracked paths and nonignored new files using `git ls-files`.
+Handoff hashes their working bytes, modes and symlink spellings and
+records relevant parent directories. Existing uncommitted work counts.
+The same selection feeds change reports, read-only comparisons and
+developer QA digests. Handoff adds approved Make inputs, explicit
+formatter targets, client startup files and `protect` paths **even when
+ignored**. Git metadata, ordinary ignored output, nested repositories
+and external dependencies need separate review. An ignored input that
+you omit from the plan can change without invalidating a receipt.
 
-Limits per scan are 50,000 entries, 256 MiB and a 15-second cooperative
-deadline. Unsupported special files, scan errors and detected concurrent
-changes stop verification. Use a small dedicated trusted checkout for large
-projects. This comparison provides no OS isolation.
+For example, if `make qa` includes `rules.mk` and runs `ci/check`, Handoff
+follows the literal include. Add `"protect": ["ci/check"]` to the project
+profile. Include any other files that define what passes, such as an
+ignored test configuration. Use exact files, not directories or globs.
+A helper under `tools/`, a lock file or a package manifest has no special
+status just because of its name.
+
+Git uses repository ignore rules with global excludes disabled. A listing
+failure stops verification. Each snapshot allows 50,000 entries, 256 MiB
+of selected content and a 15-second cooperative deadline. Unrelated
+ignored trees do not consume the content budget. Large tracked fixtures
+still count. Selected special files and unstable reads stop verification.
+The comparison cannot establish index integrity or detect all concurrent
+or transient changes. Inspect staged and unstaged work separately.
 
 The receipt helper authenticates a bounded chain of up to eight developer
 events with a fresh per-attempt HMAC key. The signature binds the approved
@@ -58,21 +70,18 @@ requires exact, regular, single-link files within the checkout.
 Both paths check the formatting scope. The worker cannot choose a command.
 Other approved validation commands are supervisor-only.
 
-The runner checks the branch, HEAD and identity and freezes Makefiles,
-`.mk` and `.mak` inputs, submodule metadata and selected root manifests
-and workspace settings. Add `--protect relative/file` for each additional
-script, include or configuration input. Protection also covers case and
-canonical Unicode spelling variants, even on case-sensitive systems. Review
-transitive dependencies manually. Reassess any infrastructure change
-separately before execution.
-`--inspect-first` permits edits but skips validation and never approves them.
+The runner checks the branch, HEAD and checkout identity. A Make plan
+freezes the root entry points, including alternate names, and literal
+includes. Handoff also monitors `.qwen/settings.json`, local settings,
+`.mcp.json`, `.env` and `.qwen/.env` at the checkout root. Protection
+includes case and Unicode spelling variants. Use `--protect relative/file`
+to add dependencies to a launch. Reassess infrastructure changes before
+executing checks. `--inspect-first` allows edits without executing checks
+and never approves them.
 
-Review all changed paths, including untracked files. Direct build products,
-coverage and tool caches to private external scratch space. Ignoring them
-in Git does not exempt them. Read-only analysis freezes the full snapshot.
-The report includes the count and up to 100 paths. Detection occurs at
-boundaries, after writes may already have happened. Preserve the working
-tree and review changes, including initial user edits.
+Read-only analysis freezes the selected snapshot. The report includes
+a count and up to 100 paths. Check the complete diff and new files.
+Detection occurs at boundaries, after writes may already have happened.
 
 Each supervisor command and each developer invocation has an independent
 120-second default budget. Set `--check-timeout` from 1 to 3600 seconds.
@@ -105,22 +114,20 @@ same eight requests. The last slot is reserved for `developer_qa`. Finish
 with a successful full request after any fast call or edit. Status and
 pass records separate `developer_qa_fast_*` from full `developer_qa_*`
 runs, failures and seconds. The supervisor repeats the approved commands.
-Move check outputs and caches outside the checkout. Checks that change the
-snapshot now stop verification. Preserve edits and reassess before retrying.
+Use ignored or external locations for disposable output. Checks that change
+the selected snapshot stop verification. Preserve edits and reassess.
 
 Literal Make includes are followed recursively, including missing optional
 inputs. Linked, external or dynamic include expressions require inspection.
 This lightweight check cannot interpret Make. Review generated recipes,
-sub-makes and indirect inputs yourself. The tools directory, lock files,
-installer, offline driver, CI definitions and root lint configuration also
-receive protection. Use additional explicit protection for dependencies
-specific to your project. Codex handles validation changes separately.
+sub-makes and indirect inputs yourself. If a validation dependency
+needs editing, separate that change for independent review.
 
 Prefer a read-only format check. For CLI plans a reviewed absolute
 `--formatter /opt/project/bin/format-files` receives just the ordered
 `--format-file src/item.py` values. The wrapper must fix options itself, accept
-only those operands and disable discovery of extra targets. Bytecode
-cache paths excluded from snapshots cannot be formatter targets. The supervisor
+only those operands and disable discovery of extra targets. Even ignored targets
+are included in the snapshot. The supervisor
 runs it before validation. It checks exact names, links, boundaries and
 checkout identity. A changed developer tree requires a new full developer
 pass. See [formatter results](editing.md#formatter-results). A profile

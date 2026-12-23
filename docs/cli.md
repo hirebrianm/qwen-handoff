@@ -69,7 +69,7 @@ See [host guidance](../skill/references/codex-waiting.md) for resolving a cutoff
   with `--launcher`, `--legacy-launcher`, `--check`, `--formatter` or `--final-check`
   is rejected. Set `formatter` in the profile and name targets on the CLI.
 - Review [native permissions and migration](configuration.md#native-permissions-and-migration).
-  All modes require exact startup inventory. Read-only validation requires an
+  All modes require [verified inventory](diagnostics.md). Read-only validation requires an
   explicit plan and `--validate-read-only` and never requests repairs.
 - Except for `--inspect-first` and `--read-only`, each batch needs `--final-check` or an exact `make qa` argv
   among its checks. A `qa:` target matched in the `Makefile` requires that
@@ -84,7 +84,7 @@ See [host guidance](../skill/references/codex-waiting.md) for resolving a cutoff
 - `--check-timeout` must be 1 to 3600 seconds. Thresholds need
   `0 < warn < idle` and a specified `--limit` must be positive.
 - Exact `make qa-fast` followed by `make qa` with the same executable
-  requires an exact startup tool inventory and exposes `mcp__scoped__make_qa_fast`. Use [validation](validation.md)
+  exposes `mcp__scoped__make_qa_fast`. Use [validation](validation.md)
   for ordering, write boundaries and evidence requirements.
 - In implementation mode, exact `make qa` enables the fixed developer tool `mcp__scoped__make_qa`,
   which accepts no arguments and runs any approved developer formatting before
@@ -181,7 +181,7 @@ exit nonzero. A profile owns its launcher, so omit `--launcher` with
 | `symlinked Makefile requires inspection` | Inspect the link manually before authorizing edits or checks |
 | `inspection must be a single part without execution` | `--inspect-first` takes no `--next`, `--check` or `--final-check` |
 | `validation executable not found` | Resolve the tool to a trusted absolute path outside the checkout |
-| `retired write check` | Migrate to a file-scoped wrapper and explicit formatter targets |
+| Project version rejected | Reassess native access and separate write steps from validation |
 | `PATH must exclude the checkout and its subdirectories` | Use trusted external tools, including virtual environments outside the checkout |
 | `qwen launcher not found on PATH` | Install a compatible client or pass `--launcher`. PATH entries must be absolute |
 | `qwen-project is unavailable` | Legacy mode needs the external wrapper on PATH |

@@ -72,8 +72,9 @@ harness](../tests/offline.py) stay in the source checkout.
    plan](cli.md). No checkout file can select a trusted profile.
 2. The runner checks Git identity, takes a nonblocking directory lock and
    enters the checkout root. It resolves the plan, captures the initial
-   workspace and creates a private batch directory under
-   `QWEN_WORK_DIR/assignments/`. A second lock covers artifact routing.
+   [Git-selected workspace and plan inputs](validation.md) and creates a
+   private batch directory under the checkout-specific `assignments/`
+   directory. A second lock covers artifact routing.
 3. Each part starts a fresh client with a private brief on stdin. Each
    attempt has a distinct log and, where enabled, a short-lived developer
    QA plan. Only approved Make operations are offered. The fast tool

@@ -1,11 +1,13 @@
 """Offline regressions for the bounded workspace snapshot helpers."""
 
 import os
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+import test_repos
 import workspace
 
 
@@ -14,6 +16,7 @@ class WorkspaceTest(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name).resolve()
+        test_repos.initialize(self.root)
 
     def patch(self, name, value):
         original = getattr(workspace, name)
@@ -35,8 +38,6 @@ class WorkspaceTest(unittest.TestCase):
     def test_ignored_untracked_and_excluded_entries(self):
         (self.root / ".gitignore").write_text("*.log\n")
         (self.root / "build.log").write_text("noise\n")
-        (self.root / ".git").mkdir()
-        (self.root / ".git" / "config").write_text("[core]\n")
         (self.root / "sub").mkdir()
         (self.root / "sub" / ".git").write_text("gitdir: ../.git\n")
         (self.root / "pkg").mkdir()
@@ -53,11 +54,11 @@ class WorkspaceTest(unittest.TestCase):
         state = workspace.snapshot(self.root)
         self.assertNotIn(".git", state)
         self.assertNotIn("sub/.git", state)
-        self.assertNotIn("pkg/__pycache__/m.pyc", state)
-        self.assertNotIn(".qwen/work/legacy.txt", state)
+        self.assertIn("pkg/__pycache__/m.pyc", state)
+        self.assertIn(".qwen/work/legacy.txt", state)
         self.assertIn(".qwen/settings.json", state)
         self.assertIn(".gitignore", state)
-        self.assertIn("build.log", state)
+        self.assertNotIn("build.log", state)
         self.assertIn("deep/.qwen/work/keep.txt", state)
 
     def test_symlinks_are_recorded_not_followed(self):
@@ -96,8 +97,9 @@ class WorkspaceTest(unittest.TestCase):
 
     def test_special_file_is_refused(self):
         os.mkfifo(self.root / "pipe")
+        # Git omits FIFOs. A required input must still refuse one without blocking.
         with self.assertRaisesRegex(ValueError, "special file"):
-            workspace.snapshot(self.root)
+            workspace.snapshot(self.root, ["pipe"])
 
     def test_root_must_be_a_real_directory(self):
         other = self.root / "target"
@@ -143,7 +145,7 @@ class WorkspaceTest(unittest.TestCase):
 
     def test_protection_freezes_case_and_unicode_variants(self):
         state = {"MAKEFILE": "1", "repo/RULES.MK": "2", "GO.MOD": "3", "cafe\u0301.py": "4", "other.py": "5"}
-        rules = workspace.policy(state, ["Café.py"])
+        rules = workspace.policy(state, ["Makefile", "repo/rules.mk", "go.mod", "Café.py"])
         for name in list(state)[:4]:
             with self.subTest(name=name), self.assertRaisesRegex(ValueError, "infrastructure"):
                 workspace.verify(dict(state, **{name: "changed"}), rules)
@@ -153,7 +155,8 @@ class WorkspaceTest(unittest.TestCase):
         (self.root / "Makefile").write_text("include rules\n")
         (self.root / "rules").write_text("-include optional\n")
         inputs = workspace.make_inputs(self.root)
-        rules = workspace.policy(workspace.snapshot(self.root), inputs)
+        inputs += ["tools/qa.py", "x.lock", ".pymarkdown.json", "tests/offline.py", "install.py"]
+        rules = workspace.policy(workspace.snapshot(self.root, inputs), inputs)
         for file in (
             "rules",
             "optional",
@@ -169,6 +172,69 @@ class WorkspaceTest(unittest.TestCase):
             (self.root / "rules").write_text("include " + value)
             with self.assertRaises(ValueError):
                 workspace.make_inputs(self.root)
+
+    def test_ordinary_changes_are_visible_and_do_not_change_authority(self):
+        names = [
+            "tools/helper.py",
+            "docs/samples/demo.lock",
+            "tests/offline.py",
+            "go.mod",
+            "install.py",
+            "Dockerfile.qa",
+            ".gitlab-ci.yml",
+            "rules.mk",
+            "lib/Makefile",
+        ]
+        for name in names:
+            (self.root / name).parent.mkdir(exist_ok=True, parents=True)
+            (self.root / name).write_text("dirty")
+        before = workspace.snapshot(self.root)
+        rules = workspace.policy(before, [])
+        for name in names:
+            (self.root / name).write_text("updated")
+        after = workspace.snapshot(self.root)
+        workspace.verify(after, rules)
+        self.assertEqual(workspace.changes(before, after), sorted(names))
+        with self.assertRaisesRegex(ValueError, "infrastructure"):
+            workspace.verify(after, workspace.policy(before, ["tools/helper.py"]))
+
+    def test_large_ignored_tree_still_observes_tracked_and_declared_inputs(self):
+        build = self.root / "generated"
+        build.mkdir()
+        (self.root / ".gitignore").write_text("generated/\n")
+        with (build / "blob").open("wb") as handle:
+            handle.truncate(257 * 1024**2)
+        tracked = build / "tracked"
+        tracked.write_text("original")
+        subprocess.run(["git", "add", "-f", "generated/tracked"], cwd=self.root, check=True)
+        tracked.write_text("dirty")
+        protected = build / "check"
+        protected.write_text("check")
+        inputs = ["generated/check"]
+        before = workspace.snapshot(self.root, inputs)
+        self.assertNotIn("generated/blob", before)
+        self.assertIn("generated/tracked", before)
+        self.assertIn("generated/check", before)
+        rules = workspace.policy(before, inputs)
+        tracked.write_text("dirty again")
+        (self.root / "added").touch()
+        current = workspace.snapshot(self.root, inputs)
+        workspace.verify(current, rules)
+        self.assertEqual(workspace.changes(before, current), ["added", "generated/tracked"])
+        protected.write_text("altered")
+        with self.assertRaisesRegex(ValueError, "infrastructure"):
+            workspace.verify(workspace.snapshot(self.root, inputs), rules)
+        with self.assertRaisesRegex(ValueError, "bytes"):
+            workspace.snapshot(self.root, ["generated/blob"])
+
+    def test_ignored_input_cannot_hide_behind_link_or_failed_git_query(self):
+        (self.root / ".gitignore").write_text("generated\n")
+        (self.root / "generated").symlink_to(self.root.parent, target_is_directory=True)
+        with self.assertRaisesRegex(ValueError, "linked"):
+            workspace.snapshot(self.root, ["generated/check"])
+        with patch.object(workspace.sp, "run", return_value=subprocess.CompletedProcess([], 1)):
+            with self.assertRaisesRegex(ValueError, "listing failed"):
+                workspace.snapshot(self.root)
 
     def test_protected_filters_and_tracks_changes(self):
         state = {
@@ -188,12 +254,16 @@ class WorkspaceTest(unittest.TestCase):
             "src/main.py": "14",
             "sub/pyproject.toml": "15",
         }
-        view = workspace.protected(state)
+        self.assertEqual(workspace.protected(state), {".qwen/settings.json": "12"})
+        extra = list(state)[:11]
+        view = workspace.protected(state, extra)
         self.assertNotIn("README.md", view)
         self.assertNotIn("src/main.py", view)
         self.assertNotIn("sub/pyproject.toml", view)
         self.assertEqual(set(view), set(state) - {"README.md", "src/main.py", "sub/pyproject.toml"})
-        self.assertEqual(set(workspace.protected(state, extra=["README.md"])), set(view) | {"README.md"})
+        self.assertEqual(
+            set(workspace.protected(state, extra=[*extra, "README.md"])), set(view) | {"README.md"}
+        )
         after = dict(view)
         del after["Makefile"]
         after["Makefile"] = "changed"

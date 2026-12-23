@@ -9,6 +9,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import qa
+import test_repos
 
 
 class DeveloperQATest(unittest.TestCase):
@@ -16,7 +17,7 @@ class DeveloperQATest(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.repo = Path(temp.name).resolve() / "checkout"
-        self.repo.mkdir()
+        test_repos.initialize(self.repo)
         self.file = self.repo / "Makefile"
         self.file.write_text("qa:\n\t@test -e good || (echo 'fix this'; exit 1)\n")
         self.log = self.repo.parent / "events.jsonl"
@@ -118,6 +119,24 @@ class DeveloperQATest(unittest.TestCase):
             self.file.write_text("qa:\n\t@true\n")
             self.assertTrue(self.invoke()["isError"])
             command.assert_not_called()
+
+    def test_ignored_include_and_new_source_are_bound_to_fresh_receipts(self):
+        import run
+
+        (self.repo / ".gitignore").write_text("rules\n")
+        rules = self.repo / "rules"
+        rules.write_text("result=1\n")
+        self.file.write_text('include rules\nqa:\n\t@test "$(result)" = 1 || exit 1\n')
+        self.plan = qa.qa_plan(self.repo, ["make qa"], False)
+        self.assertFalse(self.invoke()["isError"])
+        (self.repo / "new.src").touch()
+        with self.assertRaisesRegex(run.Stop, "stale"):
+            run.verify_developer_qa(self.receipt, {}, 0, self.plan, self.repo)
+        self.assertFalse(self.invoke()["isError"])
+        rules.write_text("result=2\n")
+        with self.assertRaisesRegex(run.Stop, "infrastructure"):
+            run.verify_developer_qa(self.receipt, {}, 0, self.plan, self.repo)
+        self.assertTrue(self.invoke()["isError"])
 
     def test_rejects_unsafe_format_paths(self):
         (self.repo / "link.go").symlink_to(self.file)

@@ -2,14 +2,21 @@
 
 ## Unreleased
 
-Candidate changes are listed below. Stable publication remains pending.
+The unpublished RC4 corrections are included below. Stable publication remains pending.
 
 ## v0.1.0-rc.4
 
 Fourth candidate. See the [release notes](docs/release-notes.md).
 
 - Restore native Qwen file and discovery tools at the verified checkout.
-  Retain isolated routing, native permissions and exact inventory checks.
+  Retain isolated routing, native permissions and verified tool inventory.
+- Accept ordinary project environment and MCP files with native exclusions.
+  Retain the older settings migration check. Allow optional session pruning
+  and read-only goal status.
+- Monitor Git development files and approved validation inputs, including
+  ignored dependencies named in `protect`. Remove filename-based policy
+  for consumer tools and validation programs.
+- Stabilize the quiet-warning regression with a controlled initial clock.
 - Replace the custom file and search server with a Make QA server.
   Native write requests invalidate prior evidence. Report changed files
   for Codex review and preserve validation inputs and independent checks.

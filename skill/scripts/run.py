@@ -37,6 +37,8 @@ SCHEMA = {
 READ_TOOLS = ("read_file", "list_directory", "glob", "grep_search")
 WRITE_TOOLS = ("edit", "write_file")
 TOOLS = READ_TOOLS + WRITE_TOOLS
+# Client-local context management and read-only goal status need no additional authority.
+OPTIONAL_TOOLS = {"get_goal", "prune_tool_result"}
 
 
 def qa_config(log, qa):
@@ -110,9 +112,9 @@ def check_inventory(names, qa, tools=None):
     expected = inventory(qa, tools)
     if (
         not isinstance(names, list)
-        or len(names) != len(expected)
         or not all(isinstance(name, str) for name in names)
-        or set(names) != expected
+        or len(names) != len(set(names))
+        or set(names) - OPTIONAL_TOOLS != expected
     ):
         raise Stop("startup tool inventory mismatch, verify client and approved tools")
 
@@ -146,7 +148,7 @@ def verify_developer_qa(log, state, last_edit, plan, root):
             raise ValueError("developer validation interrupted")
         events = receipts.read(log, plan)
         if events and events[-1]["passed"]:
-            current = workspace.snapshot(root)
+            current = workspace.snapshot(root, plan["rules"]["inputs"])
             workspace.verify(current, plan["rules"])
             if events[-1]["tree"] != workspace.digest(current):
                 raise ValueError("developer validation stale after workspace changes")
@@ -327,7 +329,7 @@ class Batch:
         bound, revision = checkout.observe(Path.cwd())
         if bound != self.args.checkout or revision != self.baseline:
             raise Stop("Git HEAD or branch changed during batch")
-        current = workspace.snapshot(Path.cwd())
+        current = workspace.snapshot(Path.cwd(), self.args.rules["inputs"])
         changed = workspace.changes(self.args.initial, current)
         self.state.update(changed_count=len(changed), changed_paths=changed[:100])
         if not self.args.inspect_first or self.args.rules.get("frozen"):
@@ -380,6 +382,7 @@ class Batch:
         qa = getattr(self.args, "qa", None)
         need_inventory = inference
         verified = False
+        allowed: set[str] = set()
         with selectors.DefaultSelector() as watch, log.open("ab") as out:
             self.remaining()
             env = getattr(self.args, "worker_env", None)
@@ -476,12 +479,12 @@ class Batch:
                                     raise Stop("client cwd differs from the verified checkout")
                                 need_inventory = False
                                 verified = True
+                                allowed = set(msg["tools"])
                                 self.state.update(inventory_verified=True)
                                 self.state.update(model=msg.get("model"), session=msg.get("session_id"))
                             if need_inventory and kind in ("assistant", "result", "user", "stream_event"):
                                 raise Stop("supervised execution requires startup tool inventory")
                             if kind == "assistant":
-                                allowed = inventory(qa, getattr(self.args, "tools", None))
                                 message = msg.get("message")
                                 blocks = message.get("content") if isinstance(message, dict) else None
                                 if isinstance(blocks, list) and any(
@@ -685,12 +688,10 @@ class Batch:
             "send_message",
             "skill",
             "tool_call",
-            "get_goal",
             "update_goal",
             "tool_search",
             "report_findings",
             "record_artifact",
-            "prune_tool_result",
             "list_agents",
             "task_stop",
         ):
@@ -1043,7 +1044,6 @@ def launch(parser, args, assignments, root, profile):
         if not raw or not raw.strip() or len(raw) > 8192:
             parser.error("provide 1-8192 bytes of curated context")
         args.context = raw.decode("utf-8")
-    args.isolate_client = True
     args.routing = runtime.native_settings(args.client_settings, root)
     commands = [shlex.split(c) for c in args.check + args.final_check]
     if args.developer_format and not args.formatter:
@@ -1056,7 +1056,6 @@ def launch(parser, args, assignments, root, profile):
             parser.error("use a file-scoped formatter")
         validation.format_paths(root, args.format_file)
     for cmd in commands:
-        config.check_validation_tool(cmd[0])
         located = shutil.which(cmd[0]) if "/" not in cmd[0] else cmd[0]
         if not located:
             parser.error("validation executable not found")
@@ -1068,10 +1067,10 @@ def launch(parser, args, assignments, root, profile):
     n = len(args.check)
     args.check = list(map(shlex.join, commands[:n]))
     args.final_check = list(map(shlex.join, commands[n:]))
-    args.initial = workspace.snapshot(root)
     if any(Path(cmd[0]).name in ("make", "gmake") for cmd in commands):
         args.protect.extend(workspace.make_inputs(root))
-    args.rules = workspace.policy(args.initial, args.protect)
+    args.initial = workspace.snapshot(root, [*args.protect, *args.format_file])
+    args.rules = workspace.policy(args.initial, args.protect, args.format_file)
     if args.read_only:
         args.rules["frozen"] = workspace.digest(args.initial)
     if workspace.protected(dict.fromkeys(args.format_file), args.protect):
@@ -1110,14 +1109,13 @@ def launch(parser, args, assignments, root, profile):
     args.launcher = runtime.executable(args.launcher, root=root)
     work = runtime.work_directory(args.checkout, profile.get("artifact_root"))
     parent = work / "assignments"
-    parent.mkdir(parents=True, exist_ok=True)
     with (parent / ".handoff.lock").open("a") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             raise Stop("another handoff owns this checkout") from None
         folder = Path(tempfile.mkdtemp(prefix="batch-", dir=parent))
-        args.worker_env = runtime.worker_environment(work, folder)
+        args.worker_env = runtime.worker_environment(folder)
         batch = Batch(args, folder)
         try:
             return batch.run(assignments)

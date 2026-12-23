@@ -142,9 +142,9 @@ class RuntimeTest(unittest.TestCase):
         self.assertEqual(work, base / expected_work(self.identity))
         for part in (self.home / ".local", self.home / ".local/state", base, work):
             self.assertEqual(part.stat().st_mode & 0o777, 0o700)
-        for name in runtime.WORK_DIRS:
-            self.assertTrue((work / name).is_dir())
-            self.assertEqual((work / name).stat().st_mode & 0o777, 0o700)
+        self.assertEqual(list(work.iterdir()), [work / "assignments"])
+        self.assertTrue((work / "assignments").is_dir())
+        self.assertEqual((work / "assignments").stat().st_mode & 0o777, 0o700)
 
     def test_work_directory_isolates_checkouts_under_one_base(self):
         other = self._checkout(self.base / "Code" / "other checkout")
@@ -216,7 +216,6 @@ class RuntimeTest(unittest.TestCase):
     # -- worker_environment -------------------------------------------------
 
     def test_worker_environment_sanitizes_copy_without_global_mutation(self):
-        work = self.base / "work"
         batch = self.base / "batch"
         extra = {
             "GIT_DIR": "/tmp/evil",  # noqa: S108 - synthetic regression fixture
@@ -227,16 +226,17 @@ class RuntimeTest(unittest.TestCase):
             "GITDIR": "not-prefixed",
         }
         with mock.patch.dict(os.environ, extra):
-            env = runtime.worker_environment(work, batch)
+            env = runtime.worker_environment(batch)
             self.assertIsNot(env, os.environ)
             self.assertEqual(os.environ["GIT_DIR"], "/tmp/evil")  # noqa: S108 - synthetic regression fixture
         self.assertNotIn("GIT_DIR", env)
         self.assertNotIn("GIT_WORK_TREE", env)
         self.assertNotIn("BASH_ENV", env)
         self.assertNotIn("ENV", env)
-        self.assertEqual(env["KEEP"], "1")
-        self.assertEqual(env["GITDIR"], "not-prefixed")
-        self.assertEqual(env["QWEN_WORK_DIR"], str(work))
+        self.assertNotIn("KEEP", env)
+        self.assertNotIn("GITDIR", env)
+        self.assertNotIn("QWEN_WORK_DIR", env)
+        self.assertEqual(env["PATH"], os.environ["PATH"])
         tmp = str(batch / "tmp")
         self.assertEqual(env["TMPDIR"], tmp)
         self.assertEqual(env["TMP"], tmp)
@@ -251,13 +251,13 @@ class RuntimeTest(unittest.TestCase):
         real.mkdir()
         (batch / "tmp").symlink_to(real, target_is_directory=True)
         with self.assertRaisesRegex(ValueError, "symlinked"):
-            runtime.worker_environment(self.base / "work", batch)
+            runtime.worker_environment(batch)
         self.assertEqual(list(real.iterdir()), [])
         (batch / "tmp").unlink()
         (batch / "tmp").mkdir()
         (batch / "tmp").chmod(0o755)
         with self.assertRaises(ValueError):
-            runtime.worker_environment(self.base / "work", batch)
+            runtime.worker_environment(batch)
         self.assertEqual((batch / "tmp").stat().st_mode & 0o777, 0o755)
 
     def test_worker_environment_refuses_symlinked_batch(self):
@@ -266,7 +266,7 @@ class RuntimeTest(unittest.TestCase):
         link = self.base / "link-batch"
         link.symlink_to(real, target_is_directory=True)
         with self.assertRaisesRegex(ValueError, "symlinked"):
-            runtime.worker_environment(self.base / "work", link)
+            runtime.worker_environment(link)
 
 
 if __name__ == "__main__":

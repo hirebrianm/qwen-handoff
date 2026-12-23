@@ -1,61 +1,24 @@
-"""Bounded, deterministic filesystem snapshots for validation receipts.
-
-``snapshot(root)`` maps relative POSIX paths to sha256 identifiers over entry
-type, permission mode and content: regular files contribute their bytes,
-symlinks their target spelling and directories their mode. The walk never
-follows symlinks and refuses special files. It sees existing edits, dotfiles
-and ignored or untracked files alike, skips ``.git`` entries, ``__pycache__``
-directories and the legacy root ``.qwen/work`` tree (no other ``.qwen``
-exemption), and fails closed with ValueError on walk errors, changing files
-or budget overruns (entry count, total bytes, wall time). ``digest`` hashes
-a snapshot, ``changes`` compares two snapshots and ``protected`` filters the
-validation-infrastructure subset used by receipts and out-of-scope reports;
-comparing protected views with ``changes`` tracks protected-file additions
-and deletions.
-"""
+"""Observe Git development files and the approved plan's inputs without following links."""
 
 import hashlib
 import json
 import os
 import re
 import stat
+import subprocess as sp
+import tempfile
 import time
 import unicodedata
 from pathlib import Path
+
+import checkout
 
 MAX_ENTRIES = 50000
 MAX_TOTAL_BYTES = 256 * 1024 * 1024
 MAX_SECONDS = 15.0
 
-PROTECTED_NAMES = ("Makefile", "GNUmakefile", "makefile", ".gitmodules")
-PROTECTED_SUFFIXES = (".mk", ".mak", ".lock")
-PROTECTED_ROOT = (
-    "pyproject.toml",
-    "go.mod",
-    "go.sum",
-    "package.json",
-    ".qwen/settings.json",
-    ".mcp.json",
-    ".env",
-    "install.py",
-    "tests/offline.py",
-    ".pymarkdown.json",
-    ".ruff.toml",
-    "ruff.toml",
-    ".mypy.ini",
-    "mypy.ini",
-    ".coveragerc",
-    "setup.cfg",
-    "tox.ini",
-    "package-lock.json",
-    "pnpm-lock.yaml",
-    "requirements.txt",
-    "Dockerfile.qa",
-    "Dockerfile.qa.dockerignore",
-    ".gitlab-ci.yml",
-    ".gitlab/qa-builder.yml",
-    ".github/workflows/qa.yml",
-)
+# Files the native client can load at startup, including ignored workspace configuration.
+CLIENT_INPUTS = (".qwen/settings.json", ".qwen/settings.local.json", ".qwen/.env", ".env", ".mcp.json")
 
 
 def make_inputs(root):
@@ -107,34 +70,63 @@ def changes(before, after):
     return sorted(path for path in set(before) | set(after) if before.get(path) != after.get(path))
 
 
+def _key(name):
+    return unicodedata.normalize("NFC", name).casefold()
+
+
 def protected(state, extra=()):
-    """Return the validation-infrastructure subset of a snapshot mapping.
+    """Freeze only launch configuration and the approved plan's dependencies."""
+    exact = {_key(name) for name in (*CLIENT_INPUTS, *extra)}
+    return {name: value for name, value in state.items() if _key(name) in exact}
 
-    Covers Makefile, GNUmakefile, makefile, ``*.mk`` and ``*.mak`` at any
-    depth, ``.gitmodules``, the root ``pyproject.toml``, ``go.mod``,
-    ``go.sum``, ``package.json`` and ``.qwen/settings.json``, plus the exact
-    additional relative paths given in ``extra``.
-    """
 
-    # Freeze all spelling variants conservatively, without widening edit scope.
-    def key(name):
-        return unicodedata.normalize("NFC", name).casefold()
-
-    exact = {key(name) for name in (*extra, *PROTECTED_ROOT)}
-    names = {key(name) for name in PROTECTED_NAMES}
-    result = {}
-    for rel, ident in state.items():
-        normalized = key(rel)
-        if (
-            normalized in exact
-            or normalized.startswith(".qwen/")
-            or normalized == "tools"
-            or normalized.startswith("tools/")
-            or os.path.basename(normalized) in names
-            or normalized.endswith(PROTECTED_SUFFIXES)
-        ):
-            result[rel] = ident
-    return result
+def _selection(root, inputs):
+    """List tracked and new development files, plus exact inputs even when ignored."""
+    cmd = [
+        checkout.trusted_git(root),
+        "--no-optional-locks",
+        "-c",
+        "core.fsmonitor=false",
+        "-c",
+        f"core.excludesFile={os.devnull}",
+        "ls-files",
+        "-z",
+        "--cached",
+        "--others",
+        "--exclude-standard",
+    ]
+    with tempfile.TemporaryFile() as stream:
+        try:
+            result = sp.run(  # noqa: S603 - fixed Git query
+                cmd,
+                cwd=root,
+                env=checkout.git_environment(),
+                stdout=stream,
+                stderr=sp.DEVNULL,
+                timeout=checkout.TIMEOUT,
+                check=False,
+            )
+        except sp.TimeoutExpired:
+            raise ValueError("Git workspace listing timed out") from None
+        if result.returncode:
+            raise ValueError("Git workspace listing failed")
+        if stream.tell() > MAX_ENTRIES * 4096:
+            raise ValueError("workspace listing exceeds path budget")
+        stream.seek(0)
+        paths = stream.read()
+    if paths.count(b"\0") > MAX_ENTRIES:
+        raise ValueError(f"snapshot exceeded {MAX_ENTRIES} entries")
+    selected = {_key(os.fsdecode(name.rstrip(b"/"))) for name in paths.split(b"\0") if name}
+    required = {_key(name) for name in (*CLIENT_INPUTS, *inputs)}
+    # Include ancestors so ignored trees can be pruned without losing declared inputs.
+    for names in (selected, required):
+        for name in list(names):
+            while "/" in name:
+                name = name.rpartition("/")[0]
+                if name in names:
+                    break
+                names.add(name)
+    return selected | required, required
 
 
 def _walk_error(error):
@@ -145,7 +137,7 @@ def _stamp(info):
     return (info.st_dev, info.st_ino, info.st_size, info.st_mode, info.st_mtime_ns, info.st_ctime_ns)
 
 
-def snapshot(root):
+def snapshot(root, inputs=()):
     """Return ``{relative POSIX path: sha256 identifier}`` for a checkout.
 
     Never follows symlinks and refuses special files; fails closed with
@@ -164,40 +156,36 @@ def snapshot(root):
     deadline = time.monotonic() + MAX_SECONDS
     flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
     try:
+        selected, required = _selection(top, inputs)
         for dirpath, dirnames, filenames, fd in os.fwalk(
             top, topdown=True, follow_symlinks=False, onerror=_walk_error
         ):
             if time.monotonic() > deadline:
                 raise ValueError(f"snapshot exceeded {MAX_SECONDS:g}s deadline")
             base = os.path.relpath(dirpath, top).replace(os.sep, "/")
-            keep = []
-            for name in dirnames:
-                rel = name if base == "." else f"{base}/{name}"
-                if name in (".git", "__pycache__") or rel == ".qwen/work":
-                    continue
-                info = os.lstat(name, dir_fd=fd)
-                count += 1
-                if count > MAX_ENTRIES:
-                    raise ValueError(f"snapshot exceeded {MAX_ENTRIES} entries")
-                if stat.S_ISLNK(info.st_mode):
-                    target = os.readlink(name, dir_fd=fd)
-                    state[rel] = _ident("symlink", info.st_mode & 0o7777, os.fsencode(target))
-                else:
-                    state[rel] = _ident("dir", info.st_mode & 0o7777, b"")
-                keep.append(name)
-            dirnames[:] = keep
-            for name in filenames:
+            entries = dirnames + filenames
+            dirnames.clear()
+            for name in entries:
                 if name == ".git":
                     continue
                 if time.monotonic() > deadline:
                     raise ValueError(f"snapshot exceeded {MAX_SECONDS:g}s deadline")
                 rel = name if base == "." else f"{base}/{name}"
+                key = _key(rel)
+                if key not in selected:
+                    continue
                 info = os.lstat(name, dir_fd=fd)
                 count += 1
                 if count > MAX_ENTRIES:
                     raise ValueError(f"snapshot exceeded {MAX_ENTRIES} entries")
                 mode = info.st_mode & 0o7777
+                if stat.S_ISDIR(info.st_mode):
+                    state[rel] = _ident("dir", mode, b"")
+                    dirnames.append(name)
+                    continue
                 if stat.S_ISLNK(info.st_mode):
+                    if key in required:
+                        raise ValueError(f"linked validation or client input requires review: {rel}")
                     target = os.readlink(name, dir_fd=fd)
                     state[rel] = _ident("symlink", mode, os.fsencode(target))
                     continue
@@ -224,21 +212,21 @@ def snapshot(root):
     return state
 
 
-def policy(state, extra):
+def policy(state, extra, files=()):
     """Freeze the validation infrastructure for the entire assignment."""
-    paths = set(extra)
+    paths = set(extra) | set(files)
     for name in paths:
         if (
             not name
             or name.startswith("/")
             or "\\" in name
             or os.path.normpath(name) != name
-            or any(part in ("", ".", "..", ".git", "__pycache__") for part in name.split("/"))
-            or name.startswith(".qwen/work/")
+            or any(part in ("", ".", "..", ".git") for part in name.split("/"))
         ):
             raise ValueError("scope requires normalized checkout-relative file names")
     return {
         "extra": extra,
+        "inputs": sorted(paths),
         "infra": digest(protected(state, extra)),
     }
 

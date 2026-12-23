@@ -147,18 +147,16 @@ class FileGrants(unittest.TestCase):
                 {"tools": {"core": ["read_file"]}},
                 {"excludeTools": ["edit"]},
                 {"coreTools": []},
+                {"security": {"folderTrust": {"enabled": True}}},
                 {"permissions": {"other": ["edit"]}},
             ):
                 (self.base / "settings.json").write_text(json.dumps(data))
-                with self.assertRaisesRegex(ValueError, "review|Review"):
+                with self.assertRaisesRegex(ValueError, "review|Review|folder trust"):
                     runtime.native_settings(None, self.repo)
 
     def test_native_preflight_rejects_workspace_bootstrap_and_unsafe_files(self):
         with patch.dict(os.environ, QWEN_HOME=str(self.base)):
             for rel in (
-                ".env",
-                ".mcp.json",
-                ".qwen/.env",
                 ".qwen/hooks",
                 ".qwen/extensions",
                 ".qwen/settings.local.json",
@@ -171,6 +169,49 @@ class FileGrants(unittest.TestCase):
                 target.unlink()
             (self.base / "settings.json").symlink_to(self.source)
             with self.assertRaises(ValueError):
+                runtime.native_settings(None, self.repo)
+
+    def test_native_ordinary_project_configuration_and_exclusions(self):
+        project = self.repo / ".qwen"
+        project.mkdir()
+        (project / "settings.json").write_text(
+            json.dumps(
+                {
+                    "$version": 4,
+                    "privacy": {"usageStatisticsEnabled": False},
+                    "permissions": {"deny": ["Read(./notes)"]},
+                }
+            )
+        )
+        (self.repo / ".mcp.json").write_text('{"mcpServers":{"other":{"command":"unused"}}}')
+        with patch.dict(os.environ, QWEN_HOME=str(self.base)):
+            for file in [self.repo / ".env", self.base / ".env", project / ".env"]:
+                file.touch()
+                result = json.loads(runtime.native_settings(None, self.repo))
+                self.assertEqual(result["permissions"]["deny"], ["Read(./notes)"])
+                self.assertNotIn("mcpServers", result)
+                file.unlink()
+            for file in [self.repo / ".env", self.base / ".env"]:
+                file.write_text("export SERVICE_KEY=fixture-secret\rOTHER.value: fixture-secret\n")
+                raw = runtime.native_settings(None, self.repo)
+                self.assertNotIn(b"fixture-secret", raw)
+                self.assertEqual(
+                    set(json.loads(raw)["advanced"]["excludedEnvVars"]),
+                    {"DEBUG", "DEBUG_MODE", "SERVICE_KEY", "OTHER.value"},
+                )
+                file.unlink()
+
+    def test_reserved_mcp_names_and_qwen_specific_dotenv(self):
+        with patch.dict(os.environ, QWEN_HOME=str(self.base)):
+            path = self.repo / ".mcp.json"
+            for key in ("none", "scoped"):
+                path.write_text(json.dumps({"mcpServers": {key: {}}}))
+                with self.assertRaisesRegex(ValueError, "reserve"):
+                    runtime.native_settings(None, self.repo)
+            path.unlink()
+            (self.repo / ".qwen").mkdir()
+            (self.repo / ".qwen/.env").write_text("KEY=fixture")
+            with self.assertRaisesRegex(ValueError, "bypasses"):
                 runtime.native_settings(None, self.repo)
 
     def test_reject_client_auto_migration_before_launch(self):

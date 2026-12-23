@@ -55,6 +55,11 @@ start with these validation fields.
 }
 ```
 
+If your Makefile invokes a separate script, add its exact path to
+`protect`, for example `"protect": ["ci/check"]`. Include ignored validation
+inputs. Leave ordinary development files and disposable caches out of
+this list. See [validation integrity](../docs/validation.md).
+
 Give the worker the relevant paths in the brief. Review native permissions.
 For optional fast feedback prepend `["/usr/bin/make", "qa-fast"]` to
 `checks` using the same executable. The supervisor then runs both on

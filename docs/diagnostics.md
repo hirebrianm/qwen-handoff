@@ -29,12 +29,16 @@ workspace trust. Confirm MCP tool availability, optional telemetry formats
 and effective output limits for each client and model. No live compatibility
 claim follows from the offline tests.
 
-Every attempt requires one exact `system/init` inventory before assistant,
+Every attempt requires one `system/init` inventory before assistant,
 user, stream or completion events. Expect `structured_output`,
 `list_directory`, `glob`, `grep_search` and `read_file`. Implementation adds
 `edit` and `write_file`. An approved Make QA plan adds
 `mcp__scoped__make_qa` and optionally `mcp__scoped__make_qa_fast`.
-Missing, duplicate, malformed or extra inventory stops acceptance. Inspect
+The client may also advertise read-only goal status (`get_goal`) and
+session context pruning (`prune_tool_result`). Neither is required or
+automatically approved. Requests must match the advertised inventory.
+Missing required names, duplicates, malformed entries and any other
+extra tool stop acceptance. Inspect
 the private status and client version before retrying. An advertised list
 cannot prove what a client did internally. Verify [routing](configuration.md#client-isolation)
 if hooks appear or the model fails to connect.
