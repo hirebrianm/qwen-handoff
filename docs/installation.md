@@ -64,3 +64,13 @@ installer for maintenance until rollback completes. See the
 [profile migration](configuration.md#legacy-go-compatibility-migration)
 before starting a worker. All layouts reject changed files,
 missing entries and unexpected contents.
+
+## Private installation and discovery
+
+If a shared discovery directory is unsuitable for managed installs,
+keep a private managed parent elsewhere and use one symlink to the
+installed leaf. Give the installer the physical path on every operation.
+See the [registration example](tutorial.md#4-verify-discovery). Never
+register a working tree or a rollback copy. After uninstall confirm the
+link target before removing only that symlink. Keep private configuration
+and recovery evidence separate.

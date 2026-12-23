@@ -1,0 +1,112 @@
+# Prompt cookbook for the $qwen-handoff skill
+
+Use these prompts in Codex after selecting $qwen-handoff. Supply the specific task and paths first.
+Codex plans and reviews while Qwen implements.
+The supervisor enforces scoped file grants, approved commands, and deadlines.
+Only Codex or the operator can coordinate sessions, check available allowance
+and arrange optional notifications. The supervisor enforces a supplied
+batch limit. It has no subscription monitor, scheduler or notification service.
+Use private checkpoints and require explicit resumption. Report local time,
+actual branch and stable item numbers even on corrections. For example,
+`09:15 CST | feature/demo | #3/6 | checking a fix` or
+`09:42 CST | feature/demo | #3 | investigating` for an open plan.
+
+A prompt can end with a fixed list of items or a time budget.
+A fixed list suits bounded work with a known finish.
+A time budget suits open-ended work where the supervisor stops at a deadline and records progress.
+On edits, require fresh full Make QA evidence and independent validation.
+The supervisor runs non-Make checks.
+
+## 1. Verify the installed skill
+
+> Verify the $qwen-handoff skill is installed and reachable.
+> Check for duplicate registrations. List any existing grants and approved commands.
+> Report the version and stop without changes.
+
+## 2. Passive assessment
+
+> Assess the current checkout passively.
+> Use assess.py only. Do not run project code or start inference.
+> Summarize layout, build entry points, and test targets.
+> Flag risks for later work.
+
+## 3. Propose a private checkout-specific profile
+
+> Propose a private profile for this checkout.
+> Use assessed identity, read and search ceilings, and per-part QA. No persistent edit authority.
+> Keep the profile local and untracked.
+> Ask before writing it.
+
+## 4. Persistent engineering guidance
+
+> Propose private project guidance. After approval save it in the profile guidance field.
+> Cover conventions, build commands, and known pitfalls.
+> Never store secrets or personal details.
+
+## 5. Architecture discussion before coding
+
+> Discuss the proposed architecture before any code change.
+> Present at least two options with trade-offs.
+> Wait for my choice before implementing.
+
+## 6. Delegate one change
+
+> Delegate only the agreed greeting change to Qwen. Limit reads and edits to greeting.py.
+> Include the target path, the acceptance criteria, and the required QA evidence.
+> Wait for the completion report before the next task.
+
+## 7. Feature with tests and docs
+
+> Delegate the agreed feature, regression test and usage example to Qwen with exact grants.
+> Run the full Make QA and include fresh evidence.
+> Do not mark done without it.
+
+## 8. Correct a rejected change using verified context
+
+> A prior change was rejected.
+> Use --kind correction with the same item. Supply the failing case, verified facts and exact missing fix.
+> Include fresh full Make QA evidence.
+
+## 9. Read-only analysis
+
+> Use --read-only for Qwen to trace the agreed function in the two approved files. No checks.
+> Do not write files or run mutating commands.
+> Report findings with file references and confidence levels.
+
+## 10. Sequential assignments
+
+> Execute the assignments in the given order only.
+> Finish each assignment fully before starting the next.
+> Report progress after every assignment.
+
+## 11. Work to an explicit local deadline
+
+> Work until 18:00 today in America/Chicago only.
+> Stop at the deadline even if incomplete.
+> Record what is done and what remains in the checkpoint.
+
+## 12. Overnight handoff with a durable private checkpoint
+
+> Work until 07:00 tomorrow in America/Chicago on the approved backlog only.
+> Checkpoint privately after each accepted item and before the deadline.
+> Record branch, commit, edits, evidence, remaining work and any blockers.
+> Stop on interruption. Do not resume without my explicit instruction.
+
+## 13. Usage threshold and stopping policy
+
+> Track allowance use if the host exposes it.
+> At the agreed threshold, stop, save the checkpoint, and report remaining work.
+> Pause conservatively before the boundary or when required readings are unavailable.
+
+## 14. Independent review and report
+
+> Review the completed change independently.
+> Verify the diff, the test coverage, and the QA evidence.
+> Report pass or fail with specifics.
+> Do not fix issues yourself unless asked.
+
+## 15. Explicit resume
+
+> Resume from the latest checkpoint on the agreed branch within the new budget I supplied.
+> Verify the working tree matches the checkpoint before continuing.
+> Report the resumed state first.

@@ -8,6 +8,39 @@ review model. It adds a direct launcher, external profiles and a read-only
 onboarding path. Offline regressions exercise synthetic clients. A working
 older integration does not establish live compatibility for this build.
 
+## Development lifecycle
+
+```mermaid
+flowchart TD
+  A[Developer and Codex agree on scope] --> B[Codex prepares private brief and grants]
+  B --> C[Check identity and lock checkout]
+  C --> D[Save working copies for edit grants]
+  D --> E[Verify isolated client inventory]
+  E --> F[Scoped worker tools]
+  F --> G{Investigation only?}
+  G -->|Yes| H[Report findings and any approved checks]
+  G -->|No| I{Make QA plan?}
+  I -->|Yes| J[Worker requests full QA after edits]
+  J -->|Fix within grants| F
+  J --> K[Verify signed evidence and tree]
+  K --> L[Supervisor runs approved checks]
+  I -->|Other vectors| L
+  L --> M{Evidence and preservation checks clear?}
+  M -->|No| N[Stop for review or eligible bounded repair]
+  M -->|Yes| O[Codex reviews entire change]
+  N -->|Fresh authorized context| B
+  O -->|Correction| B
+  O -->|Accept| P[Report result to developer]
+  H --> O
+```
+
+The diagram shows one ordinary scoped part. Read-only runs omit recovery
+capture and checks unless applicable. Explicit inspection with edits stops
+unverified. Startup checks gate acceptance of events. The trusted client
+and validation executables run with host privileges. Review their behavior
+before launch. A supervisor repair retains the same grants and deadline.
+See [editing and recovery](editing.md) for stops after successful validation.
+
 ## Components
 
 | Component | Responsibility |

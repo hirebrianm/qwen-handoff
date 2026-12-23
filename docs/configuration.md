@@ -215,3 +215,15 @@ For a separately approved unrestricted RC1 workflow only, `--legacy-tools`
 enables native reads only with ambient settings and checkout-wide
 search. It cannot combine with scoped grants, isolation or read-only mode.
 It still requires startup inventory. Never use it to bypass a refusal.
+
+## Where to put recurring decisions
+
+Keep Codex planning, review and communication preferences in your project
+instructions if desired. No global `AGENTS.md` change is required. Ask
+Codex to review applicable instructions and supply the relevant subset
+through user or project guidance. Files in the checkout cannot grant
+executable authority. Worker guidance is text. Use profile fields and
+explicit flags for enforceable boundaries. For a correction use a private
+`--context-file` with objective, confirmed facts, remaining gap, paths,
+symbols, failed approach, expected tests and work to preserve. Leave out
+raw transcripts. See [prompts](prompts.md) for progress and deadlines.

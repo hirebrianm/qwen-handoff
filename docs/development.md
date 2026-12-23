@@ -64,3 +64,29 @@ Use `make test-gates` to exercise injected failures in disposable copies.
   percentage threshold applies. Synthetic client snippets, external tools
   and other interpreters are outside measurement. A killed child can lose
   its final events. Integration assertions remain authoritative.
+
+## Reproduce the development gates
+
+Use a clean trusted source clone. Runtime installation and model access
+are unnecessary. With Python 3.11+ and the prerequisites above, choose
+a new private location and run the following from the clone root.
+
+```sh
+umask 077
+scratch=$(mktemp -d)
+export QA_ENV="$(cd "$scratch" && pwd -P)/tools"
+make install-tools PYTHON=python3
+make help
+make check
+make
+make qa-fast
+make test-gates
+make qa
+git status --short
+```
+
+Ensure the temporary path is canonical and outside the checkout. For
+example on macOS resolve any temporary directory symlink with `pwd -P`.
+The covered run includes the tests. For separate offline diagnosis use
+`make test`. For CI base and image details see the [CI runbook](ci.md).
+The [consumer samples](../examples/README.md) have their own optional setup.

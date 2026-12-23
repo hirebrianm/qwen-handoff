@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add a guided first project, provider setup, prompt cookbook, troubleshooting
+  and runnable Make examples with an alternative non-Make plan.
 - Refresh retained paths after interruption and flag incomplete audits.
 - Require unique anchored edits or append for existing files. Separate
   whole-file authorization and disable legacy native writes.
