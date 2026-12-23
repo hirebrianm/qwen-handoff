@@ -103,10 +103,20 @@ class NativeQA:
         self.pending = None
         content = block.get("content")
         if isinstance(content, list):
-            content = "\n".join(str(b.get("text", "")) for b in content if isinstance(b, dict))
-        # A command can print arbitrary text. Require the client's own error flag too.
-        codes = re.findall(r"(?m)^Exit Code: ([^\r\n]+)", content) if isinstance(content, str) else []
-        if block.get("is_error") is False and codes[-1:] == ["0"]:
+            content = "\n".join(
+                b["text"] for b in content if isinstance(b, dict) and isinstance(b.get("text"), str)
+            )
+        # Qwen Code 0.30.6 projects successful nonempty shell output as plain
+        # text. The native error flag is authoritative. Reject contradictory
+        # status, blank results and incomplete verbose shell reports.
+        text = content.strip() if isinstance(content, str) else ""
+        codes = re.findall(r"(?m)^Exit Code:([^\r\n]*)", text)
+        valid = text.casefold() not in {"", "failed", "failure", "error"}
+        if codes:
+            valid = codes[-1].strip() == "0"
+        elif text.startswith("Directory: ") and "\nOutput (stdout and stderr combined):" in text:
+            valid = False
+        if block.get("is_error") is False and valid:
             self.success_id = tool_id
         else:
             self.state["developer_qa_failures"] += 1

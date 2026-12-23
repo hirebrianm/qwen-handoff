@@ -20,8 +20,11 @@ Verify the project and transitive dependencies before running them.
    with structured output. This applies to every implementation, correction,
    recovery, repair and part.
 2. Handoff observes the command and matching tool result. It accepts the
-   configured executable or its Make name and requires the client success flag
-   and final zero exit code before completion. A second result for the
+   configured executable or its Make name and requires a matching result
+   with `is_error=false` before completion. Qwen Code 0.30.6 can send just
+   the command output on success. When an exit code is present, the last
+   code must be zero. Empty results and incomplete shell reports do not
+   count. A second result for the
    successful call makes the evidence ambiguous. An edit, write or further
    shell call invalidates the pass. The runner compares observed files again before review.
    Shell chains, background runs, missing results and fast checks

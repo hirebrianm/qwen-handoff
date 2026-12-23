@@ -45,12 +45,30 @@ class DeveloperQATest(unittest.TestCase):
                 (None, "Exit Code: 0"),
                 (False, "Exit Code: 0\nExit Code: 2"),
                 (False, "failed"),
+                (False, "Directory: (root)\nOutput (stdout and stderr combined): done"),
+                (False, "Exit Code: "),
+                (False, "  "),
+                (False, None),
+                (False, [{"text": None}]),
+                (True, "full-qa-passed"),
+                (None, "full-qa-passed"),
                 (True, "Exit Code: 0"),
             )
         ):
             self.request(tid=str(i))
             self.result(str(i), error, text)
             self.assertFalse(self.qa.passed)
+
+    def test_native_stdout_only_success_and_subsequent_edit(self):
+        self.request()
+        self.result(content="full-qa-passed")
+        self.assertTrue(self.qa.passed)
+        self.qa.request({"name": "edit"})
+        self.assertFalse(self.qa.passed)
+        self.request(tid="next")
+        self.result("next", content="lint complete\n17 tests passed")
+        self.assertTrue(self.qa.passed)
+        self.assertEqual(self.state["developer_qa_failures"], 0)
 
     def test_compound_fast_and_other_commands_never_substitute(self):
         for i, command in enumerate(

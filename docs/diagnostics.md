@@ -8,7 +8,7 @@ python3 -I -B /path/to/skill/scripts/doctor.py --model MODEL_ID --launcher /abso
 ```
 
 The doctor uses read-only Git queries. It checks the checkout identity,
-HEAD, native settings, model selection, launcher and any configured
+HEAD, explicit routing files, model selection, launcher and any configured
 validation executables.
 It never invokes the client or validation commands.
 A missing plan produces a warning. Missing prerequisites, invalid external
@@ -35,7 +35,7 @@ example. Host sandbox approvals and client permissions remain separate.
 | Checkout mismatch | Verify the absolute path, branch and profile identity. Reassess the intended checkout. Never create a temporary worktree to bypass a configuration issue. |
 | Existing ancestor environment | Verify which provider and settings Qwen itself loads with a harmless probe. Keep shared files intact. |
 | QA command denied | Check the native permission for the exact foreground command. Review the project before granting any additional access. |
-| Missing or stale QA | Check that the command ran alone from the project root after edits. Check native tool result format and exit code. Repeat QA after any correction. |
+| Missing or stale QA | Check that the command ran alone from the project root after edits. Check the native error flag and any reported exit code. Repeat QA after any correction. |
 | Repeated formatting failure | Inspect the bytes, especially the final newline. Use the project's formatter on affected files, review changes and rerun QA. Stop a repeated loop. |
 | Successful QA but no structured completion | Preserve the changes. Verify client support for streamed JSON, partial messages and structured output. Request a focused recovery. |
 | No chat updates | Supply `--item`, stream events and have the host post each transition in chat. Do not wait on a whole backlog in one call. |
