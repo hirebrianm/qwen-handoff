@@ -118,9 +118,9 @@ of **each invocation**. For a multi-item session ask Codex to run final
 QA and build once after the last item. Put optional fast feedback in the
 brief. See [validation alternatives](validation.md#fast-feedback-and-write-boundaries).
 
-In a consumer without Make, approve the equivalent vectors directly.
-The supervisor runs these directly. Replace examples with the actual project
-commands. Protect additional scripts and configuration explicitly.
+Without Make, approve equivalent argument lists for the supervisor to run.
+Replace the examples with actual project commands. Protect additional
+scripts and configuration explicitly.
 
 ```json
 {

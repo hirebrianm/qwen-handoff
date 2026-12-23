@@ -26,7 +26,8 @@ commands for development builds, QA builds and CI, making results easier
 to reproduce. Projects without Makefiles can approve equivalent commands
 directly.
 
-**Development preview.** Version 0.1.0-rc.5.dev. Try a disposable project first.
+**Release candidate.** Version 0.1.0-rc.5. Try a disposable project first.
+Upgrading from RC4? Review the [native QA changes](docs/release-notes.md).
 
 Qwen Code uses its native search, editing and shell tools in your checkout.
 It runs `make qa`, reads failures, fixes them and reruns QA. No Handoff
@@ -35,8 +36,8 @@ You can create and refine files in one assignment without listing every
 path beforehand. Review [permissions and migration](docs/configuration.md#native-permissions-and-migration)
 and back up valuable work first.
 
-Handoff monitors tracked and nonignored files. It protects Make entry
-points and literal includes. Add other [validation inputs](docs/validation.md)
+Handoff monitors tracked and nonignored files. For Make plans it checks
+entry points and simple literal includes for changes. Add other [validation inputs](docs/validation.md)
 to `protect`, including ignored files that determine whether QA passes.
 Ordinary ignored build output can stay in the project.
 
@@ -65,7 +66,8 @@ flowchart TD
    or Linux with Python 3.10+, Git and Codex. The tutorial
    additionally uses Python 3.11+, Make and a private Ruff installation.
    [Choose a provider and install Qwen Code](docs/providers.md).
-   Verify native shell access with client 0.30.6 before unattended work.
+   Verify [native shell permissions](docs/configuration.md#client-isolation)
+   with client 0.30.6 before unattended work.
 2. Follow the [guided tutorial](docs/tutorial.md) for private installation,
    skill discovery, isolated routing, passive assessment and a checkout-bound
    profile. Run doctor before granting access.

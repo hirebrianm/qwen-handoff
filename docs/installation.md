@@ -1,6 +1,6 @@
 # Installation and maintenance
 
-This is a development preview. Start with a disposable destination and a
+This is a release candidate. Start with a disposable destination and a
 trusted checkout. Review the source before running any installer. Require
 Python 3.10+, POSIX directory locking, fwalk and waitid with WNOWAIT and Git
 supporting absolute rev-parse paths. Use [doctor](diagnostics.md)
@@ -64,6 +64,28 @@ installer for maintenance until rollback completes. See the
 [profile migration](configuration.md#native-permissions-and-migration)
 before starting a worker. All layouts reject changed files,
 missing entries and unexpected contents.
+
+### From RC4 to RC5
+
+1. Stop workers. Back up the managed tree, registration, any existing
+   backup slot and private configuration. Keep RC4's matching installer.
+   Check `status` against the physical destination. If a verified older
+   backup occupies the slot, preserve it outside discovery before upgrading.
+2. From the verified RC5 archive, preview the upgrade and check the paths.
+   After approval, apply it and verify the 15-file installation.
+
+   ```sh
+   python3 -I -B install.py upgrade --dest "$DEST"
+   python3 -I -B install.py upgrade --dest "$DEST" --apply
+   python3 -I -B install.py status --dest "$DEST"
+   ```
+
+3. Keep one registration. Start a fresh Codex conversation, confirm
+   the version and review the [client and profile changes](configuration.md#native-permissions-and-migration).
+   Test native editing and full QA with a disposable project first.
+4. To return to RC4, stop workers. Preview `rollback` using RC5's installer,
+   then repeat with `--apply` and verify `status`. Restore the matching
+   private profile copies if you changed them. Restart discovery.
 
 ## Private installation and discovery
 

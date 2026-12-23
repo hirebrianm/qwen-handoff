@@ -61,11 +61,10 @@ The supervisor runs non-Make checks.
 > Give Qwen our agreed behavior, known paths and invariants. Ask for a focused
 > change, a regression for the reported failure and an updated usage example.
 > Preserve existing edits. Exclude unrelated cleanup. Let Qwen create and
-> refine new files without another approval round for each path. Require
-> project lint and full QA after the last edit. Report changes, evidence,
-> risks or a specific blocker. Review every changed file independently.
-> Have Qwen run full QA through its native shell after the last edit.
-> Do not mark done without it.
+> refine new files within native permissions. Require Qwen to run project
+> lint and full QA through its native shell after the last edit. Report
+> changes, evidence, risks or a specific blocker. Review every changed file
+> independently before accepting it.
 
 ## 8. Correct a rejected change using verified context
 

@@ -106,4 +106,8 @@ Report the actual checks, branch, HEAD and any unfinished work concisely.
 
 ## License
 
-Apache-2.0. The installer includes the license.
+Copyright 2026 Brian McGowan
+
+SPDX-License-Identifier: Apache-2.0
+
+The installer includes the license.

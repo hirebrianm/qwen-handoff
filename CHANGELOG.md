@@ -2,12 +2,16 @@
 
 ## Unreleased
 
+## v0.1.0-rc.5
+
 - Use Qwen Code's native shell for developer Make QA and project formatting.
   Remove the internal QA server, receipt files, tool inventory policy,
   formatter switches and duplicate lock.
 - Qwen runs full Make QA for every implementation attempt. Handoff
   observes the result without rerunning the command. Codex can run one
   final QA and build for the whole session. Explicit extra checks remain.
+- Recognize successful stdout-only results from Qwen Code 0.30.6.
+  Refuse missing, stale, late and contradictory evidence.
 - Keep the selected checkout when an ancestor contains Qwen configuration.
   Use normal client settings by default. Preserve native disabled tools
   in opt-in temporary homes.
