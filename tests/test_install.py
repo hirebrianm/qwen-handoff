@@ -109,6 +109,50 @@ class InstallTest(unittest.TestCase):
     def manifest(self, root=None):
         return json.loads((root or self.dest).joinpath(MANIFEST).read_text())
 
+    def test_preview_checks_and_describes_staging_and_recovery(self):
+        for action in ("install", "upgrade", "rollback"):
+            argv = [action, "--dest", str(self.dest)]
+            self.stage.mkdir()
+            (self.stage / "foreign").touch()
+            self.assertNotEqual(self.run_cli(argv)[0], 0)
+            self.assertTrue((self.stage / "foreign").exists())
+            shutil.rmtree(self.stage)
+            if not self.dest.exists():
+                self.apply_install()
+                os.rename(self.dest, self.stage)
+            else:
+                shutil.copytree(self.dest, self.stage)
+            code, out, _ = self.run_cli(argv)
+            self.assertEqual(code, 0)
+            self.assertIn("would remove verified leftover", out)
+            self.assertTrue((self.stage / MANIFEST).exists())
+            self.assertEqual(self.run_cli([*argv, "--apply"])[0], 0)
+            self.assertFalse(self.stage.exists())
+            if action == "upgrade":
+                self.assertIn("present, unverified", self.run_cli(["status", "--dest", str(self.dest)])[1])
+
+    def test_traversal_error_preserves_every_file(self):
+        def snapshot():
+            return {p: p.read_bytes() for p in self.home.rglob("*") if p.is_file()}
+
+        self.apply_install()
+        scan = os.scandir
+        for action in ("status", "upgrade", "uninstall", "rollback"):
+            if action == "rollback":
+                self.assertEqual(self.run_cli(["upgrade", "--dest", str(self.dest), "--apply"])[0], 0)
+            target = self.backup if action == "rollback" else self.dest
+
+            def incomplete(path, target=target):
+                if path == target / "scripts" or path == str(target / "scripts"):
+                    raise OSError("injected incomplete traversal")
+                return scan(path)
+
+            before = snapshot()
+            with patch.object(os, "scandir", incomplete):
+                args = [] if action == "status" else ["--apply"]
+                self.assertNotEqual(self.run_cli([action, "--dest", str(self.dest), *args])[0], 0)
+            self.assertEqual(snapshot(), before)
+
     def test_version_flag_prints_skill_version(self):
         code, out, err = self.run_cli(["--version"])
         self.assertEqual((code, err), (0, ""))

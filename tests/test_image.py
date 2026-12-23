@@ -74,7 +74,7 @@ class LifecycleTest(unittest.TestCase):
             image.key(self.root, "incompatible")
 
     def test_build_once_and_reuse_after_approval(self):
-        for env in ({}, {"CI_PIPELINE_SOURCE": "merge_request_event", "CI_COMMIT_BRANCH": ""}):
+        for env in ({}, {"CI_PIPELINE_SOURCE": "schedule"}):
             with patch.object(image, "get", side_effect=[self.approved, TOKEN, (200, MANIFEST)]) as get:
                 self.assertEqual(image.resolve(ENV | env, self.key), DIGEST)
                 self.assertTrue(
@@ -87,10 +87,27 @@ class LifecycleTest(unittest.TestCase):
                 self.assertEqual(get.call_args_list[2].args[1]["Authorization"], "Bearer fixture-token")
         self.assertEqual(self.resolve([(404, b"")]), "build")
         self.assertEqual(self.resolve([self.approved, TOKEN, MISSING]), "build")
-        self.assertEqual(self.resolve([(200, b'{"key":"old"}')]), "build")
+        record = json.loads(self.approved[1])
+        for stale in (dict(record, key="a" * 64), dict(record, project="78")):
+            self.assertEqual(self.resolve([(200, json.dumps(stale).encode())]), "build")
+        for bad in (
+            None,
+            {},
+            {"key": "old"},
+            dict(record, key="old"),
+            dict(record, digest=None),
+            dict(record, key="a" * 64, digest=None),
+            dict(record, project=77),
+            dict(record, extra=""),
+        ):
+            with self.assertRaises(ValueError):
+                self.resolve([(200, json.dumps(bad).encode())])
+        with self.assertRaises(ValueError):
+            self.resolve([(200, b'{"key":"old",' + self.approved[1][1:])])
         for source in ("web", "schedule"):
             self.assertEqual(self.resolve([], CI_PIPELINE_SOURCE=source, QA_IMAGE_ACTION="refresh"), "build")
-        self.assertEqual(self.resolve([], QA_IMAGE_ACTION="bootstrap"), "bootstrap")
+        with self.assertRaises(ValueError):
+            self.resolve([], QA_IMAGE_ACTION="bootstrap")
 
     def test_untrusted_never_publishes(self):
         for changes in (
@@ -100,9 +117,10 @@ class LifecycleTest(unittest.TestCase):
             dict(CI_COMMIT_BRANCH=""),
             dict(CI_PIPELINE_SOURCE="api"),
         ):
-            for replies in ([(404, b"")], [image.Unavailable("denied")], [self.approved, TOKEN, MISSING]):
-                self.assertEqual(self.resolve(replies, QA_IMAGE_ACTION="refresh", **changes), "bootstrap")
-        self.assertEqual(self.resolve([], CI_COMMIT_BRANCH="other", CI_REGISTRY=""), "bootstrap")
+            with self.assertRaises(ValueError):
+                self.resolve([], QA_IMAGE_ACTION="refresh", **changes)
+        with self.assertRaises(image.Unavailable):
+            self.resolve([], CI_REGISTRY="")
 
     def test_service_errors_and_invalid_digest_never_mean_missing(self):
         for status in (301, 401, 403, 429, 500):
@@ -150,16 +168,10 @@ class LifecycleTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 image.main("select", ENV)
 
-    def test_bootstrap_child_and_injection_rejection(self):
-        child = image.child(ENV | {"CI_MERGE_REQUEST_DIFF_BASE_SHA": "a" * 40}, BASE, None)["qa"]
-        self.assertEqual(child["image"], BASE)
-        self.assertEqual(child["variables"]["QA_BASE"], "a" * 40)
-        self.assertEqual(child["script"][-2:], ["make install-tools", "make qa"])
-        for args in (
-            (ENV, BASE, "edge"),
-            (ENV, "python:latest", None),
-            (ENV | {"CI_COMMIT_BEFORE_SHA": "$CI_JOB_TOKEN"}, BASE, None),
-        ):
+    def test_only_verified_digest_child_and_injection_rejection(self):
+        child = image.child(ENV, DIGEST)["qa"]
+        self.assertEqual(child["variables"]["QA_BASE"], "1" * 40)
+        for args in ((ENV, "edge"), (ENV, None), (ENV | {"CI_COMMIT_BEFORE_SHA": "$CI_JOB_TOKEN"}, DIGEST)):
             with self.assertRaises(ValueError):
                 image.child(*args)
 

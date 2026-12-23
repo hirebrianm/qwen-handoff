@@ -44,7 +44,13 @@ in its script. Use the recovery procedure below.
    evidence from the last successful default pipeline's `select-qa` job via the
    [artifact API](https://docs.gitlab.com/api/job_artifacts/#download-a-single-artifact-file-by-reference-name).
    Normal direct QA needs no API call or artifact. Missing approval (404) requests
-   a build. For a known digest only registry NAME_UNKNOWN or MANIFEST_UNKNOWN
+   a build, as does a valid record for another project or input key.
+   The record requires exactly three unique string fields, a decimal
+   positive `project`, a 64-character lowercase hexadecimal `key` and
+   a `digest` with `sha256:` followed by 64 lowercase hex characters.
+   A null digest or malformed stale record stops resolution. Bootstrap
+   runs directly, outside the protected maintenance resolver and selector.
+   For a known digest only registry NAME_UNKNOWN or MANIFEST_UNKNOWN
    on a 404 indicates absence. Permission, TLS, network, malformed evidence
    and digest errors stop trusted publication.
 2. The [serialized publisher](../.gitlab/qa-builder.yml) uses only the
@@ -151,8 +157,8 @@ copy them into a build context or disable verification.
    in the pull reference exactly, omitting the port when absent. Allow trust
    for the token service too. A job variable cannot repair a daemon pull.
 
-Check the resolver's publisher status and configured root names first. A
-reader missing a protected variable can still use public or Runner roots.
+Check the protected maintenance job and configured root names first.
+Bootstrap runs directly and never calls the resolver.
 A failed direct pull stops the job. Use the explicit bootstrap procedure
 below. Trusted publication fails on transport, trust or access errors.
 Check the failing job and service before changing any settings.

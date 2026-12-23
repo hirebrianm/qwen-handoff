@@ -139,9 +139,9 @@ class HTTPSFixture(unittest.TestCase):
                 future.result(timeout=6)
 
     def test_distinct_authorities_and_warm_digest(self):
-        record = json.dumps(dict(key="current", project="77", digest=DIGEST)).encode()
+        record = json.dumps(dict(key="c" * 64, project="77", digest=DIGEST)).encode()
         with self.endpoints((self.gitlab, record), (self.gitlab, TOKEN[1]), (self.registry, MANIFEST)) as got:
-            self.assertEqual(image.resolve(self.env, "current"), DIGEST)
+            self.assertEqual(image.resolve(self.env, "c" * 64), DIGEST)
         self.assertEqual(len(got), 3)
         self.assertIn(b"JOB-TOKEN:", got[0])
         self.assertIn(b"Authorization: Basic ", got[1])
@@ -178,17 +178,14 @@ class HTTPSFixture(unittest.TestCase):
             image.approval(self.env | dict(CI_API_V4_URL="https://other.example.invalid"), "key")
         self.assertFalse(got)
 
-    def test_missing_registry_ca_fails_publisher_and_readers_bootstrap(self):
-        record = json.dumps(dict(key="current", project="77", digest=DIGEST)).encode()
+    def test_missing_registry_ca_fails_publisher_and_rejects_readers(self):
+        record = json.dumps(dict(key="c" * 64, project="77", digest=DIGEST)).encode()
         env = ENV | dict(CI_SERVER_TLS_CA_FILE=str(self.gitlab))
         responses = [(self.gitlab, record), (self.gitlab, TOKEN[1]), (self.registry, MANIFEST)]
         with self.endpoints(*responses), self.assertRaisesRegex(image.Unavailable, "registry manifest: TLS"):
-            image.resolve(env, "current")
-        with self.endpoints(*responses), contextlib.redirect_stdout(io.StringIO()) as output:
-            self.assertEqual(image.resolve(env | dict(CI_COMMIT_BRANCH="feature"), "current"), "bootstrap")
-        self.assertIn("issuer", output.getvalue())
-        self.assertNotIn("fixture", output.getvalue())
-        self.assertNotIn(str(self.directory), output.getvalue())
+            image.resolve(env, "c" * 64)
+        with self.assertRaisesRegex(ValueError, "protected maintenance"):
+            image.resolve(env | dict(CI_COMMIT_BRANCH="feature"), "c" * 64)
 
     def test_invalid_files_refused_even_before_refresh(self):
         link = self.directory / "link"
@@ -204,7 +201,7 @@ class HTTPSFixture(unittest.TestCase):
                 CI_PIPELINE_SOURCE="web", QA_IMAGE_ACTION="refresh", QA_REGISTRY_CA_FILE=str(path)
             )
             with self.subTest(path=path), self.assertRaisesRegex(image.Unavailable, "QA_REGISTRY_CA_FILE"):
-                image.resolve(env, "current")
+                image.resolve(env, "c" * 64)
 
     def test_expired_server_rejected_before_http(self):
         ca = issue(self.directory, "expired", "ci.example.invalid", expired=True)

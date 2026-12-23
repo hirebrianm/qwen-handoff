@@ -50,7 +50,11 @@ python3 -I -B install.py status --dest "$DEST"
 ```
 
 Omit `--apply` to preview every mutation. A preview checks prerequisites
-but cannot guarantee filesystem operations will succeed. Installation
+and reports planned cleanup of verified leftover staging trees during
+install, upgrade or rollback. Unrecognized staging or an incomplete tree
+scan stops that operation. A preview cannot predict later filesystem errors.
+Status verifies the active tree and labels a present backup unverified.
+Use rollback preview to check recovery before relying on it. Installation
 copies an explicit set of skill files with a private SHA-256 manifest.
 Invoke scripts with `python3 -I -B` to avoid creating bytecode in the tree.
 The manifest checks local consistency. It cannot establish provenance. The operator must trust
@@ -104,7 +108,9 @@ missing entries and unexpected contents.
 
 3. Keep one registration. Start a fresh Codex conversation, confirm
    the version and review the [client and profile changes](configuration.md#native-permissions-and-migration).
-   Test native editing and full QA with a disposable project first.
+   Retired private routes require explicit migration. Do not drop their
+   settings until the operator has verified the intended native account,
+   endpoint, hooks and permissions. Rehearse first in a disposable home.
 4. To return to RC5, stop workers. Preview `rollback` using RC6's installer,
    then repeat with `--apply` and verify `status`. Restore the matching
    private profile copies if you changed them. Restart discovery.

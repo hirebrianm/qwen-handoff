@@ -138,13 +138,29 @@ def approval(env, identifier):
         print("No prior default-branch approval available")
         return None
     require(status, "approval API")
-    record = json.loads(body)
+    record = approval_record(body)
     if record["key"] != identifier or record["project"] != project:
         return None
-    digest = record["digest"]
-    if digest is not None and not DIGEST.fullmatch(digest):
-        raise ValueError("invalid approved digest")
-    return digest
+    return record["digest"]
+
+
+def approval_record(body):
+    def unique(fields):
+        if len(dict(fields)) != len(fields):
+            raise ValueError("duplicate approval field")
+        return dict(fields)
+
+    record = json.loads(body, object_pairs_hook=unique)
+    if (
+        not isinstance(record, dict)
+        or set(record) != {"key", "project", "digest"}
+        or not all(isinstance(value, str) for value in record.values())
+        or not re.fullmatch("[a-f0-9]{64}", record["key"])
+        or not re.fullmatch("[1-9][0-9]*", record["project"])
+        or not DIGEST.fullmatch(record["digest"])
+    ):
+        raise ValueError("invalid QA approval record")
+    return record
 
 
 def manifest(env, digest):
@@ -186,60 +202,35 @@ def manifest(env, digest):
 
 
 def resolve(env, identifier):
-    trusted = publisher(env)
-    action = env.get("QA_IMAGE_ACTION", "auto")
-    if action == "bootstrap":
-        return "bootstrap"
+    if not publisher(env) or env.get("QA_IMAGE_ACTION") == "bootstrap":
+        raise ValueError("image resolution requires protected maintenance")
     if not all(
         env.get(name)
         for name in ("CI_REGISTRY_IMAGE", "CI_REGISTRY", "CI_REGISTRY_USER", "CI_REGISTRY_PASSWORD")
     ):
-        if trusted:
-            raise Unavailable("project registry or job credentials unavailable")
-        return "bootstrap"
-    # Validate configured trust before either a first build or a forced rebuild.
-    if trusted:
-        tls_context(env, registry=True)
-    if trusted and action == "refresh" and env["CI_PIPELINE_SOURCE"] in ("web", "schedule"):
+        raise Unavailable("project registry or job credentials unavailable")
+    tls_context(env, registry=True)
+    if env.get("QA_IMAGE_ACTION") == "refresh" and env["CI_PIPELINE_SOURCE"] in ("web", "schedule"):
         return "build"
-    try:
-        digest = approval(env, identifier)
-        if digest and manifest(env, digest):
-            return digest
-        if digest:
-            print("Registry reports the approved manifest missing")
-    except Unavailable as error:
-        if trusted:
-            raise
-        print(f"Read unavailable ({error}), using bootstrap")
-    return "build" if trusted else "bootstrap"
+    digest = approval(env, identifier)
+    if digest and manifest(env, digest):
+        return digest
+    if digest:
+        print("Registry reports the approved manifest missing")
+    return "build"
 
 
-def child(env, base, digest):
+def child(env, digest):
     before = env.get("CI_MERGE_REQUEST_DIFF_BASE_SHA") or env.get("CI_COMMIT_BEFORE_SHA") or "0" * 40
     if not re.fullmatch("[a-f0-9]{40}|[a-f0-9]{64}", before):
         raise ValueError("invalid comparison base")
     scripts = [
         "unset CI_REGISTRY_PASSWORD CI_JOB_TOKEN CI_REPOSITORY_URL CI_SERVER_TLS_CA_FILE QA_REGISTRY_CA_FILE"
     ]
-    if digest:
-        if not DIGEST.fullmatch(digest):
-            raise ValueError("invalid QA digest")
-        image = "$CI_REGISTRY_IMAGE/qa@" + digest
-        scripts.append("export QA_ENV=/opt/qh-tools")
-    else:
-        if not re.fullmatch(r"python:[a-z0-9.-]+@sha256:[0-9a-f]{64}", base):
-            raise ValueError("invalid bootstrap base")
-        image = base
-        scripts.extend(
-            [
-                "apt-get update",
-                "DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends git make openssl ripgrep tzdata",
-                'QA_ENV="$(mktemp -d)/tools"',
-                "export QA_ENV",
-                "make install-tools",
-            ]
-        )
+    if not isinstance(digest, str) or not DIGEST.fullmatch(digest):
+        raise ValueError("invalid QA digest")
+    image = "$CI_REGISTRY_IMAGE/qa@" + digest
+    scripts.append("export QA_ENV=/opt/qh-tools")
     return {
         "qa": {
             "image": image,
@@ -279,7 +270,7 @@ def main(mode, env, *arguments):
     machine = {"x86_64": "amd64", "aarch64": "arm64", "arm64": "arm64"}[platform.machine()]
     identifier = key(root, machine)
     if mode == "propose":
-        record = json.loads(Path("qa-image.json").read_text())
+        record = approval_record(Path("qa-image.json").read_bytes())
         if not publisher(env) or record["project"] != env["CI_PROJECT_ID"] or record["key"] != identifier:
             raise ValueError("incompatible maintenance candidate")
         source = Path(".gitlab-ci.yml").read_text()
@@ -294,23 +285,20 @@ def main(mode, env, *arguments):
     if mode == "resolve":
         sources = [name for name in (SERVER_CA, REGISTRY_CA) if name in env]
         print("Configured TLS roots: system", *sources)
-        print("Protected default publisher" if publisher(env) else "Read-only image resolution")
         decision = resolve(env, identifier)
         plan.write_text(identifier + " " + machine + " " + decision + "\n")
         print("Using approved digest" if DIGEST.fullmatch(decision) else decision)
         return
     expected, arch, decision = plan.read_text().split()
-    if mode != "select" or identifier != expected or machine != arch:
+    if not publisher(env) or mode != "select" or identifier != expected or machine != arch:
         raise ValueError("QA plan changed or incompatible runner")
     if decision == "build":
-        if not publisher(env):
-            raise ValueError("publication restricted to protected default branch")
         digest = Path("qa-digest.txt").read_text().strip()
         if not DIGEST.fullmatch(digest) or not manifest(env, digest):
             raise ValueError("published image not verified")
     else:
-        digest = None if decision == "bootstrap" else decision
-    config = child(env, Path("Dockerfile.qa").read_text().splitlines()[0].removeprefix("FROM "), digest)
+        digest = decision
+    config = child(env, digest)
     record = {"key": identifier, "project": env["CI_PROJECT_ID"], "digest": digest}
     Path("qa-image.json").write_text(json.dumps(record))
     Path("qa-child.yml").write_text(json.dumps(config))

@@ -188,6 +188,10 @@ def load_manifest(root):
     return data
 
 
+def scan_failure(error):
+    raise error
+
+
 def verify_tree(root, *, saved=False):
     if root.is_symlink() or not root.is_dir():
         refuse(f"not a recognized {PRODUCT} tree: {root}")
@@ -197,17 +201,19 @@ def verify_tree(root, *, saved=False):
     files = manifest["files"]
     expected = {str(Path(n).parent) for n in files} - {"."}
     found = set()
-    for dirpath, dirnames, filenames in os.walk(root, followlinks=False):
+    for dirpath, dirnames, filenames in os.walk(root, followlinks=False, onerror=scan_failure):
         base = Path(dirpath)
         rel = base.relative_to(root).as_posix()
-        if rel != "." and rel not in expected:
-            refuse(f"unexpected directory in tree: {rel}")
         info = base.lstat()
         if not stat.S_ISDIR(info.st_mode) or info.st_mode & 0o077 or info.st_uid != os.geteuid():
             refuse(f"tree directories must be owned and owner-only: {rel}")
         for name in dirnames + filenames:
             if (base / name).is_symlink():
                 refuse(f"symlink in tree refused: {(base / name).relative_to(root)}")
+        for name in dirnames:
+            directory = (base / name).relative_to(root).as_posix()
+            if directory not in expected:
+                refuse(f"unexpected directory in tree: {directory}")
         for name in filenames:
             path = base / name
             rel = path.relative_to(root).as_posix()
@@ -291,13 +297,17 @@ def backup_state(backup):
     return backup
 
 
-def clear_stage(stage):
+def clear_stage(stage, apply):
     """Drop a leftover staging tree once it is a recognized install."""
     if not stage.exists() and not stage.is_symlink():
         return
     if stage.is_symlink() or not stage.is_dir():
         refuse(f"staging path is not a directory: {stage}")
-    purge(stage)
+    if apply:
+        purge(stage)
+    else:
+        verify_tree(stage)
+        print(f"would remove verified leftover staging tree {stage}")
 
 
 def do_install(dest, apply):
@@ -305,12 +315,10 @@ def do_install(dest, apply):
         refuse(f"destination already exists: {dest} (use upgrade)")
     hashes = check_source()
     stage = dest.parent / STAGING
+    clear_stage(stage, apply)
     if not apply:
         print(f"would install {len(FILES)} files into {dest}")
         return
-    # Refuse or drop a leftover staging tree first so discard() below only
-    # ever touches a staging path this invocation created itself.
-    clear_stage(stage)
     stage.mkdir(mode=DIR_MODE)
     try:
         write_tree(stage, hashes)
@@ -330,10 +338,10 @@ def do_upgrade(dest, apply):
     backup, stage = dest.parent / BACKUP, dest.parent / STAGING
     if backup.exists() or backup.is_symlink():
         refuse(f"refusing to clobber existing backup: {backup}")
+    clear_stage(stage, apply)
     if not apply:
         print(f"would stage a verified upgrade of {dest} and keep {backup}")
         return
-    clear_stage(stage)
     stage.mkdir(mode=DIR_MODE)
     try:
         write_tree(stage, hashes)
@@ -361,10 +369,6 @@ def do_upgrade(dest, apply):
 def do_rollback(dest, apply):
     backup = backup_state(dest.parent / BACKUP)
     stage = dest.parent / STAGING
-    if stage.exists() or stage.is_symlink():
-        if stage.is_symlink() or not stage.is_dir():
-            refuse(f"staging path is not a directory: {stage}")
-        verify_tree(stage)
     if dest.exists() or dest.is_symlink():
         if not dest.is_dir() or dest.is_symlink():
             refuse(f"existing destination is not a directory: {dest}")
@@ -375,11 +379,12 @@ def do_rollback(dest, apply):
         verify_tree(backup, saved=renamed_saved)
     except (OSError, SystemExit):
         refuse(f"rollback failed; backup failed verification: {backup}")
+    clear_stage(stage, apply)
     if not apply:
+        if dest.exists():
+            print(f"would remove the replaced installation after restoring {backup}")
         print(f"would restore {backup} to {dest}")
         return
-    if stage.exists():
-        purge(stage)
     if dest.exists():
         os.rename(dest, stage)
     try:
@@ -422,7 +427,7 @@ def do_status(dest):
     else:
         state = "not installed"
     backup = dest.parent / BACKUP
-    print(f"{dest}: {state}; backup: {'available' if backup.exists() else 'none'}")
+    print(f"{dest}: {state}; backup: {'present, unverified' if os.path.lexists(backup) else 'none'}")
     return 0
 
 

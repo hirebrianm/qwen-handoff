@@ -84,12 +84,11 @@ def pipeline():
         sys.exit("Direct QA requires a literal digest")
     if direct["script"][-1] != "make qa" or parent["bootstrap-qa"]["image"] != base:
         sys.exit("Unexpected direct or bootstrap job")
-    for digest in (None, "sha256:" + "a" * 64):
-        child = yaml.safe_load(json.dumps(image.child({}, base, digest)))["qa"]
-        expanded = string.Template(child["image"]).substitute(CI_REGISTRY_IMAGE=registry)
-        expected = registry + "/qa@" + digest if digest else base
-        if expanded != expected or child["script"][-1] != "make qa":
-            sys.exit("Unexpected child image or QA command")
+    digest = "sha256:" + "a" * 64
+    child = yaml.safe_load(json.dumps(image.child({}, digest)))["qa"]
+    expanded = string.Template(child["image"]).substitute(CI_REGISTRY_IMAGE=registry)
+    if expanded != registry + "/qa@" + digest or child["script"][-1] != "make qa":
+        sys.exit("Unexpected child image or QA command")
     print("QA routes, job ordering, child selection and simulated image expansion passed")
 
 
