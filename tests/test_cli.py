@@ -185,6 +185,10 @@ class RunnerTest(unittest.TestCase):
         (self.repo / "scenario").write_text(scenario)
         sub = self.repo / "nested"
         sub.mkdir(exist_ok=True)
+        # Budget for covered worker startup and QA separately for each part.
+        # Keep the tighter bound for tests of cancellation and validation deadlines.
+        timing_probe = scenario in ("stop", "cancel") or "--check-timeout" in args
+        parts = 1 + args.count("--next")
         process = subprocess.run(
             [
                 sys.executable,
@@ -214,7 +218,7 @@ class RunnerTest(unittest.TestCase):
             env=self.env,
             text=True,
             capture_output=True,
-            timeout=8,
+            timeout=8 if timing_probe else 30 * parts,
         )
         self.assertEqual(process.returncode, code, process.stderr + process.stdout)
         if not process.stdout:
