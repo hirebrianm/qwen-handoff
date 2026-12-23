@@ -55,8 +55,9 @@ entry points and simple literal includes for changes. Add other [validation inpu
 to `protect`, including ignored files that determine whether QA passes.
 Ordinary ignored build output can stay in the project.
 
-A successful native command yields `qa_evidence=command_only`. A dry run
-can look identical. Check the project's execution safeguards and actual
+A fresh native Make QA success can yield `qa_evidence=command_only` at
+review. Wait for edits to finish before QA. A dry run can look identical.
+Check the project's execution safeguards and actual
 test evidence before acceptance. See [what the result means](docs/validation.md).
 
 Keep your working local or hosted Qwen setup only after reviewing its

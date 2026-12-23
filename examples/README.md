@@ -33,7 +33,8 @@ source and belongs to the developer. Never grant it as a general check.
 Python includes Ruff security checks. Go uses vet and reports test coverage.
 Both guard an explicit GNU Make `qa` goal at parse time.
 Check that `MAKEFLAGS=-n make qa` fails before any recipes and that
-normal `make qa` runs the tests. Review [limitations](../docs/validation.md).
+normal `make qa` runs the tests. Finish formatting before the final QA
+call and repeat QA after any edit. Review [limitations](../docs/validation.md).
 Neither toy project ships Markdown. Add documentation lint when needed.
 
 In a throwaway copy try adding spaces inside the test call, an unused

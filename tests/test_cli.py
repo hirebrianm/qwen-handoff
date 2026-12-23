@@ -54,7 +54,7 @@ if Path("scenario").read_text() in ("analysis","late","overlap","cancel","duplic
         Path("stray").touch()
     print(event_line(dict(type="result",subtype="success",is_error=False,terminal_reason="completed",structured_result=dict(status="ready",summary="reviewed"))))
     sys.exit(0)
-if Path("scenario").read_text() not in ("native","edit-late","write-late"):
+if Path("scenario").read_text() not in ("native","edit-late","write-late","recover-edit"):
     Path("worker.json").write_text(json.dumps(args))
     Path("worker-env.json").write_text(json.dumps(
         {key: os.environ.get(key) for key in ("QWEN_WORK_DIR", "TMPDIR", "TMP", "TEMP",
@@ -88,7 +88,7 @@ def run_qa(target="qa", expected_failure=None):
     tid=uuid.uuid4().hex
     request=dict(type="tool_use",id=tid,name="run_shell_command",input=dict(command="make "+target))
     print(event_line(dict(type="assistant",message=dict(content=[request]))),flush=True)
-    p=subprocess.run(["make",target],capture_output=True,text=True)
+    p=subprocess.run(["make",target],capture_output=True,text=True,timeout=10)
     if expected_failure:
         assert p.returncode and expected_failure in p.stdout+p.stderr
     result=dict(type="tool_result",tool_use_id=tid,is_error=bool(p.returncode),content="Exit Code: "+str(p.returncode))
@@ -123,20 +123,37 @@ if status.startswith("buffer-"):
     import io
     # Hold the entire sequence until the edit lands. The supervisor's first
     # post-QA scan will see the delivered bytes regardless of scheduling.
-    use=dict(type="tool_use",id="w",name="edit",input={"file_path":"example.py"})
+    use=dict(type="tool_use",id="w",name="edit",input={"file_path":str(Path("example.py").resolve()),
+             "old_string":"value = 2","new_string":"delivered"})
     answer=dict(type="tool_result",tool_use_id="w",is_error=False,content="done")
     buffer=io.StringIO()
     with contextlib.redirect_stdout(buffer):
-        if status in ("buffer-foreign","buffer-pending","buffer-fresh"):
+        if status in ("buffer-foreign","buffer-pending","buffer-fresh","buffer-close","buffer-before"):
             print(event_line(dict(type="assistant",message=dict(content=[use]))))
+        if status=="buffer-close":
+            print(event_line(dict(type="user",message=dict(content=[dict(type="tool_result",tool_use_id="w")]))))
+        if status=="buffer-before":
+            Path("example.py").write_text("delivered\\n")
+            print(event_line(dict(type="user",message=dict(content=[answer]))))
         if status=="buffer-foreign":
             print(json.dumps(dict(type="user",session_id="other",parent_tool_use_id="p",
                                   message=dict(content=[answer]))))
         run_qa()
+        # The bounded Make subprocess has signaled completion. Hold all
+        # events until the recipe's external record and the edit both exist.
+        assert Path("../reads").read_bytes()==Path("example.py").read_bytes()
+        if status in ("buffer-outer","buffer-kind","buffer-padded","buffer-blank"):
+            if status=="buffer-padded": use["name"]="edit "
+            if status=="buffer-blank": use["name"]="  "
+            envelope=dict(type="assistant",message=dict(role="assistant",content=[use]))
+            if status=="buffer-outer": del envelope["type"]
+            if status=="buffer-kind": envelope["type"]="unknown"
+            print(event_line(envelope))
+            print(event_line(dict(type="user",message=dict(role="user",content=[answer]))))
         if status=="buffer-malformed":
             del use["type"]
             print(event_line(dict(type="assistant",message=dict(content=[use]))))
-        if status!="buffer-normal":
+        if status not in ("buffer-normal","buffer-before"):
             Path("example.py").write_text("delivered\\n")
         if status in ("buffer-pending","buffer-fresh","buffer-malformed"):
             print(event_line(dict(type="user",message=dict(content=[answer]))))
@@ -176,7 +193,7 @@ if status in ("fast","both"):
 if status=="separate-lint":
     run_qa("lint")
     run_qa()
-if status in ("qa","both","missing-inventory","late-result","conflicting-results"):
+if status in ("qa","both","missing-inventory","late-result","conflicting-results","recover-edit"):
     run_qa()
 if status in ("child-buffered","delayed"):
     run_qa()
@@ -419,10 +436,22 @@ class RunnerTest(unittest.TestCase):
             "qa:\n\t@while read line; do echo $$line; done < example.py >> ../reads\n"
         )
         reads = self.repo.parent / "reads"
-        for case in ("foreign", "malformed", "pending", "fresh", "normal"):
+        for case in (
+            "foreign",
+            "malformed",
+            "pending",
+            "fresh",
+            "normal",
+            "before",
+            "outer",
+            "kind",
+            "padded",
+            "blank",
+            "close",
+        ):
             with self.subTest(case=case):
                 reads.write_bytes(b"")
-                accepted = case in ("fresh", "normal")
+                accepted = case in ("fresh", "normal", "before")
                 event = self.invoke(
                     *self.model, "--check", "make qa", scenario="buffer-" + case, code=0 if accepted else 1
                 )
@@ -430,12 +459,20 @@ class RunnerTest(unittest.TestCase):
                 status = json.loads((folder / "status.json").read_text())
                 attempt = json.loads((folder / "pass-1-1.json").read_text())
                 self.assertEqual(event, dict(status, event="review" if accepted else "attention"))
-                expected = b"value = 2\n" + (b"delivered\n" if case == "fresh" else b"")
+                expected = b"delivered\n" if case == "before" else b"value = 2\n"
+                if case == "fresh":
+                    expected += b"delivered\n"
                 self.assertEqual(reads.read_bytes(), expected)
+                self.assertEqual(event["repairs"], 0)
+                self.assertEqual(event["checks_passed"], 0)
+                self.assertEqual(attempt["commands"], [])
+                self.assertNotIn("permission_issue", event)
                 self.assertEqual(
                     self.edit.read_bytes(), b"value = 2\n" if case == "normal" else b"delivered\n"
                 )
                 if accepted:
+                    self.assertEqual(event["tool_requests"]["run_shell_command"], expected.count(b"\n"))
+                    self.assertEqual(event["developer_qa_runs"], 1)
                     self.assertEqual(event["qa_evidence"], "command_only")
                     self.assertEqual(attempt["outcome"], "developer_command_succeeded")
                     self.assertTrue(expected.endswith(self.edit.read_bytes()))
@@ -443,6 +480,16 @@ class RunnerTest(unittest.TestCase):
                     self.assertNotIn("qa_evidence", status)
                     self.assertEqual(attempt["outcome"], "interrupted")
                     self.assertNotIn("review", [row["event"] for row in self.events])
+                    self.assertNotEqual(reads.read_bytes(), self.edit.read_bytes())
+                    if case == "close":
+                        recovered = self.invoke(
+                            *self.model, "--check", "make qa", "--kind", "recovery", scenario="recover-edit"
+                        )
+                        self.assertEqual(recovered["qa_evidence"], "command_only")
+                        self.assertEqual(recovered["developer_qa_runs"], 1)
+                        self.assertEqual(recovered["repairs"], 0)
+                        self.assertEqual(self.edit.read_bytes(), b"delivered\n")
+                        self.assertEqual(reads.read_bytes(), b"value = 2\ndelivered\n")
 
     def test_offline_environment(self):
         self.assertIsNone(shutil.which("qwen"))

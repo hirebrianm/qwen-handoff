@@ -523,6 +523,94 @@ class CompletionDefectTest(TelemetryFixture):
         _, error, _ = self.run_batch(self.worker(lines), self.batch_args())
         self.assertIsNone(error)
 
+    def test_tool_slots_and_partial_starts_across_qa(self):
+        # Native partial starts precede the complete message. Only the
+        # latter supplies arguments. Forwarded text and tool data are opaque.
+        edit = dict(type="tool_use", id="w", name="edit", input=dict(file_path="x"))
+        shell = dict(type="tool_use", id="q", name="run_shell_command", input=dict(command="make qa"))
+
+        def use(block, **outer):
+            return dict(
+                type="assistant", message=dict(role="assistant", type="message", content=[block]), **outer
+            )
+
+        def start(block):
+            event = dict(type="content_block_start", index=0, content_block=dict(block, input={}))
+            return dict(type="stream_event", event=event)
+
+        def close(tid, **outer):
+            result = dict(type="tool_result", tool_use_id=tid, is_error=False, content="ok")
+            return dict(type="user", message=dict(role="user", content=[result]), **outer)
+
+        def check(records, accepted=False):
+            lines = list(map(self.line, [*records, completion()]))
+            batch, exc, out = self.run_batch(
+                self.worker(lines), self.batch_args(investigate=False, qa=["make", "qa"])
+            )
+            self.assertNotIn("permission_issue", batch.state)
+            if accepted:
+                self.assertIsNone(exc)
+                self.assertEqual(batch.state["developer_qa_runs"], 1)
+                self.assertEqual(batch.state["qa_evidence"], "command_only")
+            else:
+                self.assertIsNotNone(exc)
+                self.assertNotIn('"event": "review"', out.getvalue())
+
+        qa = [use(shell), close("q")]
+        text = dict(type="text", text=json.dumps(edit))
+        metadata = dict(type="metadata", id="m", name="trace")
+        for parent in (None, "p"):
+            for block in (
+                dict(edit, type=None),
+                dict(edit, type="other"),
+                dict(edit, name="edit\t"),
+                dict(edit, name=" "),
+                dict(edit, name=None),
+                dict(edit, input=None),
+                dict(type="other", name="edit", id="w"),
+            ):
+                record = use(block, parent_tool_use_id=parent)
+                record["message"]["content"] = [text, block, metadata]
+                with self.subTest(block=block, parent=parent):
+                    check([*qa, record, close("w", parent_tool_use_id=parent)])
+                    check([record, close("w", parent_tool_use_id=parent), *qa])
+        for record in (
+            edit,
+            dict(use(edit), type=None),
+            dict(use(edit), type="status"),
+            dict(use(edit), message=dict(role="user", content=[edit])),
+            dict(use(edit), message=dict(content=edit)),
+            dict(start(edit), type="other"),
+            dict(start(edit), event=dict(content_block=edit)),
+            dict(start(edit), event=dict(type="content_block_start", content_block=[edit])),
+            start(edit),
+            dict(type="assistant", message=dict(content=[dict(edit, id="")])),
+        ):
+            with self.subTest(record=record):
+                check([*qa, record])
+        check([start(edit), *qa, use(edit), close("w")])
+        check([use(edit), start(shell), close("w"), *qa])
+        check([use(shell), start(edit), close("q"), use(edit), close("w")])
+        check([start(edit), use(edit, parent_tool_use_id="p"), close("w", parent_tool_use_id="p"), *qa])
+        check([start(edit), use(dict(edit, name="read_file")), close("w"), *qa])
+        check([start(edit), close("w"), *qa])
+        check([start(edit), start(edit), use(edit), close("w"), *qa])
+        check([use(edit), close("w"), use(edit), close("w"), *qa])
+        check([use(edit), use(dict(edit, id="b")), close("b"), *qa, close("w")])
+        check([use(edit), use(dict(edit, id="b")), close("b"), close("w"), *qa], accepted=True)
+        check([start(edit), use(edit), close("w"), start(shell), *qa], accepted=True)
+        check(
+            [
+                *qa,
+                dict(type="user", message=dict(role="user", content=[text])),
+                use(dict(metadata, name="edit")),
+                dict(type="status", data=use(edit)),
+                use(dict(edit, name="read_file", input=edit)),
+                dict(type="stream_event", event=dict(type="tool_progress", content=edit)),
+            ],
+            accepted=True,
+        )
+
     def test_ambiguous_completion_records(self):
         first = self.line(init("local"))
         self.refuse(

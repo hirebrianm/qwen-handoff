@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Track streamed write starts through complete requests and matching
+  terminal results. Reject malformed tool envelopes and incomplete writer
+  results. Allow ordinary test counters in successful native QA output.
 - Check directory access before removing an installation or staging tree
   and before renaming managed entry points during upgrade and rollback.
 - Reject ambiguous registry responses before routing protected image builds.

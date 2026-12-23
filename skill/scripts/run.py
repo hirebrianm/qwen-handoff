@@ -73,6 +73,23 @@ def _strict_json_object(raw: bytes) -> dict | None:
     return msg if isinstance(msg, dict) else None
 
 
+def _tool_shaped(block):
+    """Look only at protocol blocks, never text, arguments or nested user data."""
+    if not isinstance(block, dict):
+        return False
+    kind = block.get("type")
+    return (
+        kind in ("tool_use", "tool_result")
+        or ("tool_use_id" in block and (not kind or "content" in block or "is_error" in block))
+        or ("input" in block and ("name" in block or "id" in block))
+        or (
+            "id" in block
+            and "name" in block
+            and (not kind or (kind != "metadata" and block["name"] in validation.WRITERS))
+        )
+    )
+
+
 class ReasoningOnly(Stop):
     def __init__(self):
         super().__init__("reasoning_only: preserve edits, reassess and narrow recovery")
@@ -322,8 +339,35 @@ class Batch:
             and session.strip()
             and (main or (child and isinstance(parent, str) and parent.strip()))
         )
+        envelope = msg.get("type")
+        event = msg.get("event")
+        if not isinstance(event, dict):
+            event = {}
+        start = event.get("content_block")
+        if event.get("type") == "content_block_start" and not isinstance(start, dict):
+            self.result_defect = True
+        elif isinstance(start, dict) and _tool_shaped(start):
+            if (
+                completed
+                or not valid_origin
+                or envelope != "stream_event"
+                or event.get("type") != "content_block_start"
+                or start.get("type") != "tool_use"
+            ):
+                self.result_defect = True
+            elif self.qa:
+                self.qa.request(start, session=session, parent=parent, partial=True)
+
         message = msg.get("message")
         blocks = message.get("content") if isinstance(message, dict) else None
+        if envelope not in ("assistant", "user"):
+            if (
+                envelope in ("tool_use", "tool_result")
+                or _tool_shaped(blocks)
+                or (isinstance(blocks, list) and any(map(_tool_shaped, blocks)))
+            ):
+                self.result_defect = True
+            return
         if not isinstance(blocks, list):
             self.result_defect = True
             return
@@ -333,12 +377,7 @@ class Batch:
                 continue
             kind = block.get("type")
             if kind not in ("tool_use", "tool_result"):
-                # Incomplete calls can otherwise hide a buffered edit after QA.
-                if (
-                    ("tool_use_id" in block and (not kind or "content" in block or "is_error" in block))
-                    or ("name" in block and "input" in block and ("id" in block or not kind))
-                    or (not kind and "id" in block and ("name" in block or "input" in block))
-                ):
+                if _tool_shaped(block):
                     self.result_defect = True
                 continue
             request = kind == "tool_use"
@@ -350,25 +389,26 @@ class Batch:
                 requested = self.active_tools.pop(key, None) if key else None
                 if issue := validation.permission_issue(block, requested):
                     self.permission_stop(issue[0], issue[1], tool_id if main else None)
-            if completed or not valid_origin or request != (msg["type"] == "assistant"):
+            if (
+                completed
+                or not valid_origin
+                or request != (envelope == "assistant")
+                or message.get("role", envelope) != envelope
+                or message.get("type", "message") != "message"
+            ):
                 self.result_defect = True
                 continue
             if request:
-                name = block.get("name")
-                if not isinstance(name, str) or not name:
-                    self.result_defect = True
-                    continue
+                matched = self.qa and self.qa.request(block, session=session, parent=parent)
+                name = block["name"] if self.qa else validation.tool_name(block)
                 if key:
                     self.active_tools[key] = name
                 if main:
                     calls = self.state.setdefault("tool_requests", {})
                     calls[name] = calls.get(name, 0) + 1
-            if not self.qa:
-                continue
-            if request:
-                if self.qa.request(block, session=session, parent=parent):
+                if matched:
                     self.publish(phase="developer QA")
-            elif self.qa.result(block, session=session, parent=parent):
+            elif self.qa and self.qa.result(block, session=session, parent=parent):
                 if self.qa.succeeded:
                     observed = self.audit()
                     if observed is not None:
@@ -512,8 +552,7 @@ class Batch:
                                 mode = msg.get("permission_mode")
                                 if isinstance(mode, str) and re.fullmatch(r"[a-zA-Z0-9_-]{1,40}", mode):
                                     self.state["client_mode"] = mode
-                            if kind in ("assistant", "user"):
-                                self.observe_tools(msg, main, child, result is not None)
+                            self.observe_tools(msg, main, child, result is not None)
                             if kind == "result":
                                 self.observe_denials(msg, main)
                                 if not child:
@@ -619,7 +658,7 @@ class Batch:
         if command:
             self.qa = validation.NativeQA(command, self.state)
             scope += f"""If full QA includes lint, run it through QA. Otherwise run required separate lint before full QA.
-After the last change use run_shell_command
+Wait for all writes to finish. After the last change use run_shell_command
 in the checkout root to run exactly {self.qa.display} in the foreground as its own command.
 Review diagnostics. Fix only in-scope failures. Rerun full QA after every change.
 A fresh successful command is required before reporting ready. A fast check cannot substitute.
@@ -674,7 +713,7 @@ Report command results and warnings. Do not infer checks ran from exit status al
             self.state["failure_category"] = "client"
             raise Stop(f"Qwen exit {code}, {validation.diagnostic(str(reason))[:80]}")
         if self.result_defect:
-            raise Stop("ambiguous completion record, preserve edits and review")
+            raise Stop("ambiguous completion or malformed tool record, preserve edits and review")
         report = result.get("structured_result")
         if (
             not isinstance(report, dict)
@@ -892,7 +931,7 @@ def main():
         "--check",
         action="append",
         default=[],
-        help="make qa requires native developer QA. Other commands run separately",
+        help="Qwen must run make qa after all writes finish. Other commands run separately",
     )
     parser.add_argument(
         "--repairs",

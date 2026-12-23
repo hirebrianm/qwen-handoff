@@ -99,8 +99,10 @@ See [host guidance](../skill/references/codex-waiting.md) for resolving a cutoff
   record gives `developer_command_succeeded` for Make alone or
   `checks_passed` when extra commands returned zero. The numeric
   `checks_passed` counts supervisor commands on that attempt only.
-  `developer_qa_runs` counts matched requests, including failed ones.
-  A request does not establish recipe execution.
+  `developer_qa_runs` counts matched full requests, including failed ones.
+  Partial starts and calls overlapping an open write cannot count.
+  A progress event can precede a later edit or malformed record. Read
+  the final outcome and verify actual recipe execution separately.
 - A `permission` event signals a native refusal, need for confirmation or
   recognized tool unavailability. A `tool unavailable` reason does not
   establish which setting or policy caused it.

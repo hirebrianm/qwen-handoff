@@ -78,7 +78,16 @@ class DeveloperQATest(unittest.TestCase):
             )
         ):
             self.request(tid=str(i))
-            self.result(str(i), error, text)
+            if error is None or text is None or isinstance(text, list):
+                with self.assertRaisesRegex(ValueError, "writer result"):
+                    self.result(str(i), error, text)
+                self.assertIn(str(i), self.qa.writers)
+                # A malformed result ends the attempt. Exercise the next
+                # case independently of that still-open write.
+                self.assertFalse(self.qa.succeeded)
+                self.qa = validation.NativeQA(["/usr/bin/make", "qa"], self.state)
+            else:
+                self.result(str(i), error, text)
             self.assertFalse(self.qa.succeeded)
 
     def test_native_stdout_only_success_and_subsequent_edit(self):
@@ -204,11 +213,101 @@ class DeveloperQATest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "reused"):
             self.request(tid="orphan")
 
+    def test_stdout_statistics_are_not_terminal_status(self):
+        samples = [
+            f"{label}: 0\n20 tests passed"
+            for label in ("Canceled", "Interrupted", "Aborted", "Timed out", "Cancelled")
+        ]
+        samples.extend(
+            (
+                "  cAnCeLlEd : 12\nPassed: 5",
+                "ABORTED:\t4\nRetries = 2",
+                "Interruptions | 3",
+                "Timed out = 9",
+                "Interrupted: 2, skipped: 4",
+                "Signal: SIGTERM reported by fixture\nall tests passed",
+                'expected "Command was cancelled by user" in stderr',
+                "example\nSignal: 15 test cases\nok",
+                "Execution Error: 0\nPassed: 4",
+            )
+        )
+        for text in samples:
+            for content in (text, [dict(type="text", text=line) for line in text.splitlines()]):
+                with self.subTest(content=content):
+                    self.assertTrue(validation.shell_success(dict(is_error=False, content=content)))
+                    self.assertFalse(validation.shell_success(dict(is_error=True, content=content)))
+
+    def test_client_termination_cannot_be_overridden_by_counts(self):
+        for text in (
+            "[Operation Cancelled] Reason: User intentionally cancelled this tool call.\nPassed: 1",
+            "Command was cancelled by user before it could complete. There was no output before it was cancelled.",
+            "Command terminated by signal: 15",
+            "Command terminated by signal: SIGTERM\nCancelled: 0",
+            "Command exited with code: 2",
+            "Signal: SIGKILL\nCancelled: 0",
+            "Directory: (root)\nOutput (stdout and stderr combined): ok\nExit Code: 0",
+            "Directory: (root)\nOutput (stdout and stderr combined): ok\nExecution Error: (none)\n"
+            "Exit Code: 2\nSignal: (none)\nProcess Group PGID: (none)",
+        ):
+            with self.subTest(text=text):
+                self.assertFalse(validation.shell_success(dict(is_error=False, content=text)))
+
+    def test_writer_terminal_shape_and_owner(self):
+        for parent in (None, "child"):
+            for fields in (
+                {},
+                {"content": "done"},
+                {"is_error": None},
+                {"is_error": 0},
+                {"is_error": "false", "content": {}},
+                *(
+                    {"is_error": False, "content": value}
+                    for value in (
+                        None,
+                        1,
+                        {},
+                        [],
+                        [{"text": "done"}],
+                        [{"type": "text", "text": 2}],
+                        [{"type": "text", "text": "done"}, None],
+                    )
+                ),
+                {"is_error": False, "content": "ok", "name": "edit", "input": {}},
+                {"is_error": False, "id": "different"},
+            ):
+                with self.subTest(parent=parent, fields=fields):
+                    qa = validation.NativeQA(["make", "qa"], {})
+                    qa.request(dict(id="w", name="edit"), session="s", parent=parent)
+                    bad = dict(type="tool_result", tool_use_id="w", **fields)
+                    with self.assertRaisesRegex(ValueError, "writer result"):
+                        qa.result(bad, session="s", parent=parent)
+                    self.assertIn("w", qa.writers)
+                    self.assertFalse(qa.succeeded)
+
+    def test_empty_and_failed_writes_settle_without_granting_qa(self):
+        for fields in (
+            dict(is_error=False),
+            dict(is_error=False, content=""),
+            dict(is_error=True, content="no match"),
+            dict(is_error=False, content=[dict(type="text", text="updated")]),
+        ):
+            with self.subTest(fields=fields):
+                qa = validation.NativeQA(["make", "qa"], {})
+                qa.request(dict(id="w", name="edit"))
+                shell = dict(name="run_shell_command", input=dict(command="make qa"))
+                self.assertFalse(qa.request(dict(shell, id="overlap")))
+                qa.result(dict(tool_use_id="w", **fields))
+                qa.result(dict(tool_use_id="overlap", content="ok", is_error=False))
+                self.assertFalse(qa.succeeded)
+                self.assertTrue(qa.request(dict(shell, id="fresh")))
+                qa.result(dict(tool_use_id="fresh", content="ok", is_error=False))
+                self.assertTrue(qa.succeeded)
+
     def test_unfinished_child_write_cannot_overlap_qa(self):
         self.qa.request({"id": "w", "name": "edit"}, parent="child")
         self.request()
         self.result()
-        self.qa.result({"tool_use_id": "w"}, parent="child")
+        self.qa.result({"tool_use_id": "w", "is_error": False}, parent="child")
         self.assertFalse(self.qa.succeeded)
         self.request(tid="fresh")
         self.result("fresh")
@@ -225,9 +324,9 @@ class DeveloperQATest(unittest.TestCase):
                 self.qa.result({"tool_use_id": "a"}, session=session, parent=parent)
         with self.assertRaisesRegex(ValueError, "missing"):
             self.qa.result({}, session="s", parent="p")
-        self.qa.result({"tool_use_id": "b"}, session="s", parent="p")
+        self.qa.result({"tool_use_id": "b", "is_error": False}, session="s", parent="p")
         self.request(tid="overlap")
-        self.qa.result({"tool_use_id": "a"}, session="s", parent="p")
+        self.qa.result({"tool_use_id": "a", "is_error": False}, session="s", parent="p")
         self.result("overlap")
         self.assertFalse(self.qa.succeeded)
         with self.assertRaisesRegex(ValueError, "duplicate"):

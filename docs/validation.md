@@ -84,19 +84,30 @@ events and completion must match it. Native QA needs a unique call ID
 and matching result with `is_error=false`. Child work cannot certify the
 parent. Child refusals still stop work. Observed edits, file or notebook
 writes and shell requests invalidate pending and completed evidence.
-Only a result matching the writer's call ID, session and parent context
-can close that write. If QA overlaps an outstanding write, run it again
-after the write finishes. Reused IDs, duplicate results, incomplete
-tool records (including a missing block type) and ambiguous completion
-require attention. Non-JSON log noise can be ignored.
+An optional streamed tool start and its full assistant request describe
+one call. A write starts at the first of those records. Only the complete
+request can supply a QA command. Wait for all writes, including child
+writes, to finish before starting QA. Closing a write later cannot make
+an overlapping command count.
+
+A writer's result must match the call ID, session and parent context and
+carry a boolean `is_error`. A failed operation can finish a write. The
+client can omit content for an empty response. When present, use text or
+a nonempty list of text blocks. Empty output alone cannot certify QA.
+Malformed tool envelopes, padded tool names, incomplete blocks, conflicting
+origins, reused IDs, duplicate results and ambiguous completion require
+attention. Inspect retained edits before a separately authorized recovery.
+The runner ignores ordinary log noise and leaves forwarded text opaque.
 
 The client can project success as plain stdout, including a literal
-`Exit Code: 2`. Test counts such as `Cancelled tests: 0` and a zero signal
-can be ordinary stdout. A native error flag still means failure.
-The observer supports text and text-block lists. A verbose
-shell envelope needs a complete successful footer with no execution
-error or signal. Empty, malformed and apparent interruption reports
-are unsafe to rely on. Output resembling a report can remain ambiguous.
+`Exit Code: 2`. Test counts such as `Cancelled: 0` followed by a pass
+count can be ordinary stdout. A native error flag always means failure.
+A verbose shell envelope needs a complete successful footer with no execution
+error or signal. Some plain output is indistinguishable from a status
+report. The runner conservatively rejects a bare `Cancelled` first line,
+a standalone `Signal: SIGTERM` line, recognizable interruption reports
+and conflicting or incomplete status fields. Quoted diagnostics and
+summary counts alone do not establish an interruption.
 The supervisor compares the observed workspace again after the worker.
 Stream buffering, unreported writes, unknown tools and transient changes
 can evade observation. Trust the client and inspect the actual changes.
