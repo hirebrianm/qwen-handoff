@@ -291,6 +291,81 @@ class MalformedEventTest(TelemetryFixture):
         self.assertEqual((batch.state["turns"], batch.state["tokens"]), (2, 42))
 
 
+class NativePermissionsTest(TelemetryFixture):
+    def test_permission_notice_without_qa_or_item(self):
+        for text in (
+            """Tool "edit" was not run: it needs the user's confirmation""",
+            'Qwen Code requires permission to use "edit", but that permission was declined.',
+            '"edit" is not listed in the active core tools allowlist',
+            'Qwen Code could not ask the user to confirm "edit" in non-interactive mode',
+            "Qwen Code requires permission to use edit, but that permission was declined.",
+            '[tool_call bridge refused] This "edit" invocation was denied by permission rules.',
+            'Tool blocked by plan mode: "edit" is not a read-only tool.',
+        ):
+            result = dict(type="tool_result", is_error=True, content=[dict(type="text", text=text)])
+            lines = [self.line(dict(type="user", message=dict(content=[result])))]
+            batch, error, out = self.run_batch(self.worker(lines), self.batch_args(investigate=True))
+            self.assertIsNotNone(error)
+            self.assertEqual(batch.state["permission_issue"]["tool"], "edit")
+            self.assertIn('"event": "permission"', out.getvalue())
+
+    def test_permission_notice_from_native_metadata_or_worker(self):
+        denied = dict(tool_name="write_file", tool_input={"file_path": str(self.home / "hidden")})
+        for denials, tool in (([denied], "write_file"), ([], "unknown")):
+            done = completion(permission_denials=denials)
+            done["structured_result"] = dict(status="blocked", summary="Permission blocked for creation")
+            batch, error, out = self.run_batch(self.worker([self.line(done)]), self.batch_args())
+            self.assertIsNotNone(error)
+            self.assertEqual(batch.state["permission_issue"]["tool"], tool)
+            self.assertNotIn("hidden", out.getvalue())
+
+    def test_refusal_stops_before_later_edit_or_ready(self):
+        refused = dict(
+            type="tool_result",
+            is_error=True,
+            content='This "edit" invocation was denied by permission rules. Matching deny rule: private-rule',
+        )
+        event = dict(type="user", message=dict(content=[refused]))
+        for first in (event, dict(event, parent_tool_use_id="child")):
+            lines = [self.line(first), self.line(edit_request()), self.line(completion())]
+            batch, error, out = self.run_batch(self.worker(lines), self.batch_args(investigate=True))
+            self.assertIsNotNone(error)
+            self.assertEqual(batch.state["permission_issue"]["tool"], "edit")
+            self.assertEqual(batch.state["checks_passed"], 0)
+            self.assertEqual(batch.state["tool_requests"], {})
+            self.assertEqual(batch.state["repairs"], 0)
+            self.assertNotIn("private-rule", out.getvalue())
+
+    def test_worker_fallback_reports_tool_without_private_arguments(self):
+        summary = "Permission blocked: edit (private-target)"
+        done = completion(structured_result=dict(status="blocked", summary=summary))
+        batch, error, out = self.run_batch(self.worker([self.line(done)]), self.batch_args())
+        self.assertIsNotNone(error)
+        self.assertEqual(batch.state["permission_issue"]["tool"], "edit")
+        self.assertNotIn("private-target", out.getvalue())
+
+    def test_ready_cannot_override_permission_fallbacks(self):
+        for done in (
+            completion(permission_denials=[{"tool_name": "write_file"}]),
+            completion(structured_result=dict(status="ready", summary="Permission blocked for edit")),
+        ):
+            batch, error, out = self.run_batch(self.worker([self.line(done)]), self.batch_args())
+            self.assertIsNotNone(error)
+            self.assertIn("permission_issue", batch.state)
+            self.assertNotIn('"event": "review"', out.getvalue())
+
+    def test_ordinary_failures_and_quoted_refusals_are_not_permission_events(self):
+        for failed, text in (
+            (True, "make: Permission denied in fixture"),
+            (False, 'This "edit" invocation was denied by permission rules.'),
+        ):
+            result = dict(type="tool_result", is_error=failed, content=text)
+            lines = [self.line(dict(type="user", message=dict(content=[result]))), self.line(completion())]
+            batch, error, _ = self.run_batch(self.worker(lines), self.batch_args())
+            self.assertIsNone(error)
+            self.assertNotIn("permission_issue", batch.state)
+
+
 class CompletionDefectTest(TelemetryFixture):
     """A malformed completion never reaches review."""
 

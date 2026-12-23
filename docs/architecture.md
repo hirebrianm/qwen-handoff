@@ -13,6 +13,9 @@ sequenceDiagram
     P-->>Q: Native diagnostics
     Q-->>H: Request and result events
     H-->>C: Item progress
+    break Recognized permission refusal
+      H-->>C: Alert immediately and stop the batch
+    end
   end
   Q-->>H: Structured result
   H->>H: Check the native result and observed files
@@ -27,7 +30,9 @@ launcher, model, project guidance and validation commands.
 [The runner](../skill/scripts/run.py) holds a checkout lock, starts one
 foreground process group and monitors streamed JSON. Each repair gets
 a fresh worker context. [Validation](validation.md) explains how Qwen handles QA.
-Codex reviews each item and can verify the combined result at session end.
+Codex immediately relays native access issues to the operator and groups
+routine updates. Codex reviews each item and can verify the combined result
+at session end.
 
 Batch records live outside the repository. Keep them private. For
 interrupted work see [diagnostics](diagnostics.md). For monitoring and

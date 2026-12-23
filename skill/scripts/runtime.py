@@ -195,12 +195,9 @@ def native_settings(path, root, isolate=False):
     raw = config._read_file(home / "settings.json", "native settings", native=True)
     if raw:
         data = config._parse(raw, "native settings")
-        for key in ("permissions", "coreTools", "excludeTools"):
+        for key in ("permissions", "tools", "coreTools", "excludeTools", "approvalMode"):
             if key in data:
                 settings[key] = data[key]
-        tools = config._fields(data.get("tools", {}), "native settings", "tools")
-        if rules := {k: tools[k] for k in ("core", "exclude", "disabled") if k in tools}:
-            settings["tools"] = rules
         security = config._fields(data.get("security", {}), "native settings", "security")
         if "folderTrust" in security:
             settings.setdefault("security", {})["folderTrust"] = security["folderTrust"]
@@ -222,6 +219,23 @@ def client_home(args, folder):
                 (qwen / "settings.json").write_bytes(args.routing)
             source = getattr(args, "worker_env", os.environ)
             env = {k: source[k] for k in ("PATH", "LANG", "LC_ALL", "TZ") if k in source}
+            for name in (
+                "SANDBOX",
+                "QWEN_SANDBOX",
+                "QWEN_SANDBOX_IMAGE",
+                "QWEN_SANDBOX_NET",
+                "QWEN_SANDBOX_PROXY_COMMAND",
+                "QWEN_CODE_TRUSTED_FOLDERS_PATH",
+                "QWEN_CODE_SYSTEM_SETTINGS_PATH",
+                "QWEN_CODE_SYSTEM_DEFAULTS_PATH",
+                "QWEN_CODE_SAFE_MODE",
+                "QWEN_CODE_DISABLE_WORKFLOWS",
+                "QWEN_CODE_DISABLE_LSP",
+                "QWEN_CODE_DISABLE_CRON",
+                "QWEN_CODE_DISABLE_ARTIFACT",
+            ):
+                if name in os.environ:
+                    env[name] = os.environ[name]
             env.update(
                 HOME=tmp,
                 QWEN_HOME=str(qwen),

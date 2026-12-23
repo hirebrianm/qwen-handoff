@@ -46,7 +46,7 @@ artifact base outside the project and Git metadata. Symlinked components
 and writable non-sticky ancestor directories are refused.
 See [client isolation](#client-isolation) for routing and temporary homes.
 
-Select a profile with `run.py BRIEF --profile NAME --read-only`. The runner never
+Select a profile with `run.py BRIEF --profile NAME --investigate`. The runner never
 discovers profiles automatically. An explicit `--model` wins over project
 then user defaults. A model is required. A profile owns the launcher and validation plan, so
 combining it with command or launcher switches is rejected. Inspection
@@ -101,17 +101,31 @@ Set `isolate_client` to true or provide `client_settings` to use a temporary
 home per attempt. A routing file selects that mode even if the flag is false.
 Use a real absolute path to owner-only [routing JSON](providers.md) outside
 the checkout. The launcher receives PATH, locale and timezone where available,
-plus temporary home, state and scratch paths. The runner carries over native
-user permission rules, core and excluded tools, `tools.disabled` and folder
-trust where supported. Verify the effective workspace settings and authentication.
-An isolated launch cannot depend on a preexisting login in the original home.
+plus temporary home, state and scratch paths. Private launches carry over
+the user's native `permissions` and `tools` objects, legacy tool and mode
+keys and folder trust settings. Review any tool commands in those settings.
+Explicit native sandbox, trust and system settings paths carry over, as do
+`QWEN_CODE_SAFE_MODE` and native switches disabling workflows, LSP, cron
+or artifacts. The temporary home does not clone the original login, hooks,
+instruction files, trust database or every environment variable. Use the
+normal home for full native discovery. Confirm the effective client setup.
 
-In a disposable project, check the exact native command under the client's
-noninteractive default mode. In Qwen Code 0.30.6, a native permission rule
-for `run_shell_command(make qa)` matched the standalone command `make qa`.
-The spelling `Bash(make qa)` alone did not enable the shell in that trial.
-Review each command and its dependencies before authorizing it. If a tool
-is disabled or a command is denied, stop and review the client settings.
+Qwen Code selects the approval mode for every assignment. A shell alias
+or a choice in another interactive session may have no effect on the
+launched executable. Inspect `client_mode` in status when the client supplies
+it. A permissive mode can allow edits and commands without confirmation.
+
+RC5 selected default mode for development and plan mode for analysis.
+RC6 retires `--read-only` and `--validate-read-only`. Old invocations fail
+before launch. Use `--investigate` to request findings. If write prevention
+is essential, arrange it in Qwen Code or the operating system first.
+Use `--validate-investigation` for explicitly approved investigation checks.
+Update old prompts and local guidance before starting a worker.
+
+Check the exact native command in a disposable project using the same
+launcher and configuration. If a tool is disabled or a command is denied,
+stop and review the client settings with the operator. Handoff never
+adds rules to make a command succeed.
 
 ## Where to put recurring decisions
 

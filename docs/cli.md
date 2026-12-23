@@ -1,6 +1,6 @@
 # CLI reference
 
-Version 0.1.0-rc.5. Run every entry point with `python3 -I -B` and an absolute
+Version 0.1.0-rc.6. Run every entry point with `python3 -I -B` and an absolute
 path so no bytecode is created in the tree. The runner is
 `skill/scripts/run.py`. The helpers are `install.py` at the repository root
 and `skill/scripts/config.py`, `assess.py` and `doctor.py` next to the
@@ -31,8 +31,8 @@ worker.
 | `--next FILE` | none | Repeatable. Next related assignment in a fresh worker context. Needs a per-part check |
 | `--final-check CMD` | none | Full Make QA belongs to Qwen. Other checks run after this invocation’s last part |
 | `--inspect-first` | off | Single part with worker edits allowed and all validation withheld. Ends as unverified attention |
-| `--read-only` | off | Single analysis without edits or developer checks |
-| `--validate-read-only` | off | Enable explicitly approved supervisor checks for analysis |
+| `--investigate` | off | Request findings under native permissions. No developer QA claim |
+| `--validate-investigation` | off | Enable explicitly approved supervisor checks for analysis |
 | `--client-settings FILE` | none | Private absolute routing file |
 | `--context-file FILE` | none | Private absolute UTF-8 facts file outside checkout, 1 to 8192 bytes |
 | `--unit LABEL` | batch directory name | Short behavioral label shared by follow-up attempts |
@@ -54,8 +54,9 @@ worker.
 | `--limit S` | unlimited | Total batch deadline in seconds |
 
 These optional fields appear in status, event JSON and pass records only.
-Implementation requests the client’s `default` approval mode, and read-only uses
-`plan`. A native denial remains effective. Keep `--unit` stable across corrections and recovery. Avoid sensitive text.
+Qwen Code chooses its approval mode for every task. The runner does
+not set tool grants, exclusions, approval mode or plan mode.
+Keep `--unit` stable across corrections and recovery. Avoid sensitive text.
 `--limit` covers preflight after argument parsing and all parts and retries.
 See [host guidance](../skill/references/codex-waiting.md) for resolving a cutoff.
 
@@ -71,10 +72,10 @@ See [host guidance](../skill/references/codex-waiting.md) for resolving a cutoff
   both lists include it. Other final checks run once per invocation.
   Codex may run a final QA and build separately at the end of a session.
   See [validation](validation.md) for developer QA and fast feedback.
-- `--inspect-first` is a single unverified pass. `--read-only` uses client
-  plan mode and checks for observed changes. Use `--validate-read-only` to
-  opt into independent checks. Neither mode authorizes project writes by
-  validation commands.
+- `--inspect-first` is a single unverified pass. `--investigate` requests
+  findings with no automatic validation. To run explicitly approved checks
+  add `--validate-investigation`. Neither option restricts Qwen's tools.
+  Review changes and require fresh developer QA for implementation work.
 - Use trusted external executables. Keep `0 < warn < idle` and positive
   limits. [Review migration](configuration.md#native-permissions-and-migration)
   before upgrading an existing project.
@@ -86,6 +87,11 @@ See [host guidance](../skill/references/codex-waiting.md) for resolving a cutoff
   in the pass record and `checks_passed=0` because the supervisor ran no
   commands. Codex still reviews the diff.
 - A completed analysis without checks returns `review` and `qa_passed=false`.
+  Review any reported changes even for an investigation.
+- A `permission` event signals a native refusal or need for confirmation.
+  Relay it promptly, even without `--item`. The event includes `permission_issue`
+  and may include `client_mode` and `permission_during_qa`. The batch stops
+  without retry. Check the final `attention` record for retained changes. See [operator guidance](diagnostics.md#permission-reports).
 - `attention` and a nonzero exit cover guard stops, timeouts, check failures,
   blocked reports, interruptions and inspection runs. Partial edits stay in
   the working tree.
@@ -99,7 +105,8 @@ example `7:42 PM CST | feature/example | #7/17 | tests finished`. The timestamp
 uses the host timezone. The branch describes the verified launch identity,
 or `detached-` plus the short commit. A branch change stops the batch.
 The host supplies the number, optional total and optional activity label.
-The runner appends the phase. A finished worker still requires independent
+The runner appends the phase. Hosts can [group events for chat](../skill/SKILL.md#report-useful-progress).
+A finished worker still requires independent
 acceptance. A stopped worker needs review of its reason and retained edits.
 
 Guard stops report `reasoning_only`, `output_limit` or

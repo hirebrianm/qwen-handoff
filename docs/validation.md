@@ -51,8 +51,9 @@ schedule another run. Other entries are separate supervisor commands.
 `checks` applies per part and `final_checks` applies per invocation.
 Keep session-end checks out of both lists. A custom wrapper is a separate
 command even if it also invokes QA. For non-Make projects the supervisor
-runs the approved argument lists. A read-only investigation has no developer
-QA requirement. Only explicitly requested read-only validation runs checks.
+runs the approved argument lists. An investigation has no developer
+QA requirement. Only explicitly requested investigation checks run. Review
+reported changes. An investigation cannot certify an implementation.
 
 ## Fast feedback and write boundaries
 

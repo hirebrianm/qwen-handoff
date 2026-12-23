@@ -14,12 +14,18 @@ implements, formats, tests and fixes changes. The project owns its checks.
 Use existing authorization throughout its scope. Setup alone does not authorize
 inference, publishing, changing client permissions or resuming stopped work.
 
-## Report each item in chat
+## Report useful progress
 
-Before launching each assignment, post a visible update in the active chat.
-Post again at review, correction, recovery, a blocker and acceptance. Give a
-short factual update before starting the next item, even during unattended
-work. A private log, a command result or a morning summary cannot replace it.
+Announce the first item. Delegate a cohesive outcome with its tests and
+documentation. Aim for 15 to 40 minutes of useful work when practical.
+Finish short tasks promptly. Keep routine QA, retries and review steps
+private. Combine acceptance with the next launch. Group short items in
+one update with their numbers, outcomes and the accepted count. Keep
+overnight work visible too. Follow the user's preferred cadence.
+
+Report a blocker, a decision that needs the user or a material change of
+plan immediately. Answer status requests and honor STOP promptly. Close
+with a concise summary, including unfinished work.
 
 Use the actual local clock, zone and branch, for example
 `8:12 PM CST | feature/example | #7 | Correcting a failing boundary case`.
@@ -40,8 +46,8 @@ Do not add project hooks or schedule reminders.
 3. Run `scripts/doctor.py --profile NAME` in the checkout. Confirm client
    routing and normal native permissions with a small authorized trial before
    unattended work. Review stale global and project guidance for obsolete
-   shell bans or QA server instructions. Respect native decisions. Never grant
-   broad permissions to make a run succeed.
+   shell bans or QA server instructions. Leave all permission decisions,
+   tool selection and approval modes to Qwen Code. Never add grants.
 4. Inspect the baseline, including untracked files. Preserve existing edits and
    any necessary backups outside the checkout. Use one active writer.
 
@@ -65,8 +71,10 @@ with `S` set to the installed scripts directory and `BRIEF` to the private file,
 python3 -I -B "$S/run.py" "$BRIEF" --profile example --unit greeting --item 7
 ```
 
-For investigation use `--read-only` (native plan mode). Add
-`--validate-read-only` only for approved checks. For a time budget calculate
+For findings use `--investigate` and state the intended scope in the brief.
+It leaves native access unchanged. Never promise enforced read-only access.
+If required, confirm the operator has arranged it independently before launch.
+Use `--validate-investigation` only for approved checks. For a time budget calculate
 a remaining `--limit` before each launch. Follow the
 [waiting and deadline guidance](references/codex-waiting.md).
 Keep the foreground session open and relay material events. Do not launch
@@ -80,6 +88,13 @@ a second worker after a host yield.
   formatter on affected files, inspect the diff and require fresh QA.
 - On a stop request create an empty `STOP` in the active batch directory.
   Verify exit, cleanup and retained changes. A user stop overrides all budgets.
+- Relay a `permission` event to the operator immediately, even during quiet
+  hours. Include time, branch, item, tool, reported mode, impact on QA and
+  any safe target known from the brief. Distinguish confirmation from denial.
+  Omit private arguments and settings. Follow up on a blocked result with
+  preserved work and the decision needed. Stop the assignment. Never grant access,
+  retry a refusal or suggest a bypass. Verify cleanup and wait for the
+  operator to resolve the issue before resuming.
 - On `attention` or a missing structured result, preserve edits and inspect
   the exact failure. Never infer success from QA alone. If authorized, send
   a focused `--kind correction` or one narrower `--kind recovery --repairs 0`

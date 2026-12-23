@@ -20,7 +20,10 @@ def _template(with_file):
     if with_file:
         (path / "example.py").write_text("value = 1\n")
         git("add", "example.py")
+    # Keep a detached maintenance job from changing the template during copytree.
     git(
+        "-c",
+        "maintenance.auto=false",
         "-c",
         "user.name=Test",
         "-c",

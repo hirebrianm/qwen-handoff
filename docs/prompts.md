@@ -72,17 +72,20 @@ The supervisor runs non-Make checks.
 > Use --kind correction with the same item. Supply the failing case, verified facts and exact missing fix.
 > Include fresh full Make QA evidence.
 
-## 9. Read-only analysis
+## 9. Investigate a question
 
-> Use --read-only for Qwen to trace the agreed function in the two approved files. No checks.
+> Use --investigate for Qwen to trace the agreed function in the two approved files. No checks.
 > Do not write files or run mutating commands.
 > Report findings with file references and confidence levels.
+
+This request expresses intent. The operator controls actual access in the
+client or operating system. Relay permission issues immediately.
 
 ## 10. Sequential assignments
 
 > Execute the assignments in the given order only.
 > Finish each assignment fully before starting the next.
-> Report progress after every assignment. Let Qwen handle lint and QA.
+> Combine short item outcomes in one update. Let Qwen handle lint and QA.
 > Keep routine logs private. Review the diff and summarize findings briefly.
 > Run one final `make qa` and `make build` after the complete list.
 
@@ -95,7 +98,8 @@ The supervisor runs non-Make checks.
 ## 12. Overnight handoff with a durable private checkpoint
 
 > Work until 7:00 AM tomorrow in America/Chicago on the approved backlog only.
-> Stay in this checkout. Post each start, review, correction, blocker and acceptance in chat.
+> Stay in this checkout. Group routine updates into 15 to 40 minute intervals.
+> Include every item number and outcome. Report blockers immediately.
 > Keep audio silent while I sleep. Use the actual time, zone, branch and stable item number.
 > Let Qwen run QA and fix failures. Reserve the final QA and build for the
 > whole session if time permits. Do not repeat them after each assignment.

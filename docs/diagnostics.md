@@ -20,6 +20,37 @@ If a profile fails, verify its version, private permissions and current
 and check execute permissions. A successful preflight cannot establish
 the safety of commands, tool permissions or effective workspace settings.
 
+Before unattended work, use the first approved small change in the actual
+checkout to confirm native editing, creation if needed, formatting and full
+QA under the intended profile. Check the tool results and diff. An investigation
+alone cannot demonstrate write access. On refusal, check the effective
+client rules, current account, path syntax and tool names. Editing an
+existing file and creating one can require different permissions. Confirm
+the cause before retrying. Preserve explicit denials and obtain approval
+for any permission change.
+
+## Permission reports
+
+Qwen decides access. The runner reports the first recognized refusal per
+attempt with a `permission` event, also recorded in private status. Codex
+must surface it immediately. The runner stops the batch, preserves edits
+and reports `attention`. A later success cannot override a recognized
+denial. Wait for the operator to resolve the issue before resuming.
+A failed test or lint error remains ordinary developer feedback.
+
+The runner recognizes common Qwen Code 0.30.6 error messages and checks
+native `permission_denials` at completion. The brief also asks Qwen to
+report permission blockers. These channels may differ across clients and
+languages. A missing event cannot prove the absence of a refusal. The
+client may report a problem only at completion. With no active host,
+consult the private records. The runner cannot open a chat itself.
+
+For example, a useful operator message is
+`2:15 PM CST | feature/example | #4 | Qwen needs confirmation for make qa. Edits retained. QA pending.`
+Include the tool, reported mode, known safe target and effect on QA.
+Check the launcher, native rules and host permissions with the operator.
+Do not expose private arguments, change permissions or retry a refusal.
+
 ## Exercise the client
 
 Use a trusted disposable project with your intended Qwen Code configuration.
@@ -38,7 +69,7 @@ example. Host sandbox approvals and client permissions remain separate.
 | Missing or stale QA | Check that the command ran alone from the project root after edits. Check the native error flag and any reported exit code. Repeat QA after any correction. |
 | Repeated formatting failure | Inspect the bytes, especially the final newline. Use the project's formatter on affected files, review changes and rerun QA. Stop a repeated loop. |
 | Successful QA but no structured completion | Preserve the changes. Verify client support for streamed JSON, partial messages and structured output. Request a focused recovery. |
-| No chat updates | Supply `--item`, stream events and have the host post each transition in chat. Do not wait on a whole backlog in one call. |
+| Missing or frequent updates | Use `--item` and [group related events](../skill/SKILL.md#report-useful-progress). Keep routine phases private. |
 | Limited telemetry | Review the private pass record and any extra check logs. Missing client telemetry can disable retry detection. |
 
 ## Operator recovery

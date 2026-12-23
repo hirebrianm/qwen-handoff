@@ -50,6 +50,34 @@ def is_make_qa(argv):
     return len(argv) == 2 and Path(argv[0]).name in ("make", "gmake") and argv[1] == "qa"
 
 
+def permission_issue(block):
+    """Recognize native refusal messages only on failed tool results, never ordinary output."""
+    if block.get("is_error") is not True:
+        return None
+    text = block.get("content")
+    if isinstance(text, list):
+        text = next((b.get("text") for b in text if isinstance(b, dict) and b.get("type") == "text"), "")
+    if not isinstance(text, str):
+        return None
+    text = text.lstrip().removeprefix("[tool_call bridge refused] ")
+    for pattern, reason in (
+        (r'Qwen Code could not ask the user to confirm "([^"]+)"', "needs confirmation"),
+        (r'"([^"]+)" is not listed in the active core tools allowlist', "tool unavailable"),
+        (r"""Tool "([^"]+)" is not allowed by this agent's execution allowlist""", "tool unavailable"),
+        (r'Tool "([^"]+)" is denied by a Mod', "access denied"),
+        (r"""Tool "([^"]+)" was not run: it needs the user's confirmation""", "needs confirmation"),
+        (
+            r'Qwen Code requires permission to use "?([^",]+)"?, but that permission was declined',
+            "access declined",
+        ),
+        (r'This "([^"]+)" invocation was denied by permission rules', "access denied"),
+        (r'Tool blocked by plan mode: "([^"]+)"', "blocked by client plan mode"),
+    ):
+        if match := re.match(pattern, text[:256]):
+            return match[1], reason
+    return None
+
+
 class NativeQA:
     """Pair a foreground project QA call with its native client result for one attempt."""
 
@@ -59,6 +87,7 @@ class NativeQA:
         self.pending = None
         self.success_id: str | None = None
         self.seen: set[str] = set()
+        self.last_qa_id: str | None = None
         state.update(developer_qa_runs=0, developer_qa_failures=0, developer_qa_s=0.0)
 
     @property
@@ -87,6 +116,7 @@ class NativeQA:
             return False
         if command.strip() not in (shlex.join(self.command), Path(self.command[0]).name + " qa"):
             return False
+        self.last_qa_id = tool_id
         self.pending = (tool_id, time.monotonic())
         self.state["developer_qa_runs"] += 1
         return True

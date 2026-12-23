@@ -1,15 +1,19 @@
 # Waiting in Codex Code Mode
 
-Wait on one foreground worker at a time. Stream its JSON lines. With
-`--item`, phase changes emit `progress` events. Wait on the same execution
-session after a yield. Return to chat for useful progress, warnings and
-each item transition. Never enclose a whole backlog in one silent wait.
+Wait on one foreground worker at a time. Keep its execution session and
+batch directory so STOP reaches the right worker. Use the longest practical
+interruptible blocking wait the host supports. Continue the same session
+after a yield. Where supported, handle routine yields and phase events in
+the host without returning to the model. Avoid short polling loops, log
+replays and extra checks just to report time.
 
-During a healthy long step, use blocking waits between updates. Avoid
-repeated transcript reads. Keep the tool session identifier and current
-batch directory so STOP reaches the correct worker. A runner event can
-inform a chat message only while a host is actively handling it. No
-background service can reopen a closed conversation.
+Wake the host on a `permission` event, a blocker, STOP or a decision that
+needs review. Forward access issues immediately. Keep routine phase events private. Follow the
+[reporting guidance](../SKILL.md#report-useful-progress) for chat.
+For a healthy long item, summarize new information at a natural opportunity
+around 30 minutes. Never wake the model solely for an update. Handle
+warnings promptly and surface issues that need action. Host limits can
+affect timing. A runner cannot reopen a closed conversation.
 
 ## Resolve and preserve the deadline
 

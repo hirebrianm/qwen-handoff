@@ -75,7 +75,7 @@ private routing file adapt the JSON above.
 3. Confirm pricing, data-use and residency terms and permission to send
    source, prompts, validation output and other tool results externally.
    Input, generated output and retries can all affect charges. Use
-   provider-side controls. Only then try a disposable read-only assignment.
+   provider-side controls. Only then try an investigation in a disposable project.
 
 This is a documented provider option. No hosted inference was tested.
 See Qwen Code [authentication](https://qwenlm.github.io/qwen-code-docs/en/users/configuration/auth/)

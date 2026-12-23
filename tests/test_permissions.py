@@ -92,6 +92,38 @@ class FileGrants(unittest.TestCase):
         with self.assertRaises(ValueError):
             runtime.routing(str(self.source), self.repo)
 
+    def test_isolation_preserves_client_mode_without_selecting_one(self):
+        settings = self.base / "settings.json"
+        with patch.dict(os.environ, QWEN_HOME=str(self.base)):
+            for mode in (None, "default", "auto-edit", "plan", "yolo", "auto"):
+                with self.subTest(mode=mode):
+                    tools = {} if mode is None else {"approvalMode": mode}
+                    original = json.dumps({"tools": tools, "hooks": {"test": "unused"}})
+                    settings.write_text(original)
+                    data = json.loads(runtime.native_settings(None, self.repo, True))
+                    self.assertEqual(data.get("tools", {}), tools)
+                    self.assertEqual(settings.read_text(), original)
+
+    def test_isolation_preserves_native_sandbox_selection(self):
+        args = SimpleNamespace(isolate_client=True, routing=None)
+        with patch.dict(os.environ, QWEN_SANDBOX="test", SANDBOX="fixture", OTHER="private"):
+            with runtime.client_home(args, self.base):
+                self.assertEqual(args.client_env["QWEN_SANDBOX"], "test")
+                self.assertEqual(args.client_env["SANDBOX"], "fixture")
+                self.assertNotIn("OTHER", args.client_env)
+
+    def test_private_launch_respects_native_system_policy_and_safe_mode(self):
+        args = SimpleNamespace(isolate_client=True, routing=None)
+        policy = {
+            "QWEN_CODE_SYSTEM_SETTINGS_PATH": "/example/system.json",
+            "QWEN_CODE_SYSTEM_DEFAULTS_PATH": "/example/defaults.json",
+            "QWEN_CODE_SAFE_MODE": "1",
+            "QWEN_CODE_DISABLE_WORKFLOWS": "1",
+            "QWEN_CODE_DISABLE_LSP": "1",
+        }
+        with patch.dict(os.environ, policy), runtime.client_home(args, self.base):
+            self.assertEqual({k: args.client_env.get(k) for k in policy}, policy)
+
     def test_only_native_permissions_cross_into_isolated_settings(self):
         settings = self.base / "settings.json"
         settings.write_text(
@@ -104,6 +136,9 @@ class FileGrants(unittest.TestCase):
                         "exclude": ["agent"],
                         "disabled": ["run_shell_command"],
                         "approvalMode": "yolo",
+                        "allowed": ["native"],
+                        "sandbox": True,
+                        "executionSandbox": {"example": True},
                     },
                 }
             )
@@ -120,7 +155,14 @@ class FileGrants(unittest.TestCase):
                 result,
                 {
                     "permissions": {"deny": ["Read(./private)"], "ask": ["Edit(./manual)"]},
-                    "tools": {"exclude": ["agent"], "disabled": ["run_shell_command"]},
+                    "tools": {
+                        "exclude": ["agent"],
+                        "disabled": ["run_shell_command"],
+                        "approvalMode": "yolo",
+                        "allowed": ["native"],
+                        "sandbox": True,
+                        "executionSandbox": {"example": True},
+                    },
                 },
             )
             self.assertEqual(

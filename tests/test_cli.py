@@ -26,12 +26,12 @@ import sys
 
 args = sys.argv[1:]
 assert Path.cwd()==Path(subprocess.check_output(["git","rev-parse","--show-toplevel"],text=True).strip())
-assert not set(args).intersection({"--mcp-config","--exclude-tools","--allowed-tools"})
+assert not set(args).intersection({"--mcp-config","--exclude-tools","--allowed-tools","--core-tools",
+                                   "--approval-mode","--yolo","-y","--sandbox","--permission-mode"})
 names=["read_file","write_file","edit","run_shell_command","additional_client_tool"]
 if Path("scenario").read_text() in ("analysis","late","overlap","cancel","duplicate"):
     mode=Path("scenario").read_text()
     home=Path(os.environ.get("QWEN_HOME") or Path.home()/".qwen")
-    assert args[args.index("--approval-mode")+1]=="plan"
     if mode=="overlap":
         import time
         repo=Path.cwd()
@@ -60,6 +60,17 @@ if Path("scenario").read_text() not in ("native","edit-late","write-late"):
     Path("prompt").write_text(sys.stdin.read())
     Path("example.py").write_text("value = 2\\n")
 status = Path("scenario").read_text()
+if status in ("denied", "denied-format"):
+    command = "make qa" if status == "denied" else "make fmt"
+    use = dict(type="tool_use", name="run_shell_command", id="id", input=dict(command=command))
+    error = 'This "run_shell_command" invocation was denied by permission rules. Matching deny rule: private-rule'
+    denial = dict(tool_name="run_shell_command",tool_use_id="id",tool_input={"command":"private-command"})
+    result = dict(type="tool_result", tool_use_id="id",is_error=True,content=error)
+    print(json.dumps(dict(type="assistant",message=dict(content=[use]))))
+    print(json.dumps(dict(type="user",message=dict(content=[result]))))
+    print(json.dumps(dict(type="result",subtype="success",is_error=False,terminal_reason="completed",
+          permission_denials=[denial],structured_result=dict(status="blocked",summary="Permission blocked for QA"))))
+    sys.exit(0)
 if status == "branch":
     subprocess.run(["git", "switch", "-q", "-c", "unexpected"], check=True)
 if status == "head":
@@ -336,7 +347,7 @@ class RunnerTest(unittest.TestCase):
         user = self.profile_dirs().parent / "user.json"
         user.write_text(json.dumps({"version": 1, "guidance": "User rule"}))
         user.chmod(0o600)
-        args = ["--profile", "demo", "--read-only"]
+        args = ["--profile", "demo", "--investigate"]
         for more in (
             ["--allow-edit", "example.py"],
             ["--search-dir", "."],
@@ -346,8 +357,10 @@ class RunnerTest(unittest.TestCase):
         ):
             self.assertIn("error:", self.invoke(*args, *more, legacy=False, code=2))
         self.assertFalse((self.repo / "worker.json").exists())
-        event = self.invoke(*args, legacy=False, code=1)
-        self.assertIn("read-only workspace changed", event["reason"])
+        event = self.invoke(*args, legacy=False)
+        self.assertEqual(event["event"], "review")
+        self.assertIn("example.py", event["changed_paths"])
+        self.assertEqual(event["client_mode"], "default")
         self.assertFalse(event.get("qa_passed"))
         self.assertFalse(list(Path(event["dir"]).glob("client-*")))
 
@@ -366,7 +379,7 @@ class RunnerTest(unittest.TestCase):
             self.skill / "scripts/run.py",
             self.brief,
             *self.model,
-            "--read-only",
+            "--investigate",
             "--client-settings",
             str(route),
         ]
@@ -386,10 +399,9 @@ class RunnerTest(unittest.TestCase):
         self.assertFalse(any(home.exists() for home in homes))
 
     def test_stop_unexpected_edit_and_explicit_recovery(self):
-        args = [*self.model, "--read-only"]
+        args = [*self.model, "--investigate"]
         for scenario, reason in (
             ("cancel", "stop requested"),
-            ("late", "read-only workspace changed"),
             ("duplicate", "duplicate startup"),
         ):
             event = self.invoke(*args, scenario=scenario, code=1, legacy=False)
@@ -399,17 +411,30 @@ class RunnerTest(unittest.TestCase):
         self.assertEqual(event["event"], "review")
         self.assertEqual(self.edit.read_text(), "existing work\n")
 
-    def test_read_only_validation_separate_and_explicit(self):
-        args = [*self.model, "--read-only"]
+    def test_investigation_reports_changes_without_enforcing_a_mode(self):
+        event = self.invoke(*self.model, "--investigate", scenario="late", legacy=False)
+        self.assertEqual(event["event"], "review")
+        self.assertIn("stray", event["changed_paths"])
+        self.assertTrue((self.repo / "stray").exists())
+        self.assertFalse(event["qa_passed"])
+        self.assertTrue(event["investigate"])
+
+    def test_retired_read_only_never_silently_launches(self):
+        for flag in ("--read-only", "--validate-read-only"):
+            self.assertIn("unrecognized arguments", self.invoke(*self.model, flag, code=2))
+        self.assertFalse(self.parent.exists())
+
+    def test_investigation_validation_separate_and_explicit(self):
+        args = [*self.model, "--investigate"]
         for flags in (
             self.check,
             ["--inspect-first"],
-            ["--validate-read-only"],
+            ["--validate-investigation"],
             ["--allow-edit", "example.py"],
         ):
             self.assertIn("error:", self.invoke(*args, *flags, legacy=False, code=2))
         original = self.edit.read_bytes()
-        for commands in ([], ["--validate-read-only", *self.check]):
+        for commands in ([], ["--validate-investigation", *self.check]):
             event = self.invoke(*args, *commands, legacy=False, scenario="analysis")
             self.assertEqual(event["event"], "review")
             self.assertEqual(event["qa_passed"], bool(commands))
@@ -498,8 +523,8 @@ class RunnerTest(unittest.TestCase):
         (self.repo / "Makefile").write_text("qa:\n\t@echo requested >> ../order\n")
         result = self.invoke(
             *self.model,
-            "--read-only",
-            "--validate-read-only",
+            "--investigate",
+            "--validate-investigation",
             "--check",
             "make qa",
             scenario="analysis",
@@ -566,6 +591,41 @@ class RunnerTest(unittest.TestCase):
             self.assertIn("native", self.invoke("--profile", "demo", legacy=False, code=2))
             self.assertEqual(old.read_bytes(), before)
         self.assertFalse((self.repo / "worker.json").exists())
+
+    def test_permission_alert_immediate_once_with_blocked_qa(self):
+        (self.repo / "Makefile").write_text("qa:\n\t@exit 0\n")
+        event = self.invoke(*self.model, "--check", "make qa", "--item", "6", scenario="denied", code=1)
+        alerts = [r for r in self.events if r["event"] == "permission"]
+        self.assertEqual(len(alerts), 1)
+        notice = alerts[0]
+        self.assertIn("#6", notice["progress_line"])
+        self.assertEqual(notice["permission_issue"]["tool"], "run_shell_command")
+        self.assertTrue(notice["permission_during_qa"])
+        self.assertEqual(event["event"], "attention")
+        self.assertEqual(event["failure_category"], "permission")
+        self.assertEqual(event["permission_issue"], notice["permission_issue"])
+        self.assertEqual(event["developer_qa_failures"], 1)
+        self.assertEqual(event["repairs"], 0)
+        self.assertEqual(event["checks_passed"], 0)
+        self.assertFalse(event.get("qa_passed"))
+        self.assertNotRegex(json.dumps(self.events), "private-rule|private-command")
+        self.assertIn("Permission blocked", (self.repo / "prompt").read_text())
+
+    def test_denied_format_is_not_qa_and_stops_remaining_parts(self):
+        (self.repo / "Makefile").write_text("qa:\n\t@exit 0\n")
+        event = self.invoke(
+            *self.model, "--check", "make qa", "--next", self.brief, scenario="denied-format", code=1
+        )
+        self.assertEqual(event["failure_category"], "permission")
+        self.assertEqual((event["part"], event["repairs"], event["passed"]), (1, 0, 0))
+        self.assertEqual(event["developer_qa_runs"], 0)
+        self.assertNotIn("permission_during_qa", event)
+        self.assertIn("example.py", event["changed_paths"])
+
+    def test_implementation_leaves_approval_to_client(self):
+        self.invoke(*self.model, *self.check)
+        args = json.loads((self.repo / "worker.json").read_text())
+        self.assertFalse(set(args) & {"--approval-mode", "--yolo", "-y", "--allowed-tools"})
 
     def test_generic_handoff_from_nested_directory(self):
         event = self.invoke(*self.model, *self.check, "--unit", "value")
@@ -905,14 +965,14 @@ class RunnerTest(unittest.TestCase):
             self.assertIn(reason, event["reason"])
             self.assertEqual(event["checks_passed"], 0)
 
-    def test_ignored_build_output_does_not_block_read_only_or_full_qa(self):
+    def test_ignored_build_output_does_not_block_investigation_or_full_qa(self):
         (self.repo / ".gitignore").write_text("build/\nMakefile\n")
         build = self.repo / "build"
         build.mkdir()
         with (build / "large").open("wb") as output:
             output.truncate(257 * 1024**2)
         (self.repo / "Makefile").write_text("qa:\n\t@echo result >> build/output\n")
-        event = self.invoke(*self.model, "--read-only", scenario="analysis", legacy=False)
+        event = self.invoke(*self.model, "--investigate", scenario="analysis", legacy=False)
         self.assertEqual(event["changed_paths"], [])
         event = self.invoke(*self.model, "--check", "make qa", scenario="qa", legacy=False)
         self.assertTrue(event["qa_passed"])

@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+## v0.1.0-rc.6
+
+- Leave approval mode, tool availability and access decisions to Qwen Code
+  on every launch. Preserve native tool settings in optional private homes.
+- Replace the read-only flags with `--investigate` and
+  `--validate-investigation`. Investigations request findings with the
+  same native permissions as other work. Review the migration before use.
+- Surface native permission problems and report the client-selected mode
+  when available. Stop on a recognized refusal without retrying.
+  Preserve partial work for review.
+- Group routine chat updates while keeping numbered progress events.
+  Explain how to verify native permissions before unattended work.
+
 ## v0.1.0-rc.5
 
 - Use Qwen Code's native shell for developer Make QA and project formatting.

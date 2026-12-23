@@ -163,11 +163,14 @@ Open this project in Codex. Ask “Use $qwen-handoff with profile lab.
 Discuss changing Hello to Welcome while keeping names and punctuation.
 Propose a test first. No writes yet.” Decide how to verify the change.
 
-## 8. Try read-only investigation
+## 8. Investigate the example
+
+The brief requests an explanation. The client retains its normal permissions.
+Use a disposable checkout for this exercise.
 
 ```sh
 printf '%s\n' 'Read greeting.py once. Explain greet("Sam") without editing.' > "$CFG/read.md"
-python3 -I -B "$S/run.py" "$CFG/read.md" --profile lab --read-only --limit 180
+python3 -I -B "$S/run.py" "$CFG/read.md" --profile lab --investigate --limit 180
 ```
 
 Expect `review` with no QA claim. Confirm the

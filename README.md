@@ -26,11 +26,14 @@ commands for development builds, QA builds and CI, making results easier
 to reproduce. Projects without Makefiles can approve equivalent commands
 directly.
 
-**Release candidate.** Version 0.1.0-rc.5. Try a disposable project first.
-Upgrading from RC4? Review the [native QA changes](docs/release-notes.md).
+**Release candidate.** Version 0.1.0-rc.6. Try a disposable project first.
+Upgrading from RC5? Review the [approval and investigation changes](docs/release-notes.md).
 
 Qwen Code uses its native search, editing and shell tools in your checkout.
-It runs `make qa`, reads failures, fixes them and reruns QA. No Handoff
+Qwen Code selects its approval mode for every task, including investigations.
+Handoff stops on a recognized refusal and alerts the active host for
+immediate operator review. Requesting findings alone does not prevent edits.
+For Make QA plans Qwen runs `make qa`, reads failures, fixes them and reruns QA. No Handoff
 tool server or individual file grants are required. Give it an engineering brief and an approved project QA plan.
 You can create and refine files in one assignment without listing every
 path beforehand. Review [permissions and migration](docs/configuration.md#native-permissions-and-migration)
@@ -70,10 +73,10 @@ flowchart TD
    with client 0.30.6 before unattended work.
 2. Follow the [guided tutorial](docs/tutorial.md) for private installation,
    skill discovery, isolated routing, passive assessment and a checkout-bound
-   profile. Run doctor before granting access.
+   profile. Run doctor before the first assignment.
 3. In a new conversation ask **Use $qwen-handoff for this project.**
    Name an existing profile when applicable. Review the proposed scope
-   and commands. Start read-only, then authorize
+   and commands. Start with a passive assessment, then authorize
    one small implementation. [Copy a prompt](docs/prompts.md).
 4. Require fresh full developer QA for approved Make QA plans. Put full QA
    in [per-part checks](docs/validation.md#running-an-approved-plan) so the

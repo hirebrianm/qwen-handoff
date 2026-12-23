@@ -220,5 +220,3 @@ def policy(state, extra):
 def verify(state, rules):
     if digest(protected(state, rules["inputs"])) != rules["infra"]:
         raise ValueError("validation infrastructure changed, preserve edits and review before execution")
-    if rules.get("frozen") and digest(state) != rules["frozen"]:
-        raise ValueError("read-only workspace changed, preserve and review")

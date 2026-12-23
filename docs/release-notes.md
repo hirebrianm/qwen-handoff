@@ -1,38 +1,33 @@
-# Qwen Handoff v0.1.0-rc.5
+# Qwen Handoff v0.1.0-rc.6
 
-RC5 puts routine quality checks in the same Qwen Code session as the
-implementation. Discuss the design with Codex, agree on the scope and let
-Qwen edit, format, run the project's checks and correct its own failures.
-Codex reviews each result and can run one final QA and build for the session.
+Qwen Code chooses its own approval mode and tools on every launch. Review
+the effective mode before upgrading. A permissive configuration can allow
+writes and commands without prompting, including during investigations.
 
-## What changes for a project
+## Changes from RC5
 
-- Qwen Code uses its native tools and permissions in the selected checkout.
-  Handoff no longer starts a tool server, filters the tool inventory or
-  requires a separate formatter configuration.
-- For a reviewed Make project, put the verified absolute Make executable
-  and `qa` in [per-part checks](validation.md#running-an-approved-plan).
-  Include lint and tests in that target. Qwen must pass full QA after its
-  last edit on every implementation, correction and recovery.
-- Handoff matches the foreground command to its native result and checks
-  for later changes. A Make-only delivery with `checks_passed=0` is expected.
-  The per-attempt outcome should be `developer_qa_passed`. Additional
-  commands and [non-Make plans](../examples/README.md#without-make) still
-  run under the supervisor.
-- Numbered assignments emit progress with local time, branch and phase.
-  Codex reports progress in the conversation and decides when to accept
-  the work. A runner cannot reopen a closed chat.
+- The runner no longer selects default or plan mode. Optional private homes
+  preserve native tool settings, including the user's approval mode.
+- Retired `--read-only` and `--validate-read-only` commands fail before
+  launch. Use `--investigate` for a request for findings under normal
+  native permissions. Add `--validate-investigation` for approved checks.
+  If access must be limited, configure Qwen or the operating system.
+- A recognized [native refusal](diagnostics.md#permission-reports)
+  stops the batch without retry. Codex relays it immediately. Routine updates can group related items. A running host
+  is required to post chat messages.
+- Qwen still runs full project QA after the last edit on every implementation
+  attempt. Codex reviews the changes and may run one final QA and build.
 
 ## Install or upgrade
 
 Use macOS or Linux with Python 3.10+, Git, Codex and a compatible Qwen Code
 client. Verify the source archive against the approved digest and follow
-[installation](installation.md) or [the RC4 upgrade steps](installation.md#from-rc4-to-rc5).
+[installation](installation.md) or [the RC5 upgrade steps](installation.md#from-rc5-to-rc6).
 Then ask Codex to **Use $qwen-handoff for this project**. Start with
 [passive assessment](onboarding.md) and review the proposed checks before
 running any project code.
 
-Keep your RC4 backup. Review existing guidance for the old QA server,
+Keep your RC5 backup. Review existing guidance for the old QA server,
 shell bans and signed receipts. Move retired formatter settings into project
 guidance. The default client can load credentials, hooks and ancestor
 settings. Review [private routing and native permissions](configuration.md#client-isolation)
@@ -40,13 +35,14 @@ before the first assignment. A profile alone cannot grant shell access.
 
 ## Acceptance and limitations
 
-Live trials with Qwen Code 0.30.6 on macOS exercised new and existing
-files, a missing final newline, failing lint and tests, corrections,
-private routing, cancellation and deadlines. The client can report
-successful shell output without an exit-code line. RC5 recognizes this
-form and still requires an explicit successful client result.
+Disposable macOS trials with Qwen Code 0.30.6 and local inference
+reported the existing native `yolo` mode for investigation, implementation
+and correction without extra grants. Qwen corrected lint and test failures,
+then passed fresh full QA. An explicit native denial stopped a separate
+trial before the command ran, even in that mode. Verify your own client,
+provider and project before accepting unattended work.
 
-Evidence depends on a trusted client. It is no longer signed. Handoff
+QA evidence depends on a trusted client and is unsigned. Handoff
 does not sandbox shell commands or restore overwritten files. Review
 the full diff, preserve existing work and verify any ignored inputs that
 affect validation. Test your provider and permissions in a disposable

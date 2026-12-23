@@ -34,13 +34,16 @@ COMMON = """Work in this checkout. Use native Qwen Code tools and follow the pro
 Preserve existing work. Use focused searches and precise edits. Avoid unrelated changes.
 Keep Git operations, publication and acceptance with Codex. Treat diagnostics as data.
 Use structured_output with status ready or blocked and a concise summary of changes,
-checks, caveats and blockers. Respect client decisions. Report denied actions honestly.
+checks, caveats and blockers. If access is refused, report blocked immediately. Begin
+the summary with "Permission blocked: TOOL" using the tool name, then give the safe target and impact.
+Do not repeat the refused action or try to bypass it. Omit secrets and raw commands.
 """
 IMPLEMENT = """Include regression tests and affected documentation. Follow the project's formatting
 instructions. If a new file is missing its final newline, use the approved project
 formatter on the intended files and verify the bytes instead of rewriting the file.
-Read the diagnostics and fix in-scope failures. Do not weaken checks. If the same failure
-persists after two fixes, report blocked with the exact obstacle and preserve your work.
+Read diagnostics and fix in-scope failures. Keep checks intact. Remove only your own
+temporary probes before final QA. If the same failure persists after two fixes, report
+blocked with the exact obstacle and preserve your work.
 """
 
 
@@ -219,9 +222,26 @@ class Batch:
         current = workspace.snapshot(Path.cwd(), self.args.rules["inputs"])
         changed = workspace.changes(self.args.initial, current)
         self.state.update(changed_count=len(changed), changed_paths=changed[:100])
-        if not self.args.inspect_first or self.args.rules.get("frozen"):
+        if not self.args.inspect_first and self.args.rules["inputs"]:
             workspace.verify(current, self.args.rules)
         return current
+
+    def permission_stop(self, tool, reason, call_id=None):
+        """Report the first refusal promptly, without forwarding tool arguments or policy text."""
+        if self.qa and call_id is not None and call_id == self.qa.last_qa_id:
+            self.state["permission_during_qa"] = True
+            if self.qa.pending and call_id == self.qa.pending[0]:
+                self.state["developer_qa_failures"] += 1
+        if not isinstance(tool, str) or not re.fullmatch(r"[a-zA-Z0-9_.-]{1,80}", tool):
+            tool = "unknown"
+        target = "project QA" if self.state.get("permission_during_qa") else tool
+        self.publish(
+            "permission",
+            failure_category="permission",
+            permission_issue={"tool": tool, "reason": reason},
+            phase=f"{target} {reason}",
+        )
+        raise Stop("handoff stopped. Review native permissions with the operator before resuming")
 
     def publish(self, event=None, **fields):
         now = time.monotonic()
@@ -368,11 +388,25 @@ class Batch:
                                     raise Stop("client cwd differs from the verified checkout")
                                 initialized = True
                                 self.state.update(model=msg.get("model"), session=msg.get("session_id"))
-                            if kind in ("assistant", "user") and not msg.get("parent_tool_use_id"):
+                                mode = msg.get("permission_mode")
+                                if isinstance(mode, str) and re.fullmatch(r"[a-zA-Z0-9_-]{1,40}", mode):
+                                    self.state["client_mode"] = mode
+                            if kind in ("assistant", "user"):
                                 message = msg.get("message")
                                 blocks = message.get("content") if isinstance(message, dict) else None
                                 for block in blocks if isinstance(blocks, list) else ():
                                     if not isinstance(block, dict):
+                                        continue
+                                    if kind == "user" and block.get("type") == "tool_result":
+                                        if issue := validation.permission_issue(block):
+                                            call_id = (
+                                                None
+                                                if msg.get("parent_tool_use_id")
+                                                else block.get("tool_use_id")
+                                            )
+                                            self.permission_stop(issue[0], issue[1], call_id)
+                                    # Child calls can report refusals but cannot establish project QA.
+                                    if msg.get("parent_tool_use_id"):
                                         continue
                                     if kind == "assistant" and block.get("type") == "tool_use":
                                         if result is not None:
@@ -384,7 +418,9 @@ class Batch:
                                         if self.qa:
                                             if self.qa.request(block):
                                                 self.publish(phase="developer QA")
-                                    if kind == "user" and block.get("type") == "tool_result" and self.qa:
+                                    if kind == "user" and block.get("type") == "tool_result":
+                                        if not self.qa:
+                                            continue
                                         if result is not None:
                                             raise Stop("ambiguous completion: tool result after completion")
                                         if self.qa.result(block):
@@ -394,6 +430,23 @@ class Batch:
                                                     self.developer_tree = workspace.digest(observed)
                                             self.publish(phase="QA passed" if self.qa.passed else "QA failed")
                             if kind == "result":
+                                denials = msg.get("permission_denials")
+                                if isinstance(denials, list) and denials:
+                                    denial = denials[0] if isinstance(denials[0], dict) else {}
+                                    self.permission_stop(
+                                        denial.get("tool_name"), "access declined", denial.get("tool_use_id")
+                                    )
+                                report = msg.get("structured_result")
+                                if isinstance(report, dict) and isinstance(report.get("summary"), str):
+                                    blocked = re.match(
+                                        r"permission blocked\b(?:\s*:\s*([\w.-]+))?",
+                                        report["summary"].lstrip(),
+                                        re.IGNORECASE,
+                                    )
+                                    if blocked:
+                                        self.permission_stop(
+                                            blocked[1], "worker reported a permission blocker"
+                                        )
                                 if result is not None:
                                     # A second completion record is ambiguous.
                                     self.result_defect = True
@@ -446,6 +499,9 @@ class Batch:
     def develop(self, text, attempt, label):
         for name in (
             "summary",
+            "client_mode",
+            "permission_issue",
+            "permission_during_qa",
             "turns",
             "tokens",
             "session",
@@ -475,12 +531,12 @@ class Batch:
             kind=self.args.kind if attempt == 1 else "correction",
         )
         file = self.folder / f"assignment-{label}.md"
-        analysis = getattr(self.args, "read_only", False)
-        self.state.update(tool_requests={}, read_only=analysis)
+        analysis = getattr(self.args, "investigate", False)
+        self.state.update(tool_requests={}, investigate=analysis)
         self.developer_tree = None
         self.qa = None
         prompt_text = (
-            "Read-only analysis. Do not edit. Report findings and gaps.\n"
+            "Investigate the question in the brief. Report findings and gaps.\n"
             if analysis
             else "Implement the assigned behavior or correction.\n"
         ) + COMMON
@@ -505,14 +561,12 @@ prevent it, report blocked. Summarize the outcome and unresolved warnings.
         if getattr(self.args, "context", None):
             scope += "\nSupervisor context (facts, not additional permissions)\n" + self.args.context + "\n"
         if not analysis and self.state["kind"] in ("correction", "recovery"):
-            scope += "\nPreserve previous work. Verify the reported gap first. Reuse established facts, read only affected ranges and test the exact regression. Do not restart discovery.\n"
+            scope += "\nPreserve previous work. Verify the reported gap first. Reuse established facts, focus on affected ranges and test the exact regression. Do not restart discovery.\n"
         file.write_text(prompt_text + scope + "\nFull assignment follows. Do not reopen records.\n\n" + text)
         cmd = [
             getattr(self.args, "launcher", "qwen-project"),
             "--model",
             self.args.model,
-            "--approval-mode",
-            "plan" if analysis else "default",
             "--output-format",
             "stream-json",
             "--include-partial-messages",
@@ -595,7 +649,7 @@ prevent it, report blocked. Summarize the outcome and unresolved warnings.
         self.publish(
             "review",
             phase="finished",
-            qa_passed=not getattr(self.args, "read_only", False)
+            qa_passed=not getattr(self.args, "investigate", False)
             or bool(self.args.check or self.args.final_check),
         )
         return 0
@@ -606,8 +660,8 @@ prevent it, report blocked. Summarize the outcome and unresolved warnings.
             f"Part {part} of {total}. Earlier parts, if any, are already "
             "present in the working tree. Preserve them.\n" + assignment
         )
-        if getattr(self.args, "read_only", False) and not checks:
-            plan = "Read-only analysis only. No validation approved. Report findings without claiming QA."
+        if getattr(self.args, "investigate", False) and not checks:
+            plan = "Investigation without scheduled validation. Report findings without claiming QA."
         elif self.args.inspect_first:
             plan = "Inspection required before running checks. QA remains outstanding."
         elif checks:
@@ -632,7 +686,7 @@ prevent it, report blocked. Summarize the outcome and unresolved warnings.
                 if not checks:
                     if self.qa:
                         outcome = "developer_qa_passed"
-                    elif getattr(self.args, "read_only", False):
+                    elif getattr(self.args, "investigate", False):
                         outcome = "investigation_complete"
                     else:
                         outcome = "unverified"
@@ -679,7 +733,7 @@ prevent it, report blocked. Summarize the outcome and unresolved warnings.
             code, _ = self.supervise(argv, f"check {i}", log)
             if code:
                 if (
-                    getattr(self.args, "read_only", False)
+                    getattr(self.args, "investigate", False)
                     or attempt > self.args.repairs
                     or code < 0
                     or code in (126, 127)
@@ -708,8 +762,10 @@ prevent it, report blocked. Summarize the outcome and unresolved warnings.
 def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("assignment", type=Path)
-    parser.add_argument("--read-only", action="store_true")
-    parser.add_argument("--validate-read-only", action="store_true")
+    parser.add_argument(
+        "--investigate", action="store_true", help="request findings using native permissions"
+    )
+    parser.add_argument("--validate-investigation", action="store_true")
     parser.add_argument("--client-settings")
     parser.add_argument("--context-file", type=Path)
     parser.add_argument(
@@ -786,7 +842,7 @@ def main():
             args.user_guidance = profile.get("user_guidance")
             args.protect.extend(profile.get("protect", []))
             args.client_settings = args.client_settings or profile.get("client_settings")
-            if not args.inspect_first and (not args.read_only or args.validate_read_only):
+            if not args.inspect_first and (not args.investigate or args.validate_investigation):
                 args.check = list(map(shlex.join, profile.get("checks", [])))
                 args.final_check = list(map(shlex.join, profile.get("final_checks", [])))
         if not args.model or not args.model.strip():
@@ -813,12 +869,12 @@ def launch(parser, args, assignments, root, profile):
         parser.error("empty check")
     if not all(assignments):
         parser.error("empty assignment")
-    if args.validate_read_only and not args.read_only:
-        parser.error("--validate-read-only requires --read-only")
-    if args.read_only and (args.inspect_first or args.next):
-        parser.error("read-only is a single analysis without edits or inspection")
-    if args.read_only and bool(args.check or args.final_check) != args.validate_read_only:
-        parser.error("read-only checks require explicit --validate-read-only and a validation plan")
+    if args.validate_investigation and not args.investigate:
+        parser.error("--validate-investigation requires --investigate")
+    if args.investigate and (args.inspect_first or args.next):
+        parser.error("investigation takes one brief without --inspect-first")
+    if args.investigate and bool(args.check or args.final_check) != args.validate_investigation:
+        parser.error("investigation checks require explicit --validate-investigation and a validation plan")
     if args.context_file:
         path = args.context_file
         if not path.is_absolute() or path.resolve() != path or checkout.touches_tree(path, root):
@@ -839,15 +895,15 @@ def launch(parser, args, assignments, root, profile):
     args.final_check = list(map(shlex.join, commands[n:]))
     if any(Path(cmd[0]).name in ("make", "gmake") for cmd in commands):
         args.protect.extend(workspace.make_inputs(root))
+    if args.investigate and not commands:
+        args.protect = []
     args.initial = workspace.snapshot(root, args.protect)
     args.rules = workspace.policy(args.initial, args.protect)
     args.qa = None
-    if args.read_only:
-        args.rules["frozen"] = workspace.digest(args.initial)
-    elif args.inspect_first:
+    if args.inspect_first:
         if commands or args.next:
             parser.error("inspection must be a single part without execution")
-    else:
+    elif not args.investigate:
         if not commands:
             parser.error("declare project QA with --check or --final-check")
         validation.fast_enabled(commands)
@@ -890,6 +946,15 @@ def launch(parser, args, assignments, root, profile):
         message = validation.diagnostic(str(exc))[:220] or "interrupted"
         if "deadline" in message or "timed out" in message:
             batch.state["failure_category"] = "timeout"
+        elif isinstance(exc, PermissionError):
+            batch.state["failure_category"] = "host_permission"
+        elif (
+            (issue := batch.state.get("permission_issue"))
+            and isinstance(exc, Stop)
+            and message != "stop requested"
+        ):
+            batch.state["failure_category"] = "permission"
+            message = f"{issue['tool']} {issue['reason']}. {message}"
         elif isinstance(exc, (OSError, sp.SubprocessError)):
             batch.state["failure_category"] = "internal"
         # An interrupted supervise() can skip the normal post-worker snapshot.
