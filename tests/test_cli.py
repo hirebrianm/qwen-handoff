@@ -768,7 +768,10 @@ class RunnerTest(unittest.TestCase):
         self.assertEqual(self.edit.read_text(), "existing work\n")
 
     def test_lock_excludes_another_writer(self):
-        self.parent.mkdir(parents=True)
+        # Create the same private hierarchy as the first supervisor, even under umask 022.
+        self.parent.parents[1].mkdir(mode=0o700, parents=True)
+        self.parent.parent.mkdir(mode=0o700)
+        self.parent.mkdir(mode=0o700)
         with (self.parent / ".handoff.lock").open("a") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
             self.assertIn("another handoff", self.invoke(*self.model, *self.check, code=1))
