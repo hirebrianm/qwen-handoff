@@ -29,11 +29,10 @@ The supervisor runs non-Make checks.
 
 ## 2. Passive assessment
 
-> Assess the current checkout passively. Identify the QA entry point and any
-> scripts or ignored configuration that determine whether it passes.
-> Use assess.py only. Do not run project code or start inference.
-> Summarize layout, build entry points, and test targets.
-> Flag risks for later work.
+> Use assess.py only to assess the checkout passively. Report visible
+> layout and possible QA targets. Mark scripts, included rules and ignored
+> dependencies unknown where the report cannot establish them. Flag risks
+> for later review. Do not run project code or start inference.
 
 ## 3. Propose a private checkout-specific profile
 
@@ -122,7 +121,8 @@ client or operating system. Relay permission issues immediately.
 ## 14. Independent review and report
 
 > Review the completed change independently.
-> Verify the diff, the test coverage, and the QA evidence.
+> Verify the diff, the test coverage and the QA evidence. Distinguish
+> successful command observation from actual project check execution.
 > Report pass or fail with specifics.
 > Do not fix issues yourself unless asked.
 

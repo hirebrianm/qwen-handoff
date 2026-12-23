@@ -33,6 +33,15 @@ operator verification. Never signal a stale PID from an old status file.
 | `long_batch` | 7,200 seconds since batch start. Assess health once, continue if healthy |
 | Deadline | Optional positive `--limit` across preflight, parts, checks and retries, checked again before review |
 
+The deadline is cooperative. Each brief uses a nonblocking open and must
+be a regular file within 1 MiB. Git queries have a ten-second cap reduced
+to remaining time. Make discovery and snapshots have separate scan limits
+bounded by the batch deadline. The runner rechecks before launching.
+Before batch creation no STOP path exists. Interrupt the foreground
+supervisor there. STOP is checked between operations and in the worker
+loop. Filesystem calls, metadata reads, process creation and cleanup can
+delay exit. Reserve time for cleanup and verify retained files.
+
 Assistant, user and result events, selected stream events and check output
 advance the progress clock. Retry chatter and stderr alone do not. The two
 per-process warnings share a single warning flag. The batch warning is separate.
@@ -54,6 +63,15 @@ Status is refreshed periodically. A host wait yield does not end the batch.
   the worker. Text output, replayed messages, tool arguments and child sessions
   do not qualify. The guard records counts only.
 
+For optional metadata, the runner uses explicit `QWEN_RUNTIME_DIR`,
+then `QWEN_HOME`, then `~/.qwen`, with the current checkout's client
+project name and session UUID. It never searches other projects or reads
+client settings to guess paths. Native bootstrap or version differences
+can hide evidence. `api_telemetry=unavailable` means no usable API metrics.
+There is no built-in model cap. Only explicit limit reasons, telemetry
+limits or a verified exact-model operator cap support this detection.
+Populated conflicting finish or stop reasons veto it.
+
 Missing telemetry can disable completion-based evidence. Missing live thinking
 deltas disable repetition detection. The runner keeps operational counts locally,
 without exporting metrics. Client logs, prompts and check output can still be
@@ -73,6 +91,8 @@ See [snapshot scope](validation.md#fast-feedback-and-write-boundaries) for
 global ignore files and the limits of Make discovery.
 The limits are 50,000 entries, 256 MiB and 15 seconds per scan.
 The runner checks for changed validation inputs at observation points.
+Investigation without validation still observes explicit `protect` files,
+including ignored inputs, without freezing their contents.
 It cannot intercept what a native command does while executing.
 
 Explicit extra supervisor checks have a default 120-second timeout and a 1 MiB output

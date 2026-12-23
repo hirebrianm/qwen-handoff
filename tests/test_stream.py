@@ -2,6 +2,7 @@
 
 import io
 import json
+import os
 import string
 import subprocess
 import sys
@@ -15,11 +16,11 @@ from unittest.mock import patch
 
 import run
 from retry_guard import (
-    MODEL_OUTPUT_LIMITS,
     OutputLimitGuard,
     RepetitionGuard,
     RetryGuard,
     output_limit_evidence,
+    session_file,
 )
 
 
@@ -80,8 +81,8 @@ class CapEvidenceTest(unittest.TestCase):
             self.assertIsNone(output_limit_evidence(dict(event, output_token_count=count), None, 5000))
 
     def test_historic_mapping_without_operator_override(self):
-        event = dict(model="qwen4:35b", output_token_count=MODEL_OUTPUT_LIMITS["qwen4:35b"])
-        self.assertEqual(output_limit_evidence(event, None), "token_count")
+        event = dict(model="qwen4:35b", output_token_count=32768)
+        self.assertIsNone(output_limit_evidence(event, None))
         self.assertIsNone(output_limit_evidence(event, None, 9999))
         self.assertEqual(
             output_limit_evidence(dict(event, output_token_count=9999), None, 9999), "token_count"
@@ -100,7 +101,10 @@ class TelemetryFixture(unittest.TestCase):
         home.start()
         self.addCleanup(home.stop)
         self.session = str(uuid.uuid4())
-        directory = self.home / ".qwen/projects/local/chats"
+        env = patch.dict(os.environ, HOME=str(self.home))
+        env.start()
+        self.addCleanup(env.stop)
+        directory = session_file(self.session, "jsonl").parent
         directory.mkdir(parents=True)
         self.file = directory / (self.session + ".telemetry.json")
 
@@ -141,9 +145,11 @@ class TelemetryFixture(unittest.TestCase):
         return json.dumps(dict(msg, session_id=self.session)) + "\n"
 
     def worker(self, lines, sleep=0, flush=None):
+        if not any('"subtype": "init"' in line for line in lines):
+            lines = [self.line(init("local")), *lines]
         script = "import time\n" if sleep or flush else ""
         script += f"sidecar = Path.home() / {str(self.file.relative_to(self.home))!r}\n"
-        script += "sidecar.parent.mkdir(parents=True)\n"
+        script += "sidecar.parent.mkdir(parents=True, exist_ok=True)\n"
         if self.file.exists():
             script += f"sidecar.write_bytes({self.file.read_bytes()!r})\n"
         script += f"for line in {lines!r}:\n    print(line, flush=True)\n"
@@ -161,7 +167,8 @@ class TelemetryFixture(unittest.TestCase):
             limit=None,
             warn=600,
             idle=1200,
-            isolate_client=True,
+            launcher="qwen-project",
+            investigate=True,
             final_check=[],
             check=[],
             model="local",
@@ -190,7 +197,7 @@ class TelemetryFixture(unittest.TestCase):
             batch = run.Batch(args, self.home)
             try:
                 batch.run(["one change"])
-            except run.Stop as exc:
+            except (run.Stop, ValueError) as exc:
                 return batch, exc, out
             return batch, None, out
 
@@ -199,6 +206,39 @@ class CapGuardTest(TelemetryFixture):
     def setUp(self):
         super().setUp()
         self.state = dict(session=self.session, model="local")
+
+    def test_conflicting_reasons_veto_retry_even_with_verified_count(self):
+        self.write(self.record("a"), self.record("b"))
+        for extra in (
+            dict(finish_reason=None, stop_reason="stop"),
+            dict(finish_reason="length", stop_reason="stop"),
+            dict(stopReason="stop", finishReason="length"),
+        ):
+            guard = OutputLimitGuard(self.state, verified_limit=5000, verified_model="local")
+            for _ in range(2):
+                guard.observe(dict(retry(**extra), session_id=self.session))
+                self.assertFalse(guard.confirmed())
+            self.assertEqual(guard.retries, [])
+
+    def test_optional_metadata_refuses_fifo(self):
+        os.mkfifo(self.file)
+        self.assertEqual(run.metrics(self.session, "local", 0), {})
+
+    def test_runtime_location_and_project_are_specific(self):
+        with patch.dict(os.environ, QWEN_RUNTIME_DIR="~/runtime", QWEN_HOME="other"):
+            path = session_file(self.session, "telemetry.json")
+            self.assertTrue(path.is_relative_to(self.home / "runtime" / "projects"))
+            self.assertEqual(path.name, self.file.name)
+            self.write(self.record("wrong"))
+            self.assertFalse(path.exists())
+            self.assertEqual(run.metrics(self.session, "local", 0), {})
+            other = path.parents[2] / "unrelated" / "chats" / path.name
+            other.parent.mkdir(parents=True)
+            other.write_text(self.record("foreign"))
+            self.assertEqual(run.metrics(self.session, "local", 0), {})
+            path.parent.mkdir(parents=True)
+            path.write_text(self.record("correct"))
+            self.assertEqual(run.metrics(self.session, "local", 0)["api_responses"], 1)
 
     def test_cap_applies_only_for_exact_model_match(self):
         guard = OutputLimitGuard(self.state, verified_limit=5000, verified_model="local")
@@ -271,7 +311,7 @@ class MalformedEventTest(TelemetryFixture):
         self.assertNotIn("reasoning_only", self.state)
         self.assertNotIn("output_limit_evidence", self.state)
 
-    def test_corrupt_supervised_stream_still_completes(self):
+    def test_noise_tolerated_incomplete_messages_refused(self):
         lines = [
             self.line(init("local")),
             "keepalive\n",
@@ -279,14 +319,22 @@ class MalformedEventTest(TelemetryFixture):
             "[1, 2, 3]\n",
             self.line(self.corrupt("corrupt")),
             self.line(self.corrupt(["corrupt"])),
-            self.line(dict(type="assistant", message={"content": "corrupt"})),
+            self.line(completion()),
+        ]
+        _, exc, _ = self.run_batch(
+            self.worker([*lines, self.line(dict(type="assistant", message={"content": "corrupt"}))]),
+            self.batch_args(),
+        )
+        self.assertIsInstance(exc, run.Stop)
+        lines = [
+            *lines[:-1],
             self.line(edit_request("write_file")),
             self.line(completion(num_turns=2, usage=dict(total_tokens=42))),
         ]
         batch, exc, out = self.run_batch(self.worker(lines), self.batch_args())
         self.assertIsNone(exc)
         event = json.loads(out.getvalue().splitlines()[-1])
-        self.assertEqual((event["event"], event["qa_passed"]), ("review", True))
+        self.assertEqual((event["event"], event["qa_evidence"]), ("review", "none"))
         self.assertEqual(batch.state["summary"], "done")
         self.assertEqual((batch.state["turns"], batch.state["tokens"]), (2, 42))
 
@@ -313,7 +361,7 @@ class NativePermissionsTest(TelemetryFixture):
         denied = dict(tool_name="write_file", tool_input={"file_path": str(self.home / "hidden")})
         for denials, tool in (([denied], "write_file"), ([], "unknown")):
             done = completion(permission_denials=denials)
-            done["structured_result"] = dict(status="blocked", summary="Permission blocked for creation")
+            done["structured_result"] = dict(status="blocked", summary="Permission blocked: unknown")
             batch, error, out = self.run_batch(self.worker([self.line(done)]), self.batch_args())
             self.assertIsNotNone(error)
             self.assertEqual(batch.state["permission_issue"]["tool"], tool)
@@ -346,7 +394,9 @@ class NativePermissionsTest(TelemetryFixture):
 
     def test_ready_can_describe_a_permission_regression(self):
         done = completion(
-            structured_result=dict(status="ready", summary="Permission blocked regression test passed.")
+            structured_result=dict(
+                status="ready", summary="Permission blocked for malformed requests in new test."
+            )
         )
         batch, error, _ = self.run_batch(self.worker([self.line(done)]), self.batch_args())
         self.assertIsNone(error)
@@ -355,8 +405,10 @@ class NativePermissionsTest(TelemetryFixture):
     def test_ready_cannot_override_permission_fallbacks(self):
         for done in (
             completion(permission_denials=[{"tool_name": "write_file"}]),
-            completion(structured_result=dict(status="ready", summary="Permission blocked for edit")),
-            completion(structured_result=dict(status="ready", summary="Permission blocked: edit")),
+            completion(
+                permission_denials=[{"tool_name": "edit"}],
+                structured_result=dict(status="ready", summary="Permission blocked: edit"),
+            ),
         ):
             batch, error, out = self.run_batch(self.worker([self.line(done)]), self.batch_args())
             self.assertIsNotNone(error)
@@ -385,6 +437,39 @@ class CompletionDefectTest(TelemetryFixture):
         self.assertNotIn('"event": "review"', out.getvalue())
         self.assertEqual(batch.state["checks_passed"], 0)
         self.assertFalse(batch.state.get("qa_passed"))
+
+    def test_only_main_session_can_supply_the_command_and_completion(self):
+        use = dict(
+            type="assistant",
+            message={
+                "content": [
+                    dict(type="tool_use", name="run_shell_command", id="q", input=dict(command="make qa"))
+                ]
+            },
+        )
+        answer = dict(
+            type="user",
+            message={
+                "content": [dict(type="tool_result", tool_use_id="q", is_error=False, content="./check")]
+            },
+        )
+        complete = [init("local"), use, answer, completion()]
+        for index in range(4):
+            for change in (
+                {},
+                {"session_id": "other"},
+                {"parent_tool_use_id": "child", "session_id": "other"},
+            ):
+                lines = list(map(self.line, complete))
+                lines[index] = json.dumps(dict(complete[index], **change))
+                _, exc, out = self.run_batch(
+                    self.worker(lines), self.batch_args(investigate=False, qa=["make", "qa"])
+                )
+                self.assertIsNotNone(exc)
+                self.assertNotIn('"event": "review"', out.getvalue())
+        self.refuse(
+            [self.line(init("local")), self.line(completion()), '{"type":"result","is_error":'], "ambiguous"
+        )
 
     def test_additional_native_tool_is_observed(self):
         info = init("local")
@@ -453,7 +538,7 @@ class CapSupervisionTest(TelemetryFixture):
         )
         self.assertIsNone(exc)
         event = json.loads(out.getvalue().splitlines()[-1])
-        self.assertEqual((event["event"], event["qa_passed"]), ("review", True))
+        self.assertEqual((event["event"], event["qa_evidence"]), ("review", "none"))
         self.assertNotIn("output_limit_evidence", batch.state)
         self.assertEqual(batch.state["output_limit_streak"], 0)
 

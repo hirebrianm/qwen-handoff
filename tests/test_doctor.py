@@ -27,8 +27,7 @@ class DoctorTest(unittest.TestCase):
         self.repo.mkdir(parents=True)
         self.tools = self.base / "bin"
         self.tools.mkdir()
-        for name in ("git", "rg"):
-            (self.tools / name).symlink_to(Path(shutil.which(name)).absolute())
+        (self.tools / "git").symlink_to(Path(shutil.which("git")).absolute())
         self.env = dict(
             HOME=str(self.home),
             PATH=str(self.tools),
@@ -97,10 +96,10 @@ class DoctorTest(unittest.TestCase):
         self.assertIn("warn: review guidance", output)
         self.assertNotIn("Keep this private", output)
 
-    def test_profile_fast_requires_later_full(self):
+    def test_profile_fast_requires_full(self):
         make = str(self.write_launcher(self.tools / "make"))
         self.profile(checks=[[make, "qa-fast"]])
-        self.assertIn("later make qa", self.invoke("--profile", "demo", code=1))
+        self.assertIn("needs make qa", self.invoke("--profile", "demo", code=1))
         self.profile(checks=[[make, "qa-fast"]], final_checks=[[make, "qa"]])
         self.assertIn("make qa-fast", self.invoke("--profile", "demo", code=0))
         self.assertFalse((self.repo / "unexpected-launch").exists())

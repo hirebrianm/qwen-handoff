@@ -84,11 +84,10 @@ def preflight(profile=None, model=None, launcher=None):
         yield "ok", "launcher resolves"
     except (ValueError, OSError, RuntimeError):
         yield "fail", "launcher must be an absolute normalized executable file outside the checkout"
-    try:
-        runtime.native_settings(loaded.get("client_settings"), root, loaded.get("isolate_client", False))
-        yield "ok", "client routing checked. Confirm permissions and actual provider in a trial"
-    except (ValueError, OSError, RuntimeError) as exc:
-        yield "fail", str(exc)
+    yield (
+        "warn",
+        "Qwen resolves native settings from the checkout root. Verify account, endpoint, hooks and access",
+    )
     commands = [*loaded.get("checks", []), *loaded.get("final_checks", [])]
     if not commands:
         yield "warn", "no validation commands configured"
@@ -102,7 +101,8 @@ def preflight(profile=None, model=None, launcher=None):
     else:
         yield "ok", "all configured validation executables resolve"
         try:
-            if validation.fast_enabled(commands):
+            _, fast = validation.developer_plan(commands)
+            if fast:
                 yield "ok", "make qa-fast is an extra supervisor check after developer QA on implementation"
         except ValueError as exc:
             yield "fail", str(exc)
@@ -113,6 +113,7 @@ def main(argv=None):
     parser.add_argument("--profile", help="named external project profile")
     parser.add_argument("--model", help="explicit model identifier")
     parser.add_argument("--launcher", help="absolute path to a trusted launcher")
+    config.retired_options(parser)
     args = parser.parse_args(argv)
     results = list(preflight(args.profile, args.model, args.launcher))
     for status, message in results:

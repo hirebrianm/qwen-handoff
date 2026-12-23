@@ -2,18 +2,26 @@
 
 ## Unreleased
 
+- Correct the unpublished RC6 candidate. Identify the revision by commit
+  and archive digest. Retire private client homes and settings imports.
+  Reject `--client-settings`, `client_settings` and enabled `isolate_client`
+  before launch. Review native routing and permissions before migration.
+- Require main-session command evidence for approved Make plans. Retire
+  `qa_passed` and `passed`. Report `qa_evidence` and `parts_completed`.
+  Reject known inherited Make suppression modes and ambiguous records.
+  Add GNU Make example guards. Let the explicit plan govern QA.
+- Preserve the project umask, skip nonexecutables in PATH lookup, bound
+  preflight reads and scans, observe protected investigation inputs and
+  distinguish blocked reports from descriptions of permission tests.
+  Use project-specific runtime telemetry and explicit output limits.
+- Inspect staging during previews, fail incomplete walks and identify
+  unverified backups. Validate image approvals before checking freshness.
+  Keep bootstrap in the direct job. Remove unused test setup.
+
 ## v0.1.0-rc.6
 
-- Match bare Make commands to the configured executable on the launch PATH.
-  Keep recognized refusals separate from successful summaries about permission tests.
-  Report retained changes after the final scan.
-- Support verified links to external native user settings in a private session.
-  Reject private imports when the client home or settings file resolves
-  inside the checkout, including through linked parent directories.
-  Clarify native settings import, setup, QA ownership and the release checklist.
-
 - Leave approval mode, tool availability and access decisions to Qwen Code
-  on every launch. Preserve native tool settings in optional private homes.
+  on every launch. Preserve partial work and report retained changes.
 - Replace the read-only flags with `--investigate` and
   `--validate-investigation`. Investigations request findings with the
   same native permissions as other work. Review the migration before use.

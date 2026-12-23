@@ -1,6 +1,8 @@
 # Release review for v0.1.0-rc.6
 
-This is a release candidate. Publication and operational migration
+This unpublished correction retains the RC6 version. Distinguish it from
+earlier RC6 archives by commit, tree and digest. Keep publication on hold
+until owner review. Publication and operational migration
 require separate owner decisions. The project uses the
 [Apache License 2.0](../LICENSE) (SPDX `Apache-2.0`).
 
@@ -37,7 +39,9 @@ Copyright 2026 Brian McGowan
 6. Run the [tutorial](tutorial.md) from the extracted candidate with a
    disposable home. Check the expected failure, correction and review.
    Exercise native permission refusal and distinguish it from a failed
-   test. Confirm no duplicate full Make QA. Review external provider links
+   test. Compare real recipe counts with dry-run and ignored-error
+   controls, including project environment overrides. Confirm the client
+   result stays command-only. Check for duplicate full Make QA. Review external provider links
    and avoid claims of untested hosted compatibility.
 7. Before tagging, verify the authoritative pipeline and public mirror
    checks for the exact candidate commit. Push only to GitLab and allow

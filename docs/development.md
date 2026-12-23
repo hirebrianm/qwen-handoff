@@ -91,3 +91,9 @@ The covered run includes the tests. For separate offline diagnosis use
 The [consumer samples](../examples/README.md) have their own optional setup.
 These are contributor checks for Qwen Handoff itself. In consumer projects
 [Qwen owns routine Make QA](validation.md) and the host reviews the work.
+
+Keep ripgrep for contributor searches and the pinned image. The regression
+harness itself provisions Git, Make and OpenSSL in a temporary PATH.
+Test native command reporting separately from actual recipe counts.
+Synthetic stream tests exercise parsing. Real-client trials require
+explicit authorization, synthetic credentials and disposable state.

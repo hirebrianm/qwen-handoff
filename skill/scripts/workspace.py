@@ -18,11 +18,17 @@ MAX_TOTAL_BYTES = 256 * 1024 * 1024
 MAX_SECONDS = 15.0
 
 
-def make_inputs(root):
+def make_inputs(root, *, deadline=float("inf")):
     """Track Make entry points and literal includes. Leave Make syntax to Make."""
     todo = ["Makefile", "GNUmakefile", "makefile"]
     seen: set[str] = set()
+    deadline = min(deadline, time.monotonic() + MAX_SECONDS)
+    total = entries = 0
     while todo:
+        checkout.remaining(deadline)
+        entries += 1
+        if entries > MAX_ENTRIES:
+            raise ValueError("Make discovery exceeded entry budget")
         name = todo.pop()
         if name in seen:
             continue
@@ -30,7 +36,15 @@ def make_inputs(root):
         path = Path(root) / name
         if not path.is_file() or path.resolve() != path or path.stat().st_size > 2**20:
             continue
-        for line in path.read_text(errors="replace").splitlines():
+        with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as stream:
+            if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+                raise ValueError("Make input must be a regular file")
+            data = stream.read(2**20 + 1)
+        total += len(data)
+        if total > MAX_TOTAL_BYTES or len(data) > 2**20:
+            raise ValueError("Make discovery exceeded byte budget")
+        for line in data.decode(errors="replace").splitlines():
+            checkout.remaining(deadline)
             if match := re.match(r"^ *(?:-?include|sinclude)\s+(.+)", line):
                 todo.extend(
                     str(Path(entry))
@@ -67,7 +81,7 @@ def protected(state, extra=()):
     return {name: value for name, value in state.items() if _key(name) in exact}
 
 
-def _selection(root, inputs):
+def _selection(root, inputs, deadline):
     """List tracked and new development files, plus exact inputs even when ignored."""
     cmd = [
         checkout.trusted_git(root),
@@ -90,7 +104,7 @@ def _selection(root, inputs):
                 env=checkout.git_environment(),
                 stdout=stream,
                 stderr=sp.DEVNULL,
-                timeout=checkout.TIMEOUT,
+                timeout=min(checkout.TIMEOUT, checkout.remaining(deadline)),
                 check=False,
             )
         except sp.TimeoutExpired:
@@ -124,7 +138,7 @@ def _stamp(info):
     return (info.st_dev, info.st_ino, info.st_size, info.st_mode, info.st_mtime_ns, info.st_ctime_ns)
 
 
-def snapshot(root, inputs=()):
+def snapshot(root, inputs=(), *, deadline=float("inf")):
     """Return ``{relative POSIX path: sha256 identifier}`` for a checkout.
 
     Never follows symlinks and refuses special files; fails closed with
@@ -140,10 +154,10 @@ def snapshot(root, inputs=()):
     state = {}
     total = 0
     count = 0
-    deadline = time.monotonic() + MAX_SECONDS
+    deadline = min(deadline, time.monotonic() + MAX_SECONDS)
     flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
     try:
-        selected, required = _selection(top, inputs)
+        selected, required = _selection(top, inputs, deadline)
         for dirpath, dirnames, filenames, fd in os.fwalk(
             top, topdown=True, follow_symlinks=False, onerror=_walk_error
         ):
@@ -196,6 +210,7 @@ def snapshot(root, inputs=()):
                 state[rel] = checksum.hexdigest()
     except OSError as exc:
         raise ValueError(f"snapshot failed: {exc}") from None
+    checkout.remaining(deadline)
     return state
 
 

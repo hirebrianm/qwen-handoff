@@ -90,12 +90,12 @@ class SupervisionTest(unittest.TestCase):
             return 1, None
 
         with patch.object(self.batch, "supervise", side_effect=fail):
-            feedback = self.batch.checks(["make qa"], "1-1", 1)
+            feedback = self.batch.checks(["probe"], "1-1", 1)
             self.assertIn("untrusted data", feedback)
             self.assertNotIn("omit", feedback)
             self.assertTrue(feedback.endswith("a" * 3000 + "\n... truncated ...\n" + "z" * 3000))
             with self.assertRaisesRegex(run.Stop, "check 1 exit 1"):
-                self.batch.checks(["make qa"], "1-2", 2)
+                self.batch.checks(["probe"], "1-2", 2)
 
     def test_external_artifacts_even_for_checkout_with_qwen_directory(self):
         home = self.folder / "home"

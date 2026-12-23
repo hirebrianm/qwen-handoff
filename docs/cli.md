@@ -27,13 +27,12 @@ worker.
 
 | Option | Default | Meaning |
 | --- | --- | --- |
-| `BRIEF` (positional) | required | Private assignment file with the brief text |
+| `BRIEF` (positional) | required | Private regular UTF-8 assignment file, at most 1 MiB |
 | `--next FILE` | none | Repeatable. Next related assignment in a fresh worker context. Needs a per-part check |
 | `--final-check CMD` | none | Full Make QA belongs to Qwen. Other checks run after this invocation’s last part |
 | `--inspect-first` | off | Single part without scheduled checks. Native access stays unchanged. Ends as unverified attention |
 | `--investigate` | off | Request findings under native permissions. No developer QA claim |
 | `--validate-investigation` | off | Enable explicitly approved supervisor checks for analysis |
-| `--client-settings FILE` | none | Private absolute routing file. Overrides the profile for this launch and selects a temporary home |
 | `--context-file FILE` | none | Private absolute UTF-8 facts file outside checkout, 1 to 8192 bytes |
 | `--unit LABEL` | batch directory name | Short behavioral label shared by follow-up attempts |
 | `--item N` | absent | Positive host plan number, preserved through repairs |
@@ -42,12 +41,12 @@ worker.
 | `--kind KIND` | `initial` | One of `initial`, `correction`, `recovery` |
 | `--profile NAME` | none | Named profile under `~/.config/qwen-handoff/projects/` |
 | `--launcher PATH` | `qwen` on PATH | Absolute normalized trusted client executable outside the checkout |
-| `--legacy-launcher` | off | Verified qwen-project wrapper with external storage |
+| `--legacy-launcher` | off | Operator-reviewed qwen-project wrapper with external storage |
 | `--model ID` | required | Explicit Qwen Code model identifier. A selected profile can inherit it from `user.json` |
 | `--verified-output-limit N` | none | Positive operator-verified token cap, abandoned-response detection metadata only |
 | `--check CMD` | none | Repeatable. Full Make QA belongs to Qwen. Other commands run as argument lists after each part |
 | `--repairs N` | 1 | Supervisor check repairs per part, one of 0, 1 or 2 |
-| `--protect PATH` | none | Repeatable. Extra validation dependency frozen for the batch |
+| `--protect PATH` | none | Repeatable. Observe a dependency, freeze it during validated work |
 | `--check-timeout S` | 120 | Per extra supervisor check in seconds, 1 to 3600 |
 | `--warn S` | 600 | Quiet warning threshold in seconds |
 | `--idle S` | 1200 | Quiet stop threshold in seconds |
@@ -59,6 +58,8 @@ Qwen Code chooses its approval mode for every task. The runner does
 not set tool grants, exclusions, approval mode or plan mode.
 Keep `--unit` stable across corrections and recovery. Avoid sensitive text.
 `--limit` covers preflight after argument parsing and all parts and retries.
+It is cooperative. See [timing limits](safeguards.md) and the
+[worker and check environments](configuration.md#client-environment).
 See [host guidance](../skill/references/codex-waiting.md) for resolving a cutoff.
 
 ### Selection rules
@@ -67,12 +68,13 @@ See [host guidance](../skill/references/codex-waiting.md) for resolving a cutoff
   the `user.json` default. Without a profile, pass `--model` on the CLI.
 - A profile owns launcher and validation commands. Omit CLI checks and
   launcher overrides when using it. Inspection withholds configured checks.
-  The command line can override the model or client routing and add protected
-  inputs. Doctor checks profile routing, so verify launch overrides separately.
+  The command line can override the model and add observed inputs.
+  [Private routing is retired](configuration.md#native-permissions-and-migration).
+  Even empty `--client-settings` or `client_settings` values are errors.
 - Use `--check 'make qa'` to require Qwen to run full QA on every part.
-  A literal root `qa:` Make target requires full QA for implementation.
-  The supervisor never repeats that command for implementation, even if
-  both lists include it. Other final checks run once per invocation.
+  The explicit plan governs. A detected target is advice only.
+  Both lists can name the same full QA without adding another run.
+  Extra final checks follow the last part and may repeat on repair.
   Codex may run a final QA and build separately at the end of a session.
   See [validation](validation.md) for developer QA and fast feedback.
 - `--inspect-first` is a single unverified pass. `--investigate` requests
@@ -85,15 +87,18 @@ See [host guidance](../skill/references/codex-waiting.md) for resolving a cutoff
 
 ### Outcomes
 
-- `review` with `qa_passed=true` and exit 0 follows successful validation of
-  every part. For a Make-only implementation, expect `developer_qa_passed`
-  in the pass record and `checks_passed=0` because the supervisor ran no
-  commands. With extra checks the pass outcome is `checks_passed`.
-  Codex still reviews the diff.
-- A completed analysis without checks returns `review` and `qa_passed=false`.
-  With explicit validation, `qa_passed=true` covers the requested supervisor
-  checks alone. Neither result establishes implementation QA.
-  Review any reported changes even for an investigation.
+- `review` and exit 0 mean ready for independent inspection. Read
+  `qa_evidence` in the event and final status. `command_only` means
+  the native client reported a fresh successful Make command. `checks_only`
+  covers separate commands alone. `none` means investigation without checks.
+  There is no `qa_passed` flag or acceptance signal. Treat missing or
+  unknown evidence as unverified.
+- `parts_completed` counts parts returned to the supervisor. The attempt
+  record gives `developer_command_succeeded` for Make alone or
+  `checks_passed` when extra commands returned zero. The numeric
+  `checks_passed` counts supervisor commands on that attempt only.
+  `developer_qa_runs` counts matched requests, including failed ones.
+  A request does not establish recipe execution.
 - A `permission` event signals a native refusal or need for confirmation.
   Relay it promptly, even without `--item`. The event includes `permission_issue`
   and may include `client_mode` and `permission_during_qa`. The batch stops
@@ -164,9 +169,11 @@ python3 -I -B /absolute/path/to/skill/scripts/doctor.py --profile NAME
 python3 -I -B /absolute/path/to/skill/scripts/doctor.py --model MODEL_ID --launcher /absolute/path/to/client
 ```
 
-Read-only preflight for checkout identity, HEAD, private routing, model selection,
+Read-only preflight for checkout identity, HEAD, retired profile fields, model selection,
 launcher and validation executables. Doctor does not launch Qwen or verify
-effective permissions. A missing plan produces a warning.
+account, endpoint or effective permissions. A missing plan produces a warning.
+Doctor evaluates a configured plan as an implementation plan, including known
+Make flag hazards. An investigation can explicitly schedule separate checks.
 Missing prerequisites, invalid external configuration or identity mismatch
 exit nonzero. A profile owns its launcher, so omit `--launcher` with
 `--profile`. See [diagnostics](diagnostics.md).
@@ -180,7 +187,8 @@ exit nonzero. A profile owns its launcher, so omit `--launcher` with
 | `checkout identity does not match the expected profile` | The profile identity is stale. Re-run the assessment after moving, replacing or switching worktrees |
 | `checkout is already locked by another writer` | Another batch or writer owns the checkout. Wait for it or stop it, then retry |
 | `declare project QA with --check or --final-check` | Add the trusted final check or an exact `make qa` argv |
-| `project QA required: include --check 'make qa' for each part` | The `Makefile` declares a `qa` target. Pass that exact command |
+| `private routing retired` | Stop and verify the native account, endpoint, hooks and access before [migration](configuration.md#native-permissions-and-migration) |
+| `MAKEFLAGS` or `GNUMAKEFLAGS` selects a suppression mode | Review the project and client environment before scheduling full QA |
 | `inspection must be a single part without execution` | `--inspect-first` takes no `--next`, `--check` or `--final-check` |
 | `validation executable not found` | Resolve the tool to a trusted absolute path outside the checkout |
 | Project version rejected | Reassess native access and separate write steps from validation |

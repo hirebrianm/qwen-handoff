@@ -2,6 +2,7 @@
 
 import io
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -14,7 +15,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import run
-from retry_guard import RetryGuard, metrics
+from retry_guard import RetryGuard, metrics, session_file
 
 
 def retry(**kw):
@@ -38,7 +39,10 @@ class GuardFixture(unittest.TestCase):
         self.session = str(uuid.uuid4())
         self.state = dict(session=self.session, model="local")
         self.guard = RetryGuard(self.state)
-        directory = self.home / ".qwen/projects/local/chats"
+        env = patch.dict(os.environ, HOME=str(self.home))
+        env.start()
+        self.addCleanup(env.stop)
+        directory = session_file(self.session, "jsonl").parent
         directory.mkdir(parents=True)
         self.file = directory / (self.session + ".telemetry.json")
 
@@ -225,7 +229,7 @@ base = Path(__file__).parent
 (base/'edited').write_text('partial change')
 print(init,flush=True)
 destination = Path.home() / sidecar
-destination.parent.mkdir(parents=True)
+destination.parent.mkdir(parents=True, exist_ok=True)
 for record, event in attempts:
     with destination.open('a') as out:
         out.write(record)
@@ -256,8 +260,8 @@ time.sleep(4)
             limit=None,
             warn=600,
             idle=1200,
-            isolate_client=True,
-            final_check=["make qa"],
+            launcher="qwen-project",
+            final_check=["probe"],
             check=[],
             model="local",
             inspect_first=False,
@@ -293,8 +297,8 @@ time.sleep(4)
             limit=None,
             warn=600,
             idle=1200,
-            isolate_client=True,
-            final_check=["make qa"],
+            launcher="qwen-project",
+            final_check=["probe"],
             check=[],
             model="local",
             inspect_first=False,
@@ -325,7 +329,7 @@ time.sleep(4)
         self.assertEqual((a["kind"], b["kind"]), ("initial", "correction"))
         self.assertNotIn("reasoning_ms", b)
         self.assertEqual((a["reasoning_only"], b["reasoning_only"]), (1, 0))
-        self.assertTrue(batch.state["qa_passed"])
+        self.assertEqual(batch.state["qa_evidence"], "checks_only")
 
 
 class OutputLimitTest(GuardFixture):
@@ -358,6 +362,7 @@ class OutputLimitTest(GuardFixture):
                 str(i),
                 model=self.state["model"],
                 output_token_count=32768,
+                max_output_tokens=32768,
                 thoughts_token_count=8192,
                 input_token_count=2000,
             )
@@ -582,7 +587,7 @@ print({emit(thinking())!r})
 print({emit(retry())!r}, flush=True)
 time.sleep(.1)
 destination = Path.home() / {str(self.file.relative_to(self.home))!r}
-destination.parent.mkdir(parents=True)
+destination.parent.mkdir(parents=True, exist_ok=True)
 destination.write_text({records!r})
 for _ in range(300):
     print({emit(dict(type="stream_event", event=dict(type="content_block_delta", delta=dict(type="thinking_delta", thinking="."))))!r},flush=True)
@@ -593,8 +598,8 @@ for _ in range(300):
             limit=None,
             warn=600,
             idle=1200,
-            isolate_client=True,
-            final_check=["make qa"],
+            launcher="qwen-project",
+            final_check=["probe"],
             check=[],
             model="local",
             inspect_first=False,
@@ -726,8 +731,8 @@ time.sleep(4)
             limit=None,
             warn=600,
             idle=1200,
-            isolate_client=True,
-            final_check=["make qa"],
+            launcher="qwen-project",
+            final_check=["probe"],
             check=[],
             model="local",
             inspect_first=False,

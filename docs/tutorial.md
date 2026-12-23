@@ -61,17 +61,12 @@ command -v qwen
 ```
 
 If Qwen Code is already configured, keep its normal home. Set `MODEL_ID`
-to the exact served model identifier. For a private route instead, save
-the [routing object](providers.md) as `$CFG/routing.json` with mode 0600
-and set `PRIVATE_ROUTE=1`. Review the
-[private import requirements](configuration.md#client-isolation) first.
-For example, run `MODEL_ID=local-code` for the normal setup if that is your
-actual served model. The following block checks the initial file
-before writing and never reads a routing file in normal mode.
+to the exact model identifier after verifying account, endpoint, instructions,
+hooks and permissions. For example, use `MODEL_ID=local-code` only if it
+matches your server. The following block requires the initial user file.
 
 ```sh
 export MODEL_ID="${MODEL_ID:-}"
-export PRIVATE_ROUTE="${PRIVATE_ROUTE:-0}"
 python3 -I -B - <<'PY'
 import json, os, pathlib, shutil
 cfg = pathlib.Path.home() / ".config/qwen-handoff"
@@ -82,13 +77,9 @@ if not launcher or not pathlib.Path(launcher).is_absolute():
 if json.loads(user.read_text()) != {"version": 1}:
     raise SystemExit("Keep existing settings and review them manually")
 settings = dict(version=1, launcher=launcher)
-if os.environ["PRIVATE_ROUTE"] == "1":
-    route = cfg / "routing.json"
-    settings.update(client_settings=str(route), model=json.loads(route.read_text())["model"]["name"])
-elif os.environ["PRIVATE_ROUTE"] == "0" and os.environ.get("MODEL_ID"):
-    settings["model"] = os.environ["MODEL_ID"]
-else:
-    raise SystemExit("Set MODEL_ID for normal mode or PRIVATE_ROUTE=1 for private routing")
+if not os.environ.get("MODEL_ID"):
+    raise SystemExit("Set MODEL_ID to the verified model")
+settings["model"] = os.environ["MODEL_ID"]
 user.write_text(json.dumps(settings, indent=2))
 PY
 ```
@@ -159,7 +150,7 @@ make qa
 ```
 
 Doctor checks prerequisites without launching the model. Confirm the
-[native permissions](configuration.md#client-isolation) for editing and
+[native permissions](configuration.md#client-environment) for editing and
 the exact QA command before delegation. Stop on a permission refusal.
 Review the mode and action with the operator. Expect lint and one passing
 test in QA. For a moved checkout assess its new location, verify
@@ -200,7 +191,7 @@ the failing exercise and bound each launch in seconds. A new
 overall deadline.
 
 ```sh
-printf '%s\n' 'In the test change only Hello to Welcome. Run full QA. Report blocked if source still says Hello.' > "$CFG/test.md"
+printf '%s\n' 'Edit only test_greeting.py. Change only Hello to Welcome. Run full QA. Leave the test failing and report blocked if a source edit would be required.' > "$CFG/test.md"
 rc=0
 python3 -I -B "$S/run.py" "$CFG/test.md" --profile lab --unit greeting --item 2 --total 2 \
   --repairs 0 --limit 240 || rc=$?
@@ -225,9 +216,10 @@ python3 -I -B "$S/run.py" "$CFG/fix.md" --profile lab --unit greeting --item 2 -
 
 ## 12. Check the evidence
 
-Expect `review`, `qa_passed=true`, a successful native developer QA
-result and no second QA invocation. Inspect the private pass record for
-`developer_qa_passed`. A fast pass cannot substitute.
+Expect `review` with `qa_evidence=command_only`. The private pass record
+should say `developer_command_succeeded` with no supervisor rerun.
+Check the actual lint and test output and [Make safeguards](validation.md)
+before accepting the result. A command report alone cannot prove execution.
 If a worker damages unrelated work, stop and [review the original](diagnostics.md)
 before launching another assignment.
 

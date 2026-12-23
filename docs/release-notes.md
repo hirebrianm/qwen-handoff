@@ -6,10 +6,13 @@ writes and commands without prompting, including during investigations.
 
 ## Changes from RC5
 
-- The runner no longer selects default or plan mode. Optional private homes
-  import supported native settings, including the user's approval mode.
-  Check the [private home requirements](configuration.md#client-isolation)
-  if you manage settings through links or use JSON comments.
+- This unpublished correction removes private routing and temporary client
+  homes. Back up RC5 and [review the migration](configuration.md#native-permissions-and-migration)
+  before changing a selected profile or launcher. Verify the native account,
+  endpoint, global instructions, hooks and permission decisions explicitly.
+- A native Make result is now `qa_evidence=command_only`. Retire readers
+  of `qa_passed` and `passed`. See [CLI outcomes](cli.md#outcomes).
+  Keep project execution evidence separate from acceptance.
 - Retired `--read-only` and `--validate-read-only` commands fail before
   launch. Use `--investigate` for a request for findings under normal
   native permissions. Add `--validate-investigation` for approved checks.
@@ -35,17 +38,16 @@ running any project code.
 Keep your RC5 backup. Review existing guidance for the old QA server,
 shell bans and signed receipts. Move retired formatter settings into project
 guidance. The default client can load credentials, hooks and ancestor
-settings. Review [private routing and native permissions](configuration.md#client-isolation)
+settings. Review [the client environment](configuration.md#client-environment)
 before the first assignment. A profile alone cannot grant shell access.
 
 ## Acceptance and limitations
 
-Earlier disposable macOS trials with Qwen Code 0.30.6 and local inference
-reported the existing native `yolo` mode for investigation, implementation
-and correction without extra grants. Qwen corrected lint and test failures,
-then passed fresh full QA. An explicit native denial stopped a separate
-trial before the command ran, even in that mode. Verify your own client,
-provider and project before accepting unattended work.
+Disposable Qwen Code 0.30.6 trials used scripted loopback responses.
+A real run and a dry run could return identical tool results. The
+[examples](validation.md) reject common unsafe Make modes at parse time.
+Verify your own setup before unattended work. No live provider or model
+compatibility is certified.
 
 QA evidence depends on a trusted client and is unsigned. Handoff
 does not sandbox shell commands or restore overwritten files. Review

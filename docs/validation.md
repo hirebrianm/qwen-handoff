@@ -19,26 +19,82 @@ Verify the project and transitive dependencies before running them.
    client diagnostics, fixes failures and reruns QA after edits. Finish
    with structured output. This applies to every implementation, correction,
    recovery, repair and part.
-2. Handoff observes the command and matching tool result. It accepts the
-   configured command. A bare `make qa` or `gmake qa` also counts when the
-   name resolves to that executable on the launch PATH. When they differ,
-   the brief requests the absolute command. Use the same PATH in the client
-   and avoid shell overrides. Handoff requires a matching result
-   with `is_error=false` before completion. Qwen Code 0.30.6 can send just
-   the command output on success. When an exit code is present, the last
-   code must be zero. Empty results and incomplete shell reports do not
-   count. A second result for the successful call makes the evidence
-   ambiguous. An edit, write or further shell call in the main stream
-   invalidates the pass. The runner compares observed files again before review.
-   Shell chains, background runs, missing results and fast checks
-   never count. Native events are observations from a trusted client.
-   They cannot prove what the model read or authenticate the executable.
-3. A successful handoff records `developer_qa_passed` when no additional
-   checks were requested. The supervisor does not invoke Make again.
-   `checks_passed` counts extra supervisor commands only. A zero here
-   is expected. Read the per-attempt record for developer attempts and failures.
-4. Codex reviews the actual changes, test cases and warnings. Send any
-   correction back to Qwen. Keep routine output out of chat.
+2. Handoff matches the approved invocation and a result before completion.
+   A bare `make qa` or `gmake qa` counts when the name resolves to the
+   approved executable on the launch PATH. Otherwise use the absolute
+   command in the brief. Shell chains and background requests never count.
+   Keep PATH consistent and avoid shell overrides.
+3. Codex reviews the actual diff, warnings, tests and project safeguards.
+   Send corrections back to Qwen. A missing fresh command stops the batch.
+   If success requires an unauthorized edit, preserve work and report blocked.
+
+## What the runner can establish
+
+`review` with `qa_evidence=command_only` means that the client reported
+a successful foreground command after observed changes. **It does not
+establish that checks ran.** The runner does not repeat the command or
+accept the change. Check independent project evidence before acceptance.
+A worker summary is a claim. Read [event fields](cli.md#outcomes) before
+updating integrations. Never map an unknown result to success.
+
+In a disposable project a phony `qa` recipe containing only `@./check`
+ran a script that wrote an external marker and printed `./check`. A second
+trial used `MAKEFLAGS=-n` from project `.env`. Qwen Code 0.30.6 reported
+identical `./check` content with `is_error=false` both times. Only the
+first created a marker. Native settings can also supply environment values
+invisible to the supervisor. Run counts measure requests.
+
+The runner refuses known dry-run, ignore-error, touch and question modes
+in inherited `MAKEFLAGS` and `GNUMAKEFLAGS` for native QA. This conservative
+check covers common compact and long spellings. Support varies by Make
+version. It cannot reconstruct the effective flags, shell, executable,
+included files or recipe behavior. Review those and any environment
+overrides. An ignored error printed on stdout can also be ordinary test
+data. Do not infer execution from output patterns.
+
+Both [example Makefiles](../examples/README.md) include this optional
+GNU Make check before any recipes. It inspects the compact flag word
+at parse time for an explicit `qa` goal, skipping long options and
+assignments. Try `make qa` and confirm the actual checks run. Then try
+`MAKEFLAGS=-n make qa` and `MAKEFLAGS=-i make qa` in a disposable copy.
+Both should stop with a diagnostic before running a recipe.
+
+```makefile
+ifneq ($(filter qa,$(MAKECMDGOALS)),)
+qa_flags := $(firstword $(MAKEFLAGS))
+ifeq ($(filter --%,$(qa_flags)),)
+ifeq ($(findstring =,$(qa_flags)),)
+ifneq ($(strip $(foreach f,n i t q,$(findstring $(f),$(qa_flags)))),)
+$(error qa requires real execution and failure propagation)
+endif
+endif
+endif
+endif
+```
+
+A recipe-only check can itself be skipped. This example targets GNU Make
+3.81 and 4.x. Review included makefiles, variable overrides, `.IGNORE`,
+recipe prefixes, wrappers and transitive checks separately. A project can
+still skip tests or hide failures. No generic guard proves their execution.
+
+### Stream and freshness limits
+
+The runner requires a main init with a nonblank session ID. Main tool
+events and completion must match it. Native QA needs a unique call ID
+and matching result with `is_error=false`. Child work cannot certify the
+parent. Child refusals still stop work. Observed edits, file or notebook
+writes and shell requests invalidate pending and completed evidence.
+Reused IDs, duplicate results, incomplete records and ambiguous completion
+require attention. Non-JSON log noise can be ignored.
+
+The client can project success as plain stdout, including a literal
+`Exit Code: 2`. The observer supports text and text-block lists. A verbose
+shell envelope needs a complete successful footer with no execution
+error or signal. Empty, malformed and apparent interruption reports
+are unsafe to rely on. Output resembling a report can remain ambiguous.
+The supervisor compares the observed workspace again after the worker.
+Stream buffering, unreported writes, unknown tools and transient changes
+can evade observation. Trust the client and inspect the actual changes.
 
 ## One final session check
 
@@ -48,27 +104,36 @@ can run `make qa` once and then `make build` once on the combined result.
 Use the project's approved build target and respect the stop time.
 Report failures and revalidate any subsequent corrections.
 
-An exact `make qa` or `gmake qa` entry in either profile list requires
-developer QA on every implementation attempt. Listing it twice does not
-schedule another run. Other entries are separate supervisor commands.
-`checks` applies per part and `final_checks` applies per invocation.
-Keep session-end checks out of both lists. A custom wrapper is a separate
-command even if it also invokes QA. For non-Make projects the supervisor
-runs the approved argument lists. An investigation has no developer
-QA requirement. Only explicitly requested investigation checks run. Review
-reported changes. An investigation cannot certify an implementation.
+## Attempts and extra commands
+
+Exact `make qa` or `gmake qa` in either list belongs to Qwen on every
+implementation attempt, even when listed twice. Choose one executable.
+An explicit plan governs. A target name or variable assignment never
+forces Make. With a non-Make plan the supervisor runs the approved
+argument lists directly. A wrapper is a separate command even if it
+internally repeats full QA. See the [environments](configuration.md#client-environment).
+
+- `checks` run after each ready part. Append `final_checks` on the
+  last part of **each invocation**. Identical normalized argument lists
+  run once per attempt, keeping the first occurrence. A multi-part batch
+  needs a check at every boundary.
+- The first failure skips later commands. An eligible failure can start
+  a fresh correction with diagnostics. Repeat full developer QA and the
+  entire applicable list, including prior successes and any last-part
+  checks. A blocked worker, terminal failure or stop can prevent them
+  running at all. See [repair limits](safeguards.md).
+- Investigation has no developer QA requirement. Only explicitly approved
+  investigation checks run, in plan order without repair. Neither mode
+  certifies acceptance.
 
 ## Fast feedback and write boundaries
 
-Qwen can run `make qa-fast` while developing if the project offers it.
-Mention optional quick checks in guidance. Listing a fast check explicitly
-in the validation plan schedules an additional supervisor command. It must
-precede full QA in the plan and use the same Make executable. That rule
-checks the plan order only. During implementation the extra supervisor
-command actually runs **after** Qwen has passed full QA. Omit it for the
-normal workflow. A standalone lint command listed in the plan is also an
-extra supervisor check. Put lint in the project's QA target when possible.
-Keep writes out of supervisor checks.
+Ask Qwen to run separate project lint first when outside full QA. It can
+use `make qa-fast` while developing. If you explicitly list that fast
+target, it needs full QA with the same executable anywhere in the
+implementation plan and becomes an extra check **after** developer QA.
+Omit it for the usual workflow. A separate lint entry likewise adds a
+supervisor command. Keep supervisor checks free of development writes.
 
 The supervisor compares tracked files, new files visible under project
 ignore rules and declared inputs. The snapshot disables the global Git

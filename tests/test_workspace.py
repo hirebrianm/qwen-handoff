@@ -125,6 +125,29 @@ class WorkspaceTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "bytes"):
             workspace.snapshot(self.root)
 
+    def test_preflight_git_and_snapshot_share_remaining_time(self):
+        with (
+            patch.object(workspace.time, "monotonic", return_value=100),
+            patch.object(workspace.sp, "run") as spawn,
+        ):
+            spawn.return_value.returncode = 0
+            spawn.return_value.stdout = "commit\nmain\n"
+            workspace.checkout.head(self.root, deadline=100.5)
+            self.assertEqual(spawn.call_args.kwargs["timeout"], 0.5)
+            workspace.snapshot(self.root, deadline=100.25)
+            self.assertEqual(spawn.call_args.kwargs["timeout"], 0.25)
+            with self.assertRaisesRegex(ValueError, "deadline"):
+                workspace.snapshot(self.root, deadline=100)
+            self.assertEqual(spawn.call_count, 2)
+
+    def test_include_discovery_budget(self):
+        (self.root / "Makefile").write_text("include rules.mk\n")
+        with self.assertRaisesRegex(ValueError, "deadline"):
+            workspace.make_inputs(self.root, deadline=0)
+        self.patch("MAX_ENTRIES", 3)
+        with self.assertRaisesRegex(ValueError, "entry budget"):
+            workspace.make_inputs(self.root)
+
     def test_deadline_fails_closed(self):
         (self.root / "a.txt").write_text("x")
         self.patch("MAX_SECONDS", -1.0)

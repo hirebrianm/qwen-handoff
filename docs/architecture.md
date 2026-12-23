@@ -8,7 +8,7 @@ sequenceDiagram
   participant P as Project
   C->>H: Brief, checkout, item and checks
   H->>Q: Launch native client
-  loop Until QA passes or work stops
+  loop Until the command succeeds or work stops
     Q->>P: Edit, format and run make qa
     P-->>Q: Native diagnostics
     Q-->>H: Request and result events
@@ -19,10 +19,10 @@ sequenceDiagram
   end
   Q-->>H: Structured result
   H->>H: Check the native result and observed files
-  H-->>C: Review or attention
+  H-->>C: Command evidence or attention
 ```
 
-[Assessment](../skill/scripts/assess.py) discovers project conventions.
+[Assessment](../skill/scripts/assess.py) reports visible project hints.
 [Doctor](../skill/scripts/doctor.py) checks prerequisites without launching
 Qwen. [Configuration](configuration.md) supplies the checkout identity,
 launcher, model, project guidance and validation commands.
@@ -37,7 +37,7 @@ at session end.
 The diagram shows an implementation with Make QA. For a non-Make plan
 Handoff executes the approved command list. An investigation requests
 findings under normal client permissions and skips checks unless selected.
-A successful handoff sends work to review. Only the host can convey
+A native command report invites review and cannot prove tests ran. Only the host can convey
 progress to the operator, combine items and decide on session-wide checks.
 
 Batch records live outside the repository. Keep them private. For

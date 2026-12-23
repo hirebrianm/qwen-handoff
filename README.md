@@ -10,7 +10,7 @@ development cycle while using as little of my Codex allowance as possible.
 
 In my setup, Codex breaks the plan into small, testable assignments. Qwen Code
 uses a local model to write the code, run the project's checks and fix issues.
-Qwen Handoff checks the reported QA result. Codex then reviews the
+Handoff records what the client reports about the command. Codex then reviews the
 diff against the design and decides whether to accept the change or send it
 back for another pass.
 
@@ -26,7 +26,8 @@ commands for development builds, QA builds and CI, making results easier
 to reproduce. Projects without Makefiles can approve equivalent commands
 directly.
 
-**Release candidate.** Version 0.1.0-rc.6. Try a disposable project first.
+**Unpublished correction.** Version 0.1.0-rc.6. Identify this build by commit and archive digest.
+Try a disposable project first.
 Upgrading from RC5? Review the [approval and investigation changes](docs/release-notes.md).
 
 ## Who does what?
@@ -53,9 +54,14 @@ entry points and simple literal includes for changes. Add other [validation inpu
 to `protect`, including ignored files that determine whether QA passes.
 Ordinary ignored build output can stay in the project.
 
-Local inference keeps Qwen's model calls on your own infrastructure.
-Compatible hosted services may offer a lower-cost option. Review costs,
-data handling and tool support for your own setup.
+A successful native command yields `qa_evidence=command_only`. A dry run
+can look identical. Check the project's execution safeguards and actual
+test evidence before acceptance. See [what the result means](docs/validation.md).
+
+Keep your working local or hosted Qwen setup only after reviewing its
+endpoint, data handling, hooks and instructions. Private Handoff routing
+has been retired. [Migrate explicitly](docs/configuration.md#native-permissions-and-migration)
+before sending a brief. Measure total cost in your own environment.
 
 ```mermaid
 flowchart TD
@@ -67,7 +73,7 @@ flowchart TD
   Q -->|Native make qa| V[Project QA]
   P --> V
   V -->|Diagnostics| Q
-  Q -->|Native result| S
+  Q -->|Command evidence| S
   S -->|Review or blocker| C
   C -->|Acceptance decision| H
 ```
@@ -79,10 +85,10 @@ flowchart TD
    or Linux with Python 3.10+, Git and Codex. The tutorial
    additionally uses Python 3.11+, Make and a private Ruff installation.
    [Choose a provider and install Qwen Code](docs/providers.md).
-   Verify [native shell permissions](docs/configuration.md#client-isolation)
+   Verify [native shell permissions](docs/configuration.md#client-environment)
    with client 0.30.6 before unattended work.
 2. Follow the [guided tutorial](docs/tutorial.md) for private installation,
-   skill discovery, optional private routing, passive assessment and a checkout-bound
+   skill discovery, native provider verification, passive assessment and a checkout-bound
    profile. Run doctor before the first assignment.
 3. In a new conversation ask **Use $qwen-handoff for this project.**
    Name an existing profile when applicable. Review the proposed scope

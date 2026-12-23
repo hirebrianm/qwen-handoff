@@ -1,3 +1,14 @@
+ifneq ($(filter qa,$(MAKECMDGOALS)),)
+qa_flags := $(firstword $(MAKEFLAGS))
+ifeq ($(filter --%,$(qa_flags)),)
+ifeq ($(findstring =,$(qa_flags)),)
+ifneq ($(strip $(foreach f,n i t q,$(findstring $(f),$(qa_flags)))),)
+$(error qa requires real execution and failure propagation)
+endif
+endif
+endif
+endif
+
 export GOTOOLCHAIN := local
 export GOPROXY := off
 export GOWORK := off

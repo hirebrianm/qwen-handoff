@@ -27,9 +27,8 @@ guidance and command arguments.
 
 User and project `guidance` are both included in each brief, in that order.
 Keep them consistent. Project settings override shared defaults individually.
-Setting `isolate_client` to false cannot cancel an inherited `client_settings`
-file. If home modes differ across projects, keep routing in the projects
-that use it and leave it out of shared defaults.
+The reader checks each layer for retired routing before merging.
+Without `--profile` the runner and doctor do not load either file.
 
 Only a project profile can define checkout `identity`, extra protection,
 and `checks` or `final_checks` as arrays of argument arrays
@@ -50,7 +49,7 @@ The default artifact base is `~/.local/state/qwen-handoff/`. Each checkout
 gets a directory named by a SHA-256 digest of its identity. Use a private
 artifact base outside the project and Git metadata. Symlinked components
 and writable non-sticky ancestor directories are refused.
-See [client isolation](#client-isolation) for routing and temporary homes.
+See [client environment](#client-environment) for differences between processes.
 
 Select a profile with `run.py BRIEF --profile NAME --investigate`. The runner never
 discovers profiles automatically. An explicit `--model` wins over project
@@ -79,55 +78,68 @@ See [validation](validation.md) for the exact semantics.
 
 ## Native permissions and migration
 
-1. Preserve the previous installation, working files and private profiles.
-   Match the reported identity to the directory where you actually work.
-   If a prior profile points at a temporary worktree, reassess the intended
-   checkout and create a separate profile. Never copy the old identity.
-2. Keep compatible v2 project profiles and v1 user defaults. Review both
-   guidance fields. Remove obsolete requirements to use
-   `mcp__scoped__make_qa`, to prohibit the QA shell command, or to wait for
-   signed receipts. Describe the real project formatter, lint and QA steps.
-   Move any retired `formatter` field to guidance as a reviewed command.
-3. For older profiles, review and replace legacy language switches, path
-   grants and scoped-tool instructions. Keep the original for rollback.
-   Client and OS permissions govern actual access. A brief describes scope.
-4. Run doctor, then try a small authorized change with a deliberate failing
-   test, a correction and full QA. Verify the actual provider and permission
-   decisions before leaving it unattended. See [diagnostics](diagnostics.md).
+**Do not simply remove a rejected setting.** The old private path copied
+only part of the native configuration. It could miss a deny rule or a
+blocking hook. Switching to native discovery can also enable previously
+excluded global hooks, `QWEN.md` instructions, tools and credentials or
+select a different account, model or provider.
 
-## Client isolation
+1. Pause workers. Back up the physical installation, registration, matching
+   installer, both configuration layers, provider files and valuable edits
+   in owner-only storage. Rehearse [maintenance](installation.md#from-rc5-to-rc6)
+   on disposable copies. Preview before applying. Keep the original setup
+   usable until you approve the replacement.
+2. Inventory user defaults, **each** project profile, scripts, prompts and
+   launcher environment privately. Any `client_settings` key (even null or
+   empty), `--client-settings` (even empty), `--isolate-client` or enabled
+   `isolate_client` stops dispatch. Boolean false by itself is harmless.
+   No override can hide a retired route within a selected profile. Do not
+   drop the profile to get past a refusal.
+3. Select an operator-managed [native configuration](providers.md).
+   From the intended root compare the actual executable, endpoint, account,
+   model and data permissions using non-sensitive input and private provider
+   logs or account controls. Do not print tokens or send project data to
+   probe a route. Check system and project settings, trust, hooks, native
+   instructions, environment files and headless approvals.
+4. Prepare separate reviewed v1 user and v2 project copies without retired
+   routes. Remove obsolete language, grant, formatter and QA server fields.
+   Replace shell bans or receipt instructions with project formatting,
+   lint and QA guidance. Reassess the actual checkout identity if it moved.
+   A prior temporary checkout needs its own identity.
+5. In a disposable account run doctor and compare direct and supervised
+   behavior with the same root and native configuration. Check allowed
+   reads, writes and shell commands, a deliberate denial and a blocking
+   hook by their effects. Stop on unexpected access, missing controls or
+   route differences. A matching mode label is insufficient. Rehearse a
+   failing check, correction and fresh full QA.
+6. Require operator approval before switching. To revert, stop workers,
+   preview and apply rollback with the new installer, verify the restored
+   payload and restore the matching profiles, native environment and
+   registration. Do not mix active versions.
 
-By default the client uses its normal environment, including user settings,
-hooks, workspace configuration and credentials. Review their effects in your
-own trusted project. Handoff never searches ancestor directories for
-`.qwen/.env` or relocates the checkout. The client itself may load these
-files. A private client home is not an operating system sandbox.
+## Client environment
 
-Set `isolate_client` to true or provide `client_settings` to use a temporary
-home per attempt. A routing file selects that mode even if the flag is false.
-Use a real absolute path to owner-only [routing JSON](providers.md) outside
-the checkout. The launcher receives PATH, locale and timezone where available,
-plus temporary home, state and scratch paths. Private launches carry over
-the user's native `permissions` and `tools` objects, legacy tool and mode
-keys and folder trust settings. Review any tool commands in those settings.
-Explicit native sandbox, trust and system settings paths carry over, as do
-`QWEN_CODE_SAFE_MODE` and native switches disabling workflows, LSP, cron
-or artifacts. The temporary home does not clone the original login, hooks,
-instruction files, trust database or every environment variable. Use the
-normal home for full native discovery. Confirm the effective client setup.
+The runner launches the selected executable at the canonical checkout
+root even from a subdirectory. Qwen discovers its own home, settings,
+credentials, policies, environment files and tools. Handoff never parses
+client dotenv files or rewrites settings. Use an absolute `QWEN_HOME`
+if you need an unambiguous location. Check inherited and project-specific
+configuration separately. No home selection enforces a sandbox.
 
-For a private home Handoff reads `settings.json` from `QWEN_HOME` or
-`~/.qwen` when present. Import requires plain UTF-8 JSON up to 64 KiB,
-a single regular file owned by you and no group or other write access.
-Both the client home and the settings file must resolve outside the checkout,
-including through linked parent directories. External dotfile links work
-when both paths meet this requirement. A missing optional file is fine.
-A broken settings link, comments or malformed settings stop the private
-launch. Doctor and the runner report the problem without switching homes.
-Normal launches leave settings discovery to Qwen Code.
-If your setup needs native configuration features such as JSON
-comments, choose the normal home during setup and confirm your model route.
-Keep your permission rules intact.
+| Process | Environment and files |
+| --- | --- |
+| Native client and its tools | Inherit the caller environment, including HOME, PATH, scratch variables and Make flags. Handoff removes only `GIT_DIR`, `GIT_WORK_TREE`, `GIT_COMMON_DIR` and `GIT_INDEX_FILE` and sets `QWEN_WORK_DIR` to the private batch. The client can change its child environment. |
+| Extra supervisor commands | Keep HOME, PATH, LANG and LC_ALL when set. Set TMPDIR, TEMP and TMP to a private batch subdirectory, `GIT_CONFIG_NOSYSTEM=1`, `GIT_CONFIG_GLOBAL=/dev/null` and `GIT_TERMINAL_PROMPT=0`. No other inherited variables, including TZ, Make flags or credential variables. Programs can still read HOME and files. |
+| Supervisor Git queries | Remove inherited `GIT_*` variables, disable system and global Git configuration and retain the other caller variables. Use trusted tools and dependencies. |
+
+The client and separate commands start with the caller's umask. Client
+logs and project outputs follow their own policies. The supervisor uses
+0077 for its own files and private directories for assignments, status
+and logs. Review native storage and scratch paths separately.
+Use a trusted external virtual environment. A checkout-local PATH entry
+can supply Git or an interpreter to a launcher using `/usr/bin/env`, even
+with an absolute launcher. Remove that entry for supervision and invoke
+project-local tools explicitly within reviewed project commands.
 
 Qwen Code selects the approval mode for every assignment. A shell alias
 or a choice in another interactive session may have no effect on the

@@ -11,7 +11,7 @@ requires neither a GPU nor a dedicated inference host.
 hosted recipe and a local option. Verify compatibility and data policies.
 
 **Can different projects use different models?** Yes. Each profile can
-override model and private routing defaults. Check the effective model,
+override the model and trusted launcher. Qwen owns provider selection. Check the effective model,
 tool support and permissions for each route.
 
 **What leaves my machine?** A remote inference provider can receive
@@ -26,7 +26,7 @@ A repeatable Make interface gives developers, workers and CI the same
 entry points and supports native developer QA.
 
 **What can Qwen access?** Native tools run in the checkout with
-[client permissions](configuration.md#client-isolation). Briefs cannot enforce file
+[client permissions](configuration.md#client-environment). Briefs cannot enforce file
 boundaries. Use a separate environment for sensitive work.
 
 **Can Qwen overwrite my work?** Yes. Review the baseline and keep
@@ -35,7 +35,7 @@ diff and inspect new files even after passing QA.
 
 **Who verifies the work?** On Make QA plans Qwen runs full QA and fixes failures.
 For non-Make plans the supervisor runs the approved command list.
-Handoff checks the native result. Codex reviews the diff and may run a
+Handoff reports command evidence only. Review project evidence that tests ran. Codex reviews the diff and may run a
 single final QA and build for the session. See [validation](validation.md).
 
 **Will an investigation prevent writes?** No. It asks Qwen for findings

@@ -29,9 +29,21 @@ def fast_enabled(commands):
         i for i, c in enumerate(commands) if Path(c[0]).name in ("make", "gmake") and c[1:] == ["qa-fast"]
     ]
     for i in fast:
-        if [commands[i][0], "qa"] not in commands[i + 1 :]:
-            raise ValueError("make qa-fast needs a later make qa with the same executable")
+        if [commands[i][0], "qa"] not in commands:
+            raise ValueError("make qa-fast needs make qa with the same executable")
     return bool(fast)
+
+
+def developer_plan(commands):
+    """Check the implementation plan consistently in doctor and runner."""
+    fast = fast_enabled(commands)
+    full = [cmd for cmd in commands if is_make_qa(cmd)]
+    if not full:
+        return None, fast
+    if any(cmd != full[0] for cmd in full):
+        raise ValueError("choose one executable for full Make QA")
+    check_make_flags()
+    return full[0], fast
 
 
 def diagnostic(text):
@@ -79,6 +91,64 @@ def permission_issue(block):
     return None
 
 
+def check_make_flags():
+    """Reject known inherited GNU Make hazards. The client's effective environment is unknown."""
+    modes = {
+        "n": ("--dry-run", "--just-print", "--recon"),
+        "i": ("--ignore-errors",),
+        "t": ("--touch",),
+        "q": ("--question",),
+    }
+    for key in ("MAKEFLAGS", "GNUMAKEFLAGS"):
+        for index, word in enumerate(os.environ.get(key, "").split()):
+            if word == "--":
+                break
+            if "=" in word:
+                continue
+            for flag, names in modes.items():
+                if word in names or (
+                    (index == 0 or word.startswith("-"))
+                    and re.fullmatch(r"-?[bBdeikLnpqrRsStvw]+(?:j[0-9]*)?", word)
+                    and flag in word
+                ):
+                    raise ValueError(f"{key} selects {names[0]}. Review the Make environment before QA")
+
+
+def shell_success(block):
+    """Recognize command evidence only. Even identical output can come from dry runs."""
+    if block.get("is_error") is not False:
+        return False
+    content = block.get("content")
+    if isinstance(content, list):
+        if not all(
+            isinstance(b, dict) and b.get("type") == "text" and isinstance(b.get("text"), str)
+            for b in content
+        ):
+            return False
+        content = "\n".join(b["text"] for b in content)
+    text = content.strip() if isinstance(content, str) else ""
+    if not text or re.fullmatch(
+        r"(?i)(?:failed|failure|error|exit code:|(?:tool |command )?(?:execution )?(?:was )?"
+        r"(?:cancelled|canceled|interrupted|aborted|timed out)\b.*)",
+        text,
+        re.DOTALL,
+    ):
+        return False
+    if text.startswith("Directory: ") and "\nOutput (stdout and stderr combined):" in text:
+        # The client can append an artifact reminder after the status footer.
+        return bool(
+            re.fullmatch(
+                r"Directory: [^\n]+\nOutput \(stdout and stderr combined\):.*"
+                r"\nExecution Error: \(none\)\nExit Code: 0\nSignal: \(none\)"
+                r"\nProcess Group PGID: (?:\(none\)|\d+)(?:\n\nIf this command [^\n]*)?",
+                text,
+                re.DOTALL,
+            )
+        )
+    # A single status-like line is also ordinary successful project stdout.
+    return not re.search(r"(?m)^(?:Signal|Execution Error):|^Exit Code:.*\nExit Code:", text)
+
+
 class NativeQA:
     """Pair a foreground project QA call with its native client result for one attempt."""
 
@@ -93,29 +163,35 @@ class NativeQA:
         self.pending = None
         self.success_id: str | None = None
         self.seen: set[str] = set()
+        self.results: set[str] = set()
+        self.writers: set[str] = set()
         self.last_qa_id: str | None = None
         state.update(developer_qa_runs=0, developer_qa_failures=0, developer_qa_s=0.0)
 
     @property
-    def passed(self):
+    def succeeded(self):
         return self.success_id is not None
 
-    def request(self, block):
+    def request(self, block, *, child=False):
         name = block.get("name")
-        # Edits and shell commands require a new pass, even if bytes are restored.
-        # Other tools can vary by client. Compare the workspace again at handoff.
-        if name not in ("edit", "write_file", "run_shell_command"):
-            return False
-        self.success_id = None
-        self.pending = None
-        args = block.get("input")
-        if name != "run_shell_command" or not isinstance(args, dict):
-            return False
         tool_id = block.get("id")
-        command = args.get("command")
-        if not isinstance(tool_id, str) or not tool_id or tool_id in self.seen:
-            return False
+        if (
+            not isinstance(tool_id, str)
+            or not tool_id.strip()
+            or tool_id in self.seen
+            or tool_id in self.results
+        ):
+            raise ValueError("ambiguous developer QA: missing or reused tool ID")
         self.seen.add(tool_id)
+        if name not in ("edit", "write_file", "notebook_edit", "run_shell_command"):
+            return False
+        self.success_id = self.pending = None
+        overlapping = bool(self.writers)
+        self.writers.add(tool_id)
+        args = block.get("input")
+        if overlapping or child or name != "run_shell_command" or not isinstance(args, dict):
+            return False
+        command = args.get("command")
         if not isinstance(command, str) or args.get("is_background", False) is not False:
             return False
         if any(args.get(key) not in (None, ".", str(Path.cwd())) for key in ("directory", "cwd")):
@@ -127,33 +203,28 @@ class NativeQA:
         self.state["developer_qa_runs"] += 1
         return True
 
-    def result(self, block):
+    def result(self, block, *, child=False):
         tool_id = block.get("tool_use_id")
-        if self.passed and tool_id == self.success_id:
-            raise ValueError("ambiguous developer QA: duplicate tool result")
+        if not isinstance(tool_id, str) or not tool_id.strip() or tool_id in self.results:
+            raise ValueError("ambiguous developer QA: missing or duplicate tool result")
+        self.results.add(tool_id)
+        self.writers.discard(tool_id)
         if not self.pending or tool_id != self.pending[0]:
             return False
+        if child:
+            raise ValueError("ambiguous developer QA: child result for main call")
         self.state["developer_qa_s"] = round(
             self.state["developer_qa_s"] + time.monotonic() - self.pending[1], 3
         )
         self.pending = None
-        content = block.get("content")
-        if isinstance(content, list):
-            content = "\n".join(
-                b["text"] for b in content if isinstance(b, dict) and isinstance(b.get("text"), str)
-            )
-        # Qwen Code 0.30.6 projects successful nonempty shell output as plain
-        # text. The native error flag is authoritative. Reject contradictory
-        # status, blank results and incomplete verbose shell reports.
-        text = content.strip() if isinstance(content, str) else ""
-        codes = re.findall(r"(?m)^Exit Code:([^\r\n]*)", text)
-        valid = text.casefold() not in {"", "failed", "failure", "error"}
-        if codes:
-            valid = codes[-1].strip() == "0"
-        elif text.startswith("Directory: ") and "\nOutput (stdout and stderr combined):" in text:
-            valid = False
-        if block.get("is_error") is False and valid:
+        if shell_success(block):
             self.success_id = tool_id
+            self.state.pop("developer_qa_issue", None)
         else:
+            self.state["developer_qa_issue"] = (
+                "client reported command failure"
+                if block.get("is_error") is True
+                else "interrupted, contradictory or incomplete shell result"
+            )
             self.state["developer_qa_failures"] += 1
         return True

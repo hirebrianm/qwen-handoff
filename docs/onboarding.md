@@ -36,8 +36,9 @@ If omitted, the directory defaults to the current working directory. The report 
 
 The assessment never executes project code, launches a client, writes
 configuration or alters the checkout. Its only subprocess is the read-only
-`git rev-parse` plumbing from `checkout.identify`, which runs with a clean
-environment, no hooks, and a trusted absolute `PATH`. Empty or relative
+`git rev-parse` plumbing from `checkout.identify`, which removes Git environment
+overrides, disables system and global Git settings and uses a trusted
+absolute `PATH`. Empty or relative
 `PATH` values and a `git` resolving inside the checkout are refused, and
 the report is refused when the identified root does not contain the
 assessed directory.
@@ -97,6 +98,7 @@ qa: qa-fast
 	python3 -B -m unittest discover -s tests
 ```
 
+For GNU Make, add the [parse-time guard](validation.md) to reject unsafe modes for explicit QA.
 The [runnable examples](../examples/README.md) add formatting checks
 and separate fix targets. Run tools in an external environment on PATH.
 Use the verified identity and model as in the Python profile below.
@@ -116,7 +118,8 @@ object. Include any ignored inputs that determine acceptance.
 See [validation integrity](validation.md).
 
 Use `final_checks` only for extra commands that should run at the end
-of **each invocation**. For a multi-item session ask Codex to run final
+of **each invocation**. A repair repeats them and an earlier failure can skip them.
+For a multi-item session ask Codex to run final
 QA and build once after the last item. Put optional fast feedback in the
 brief. See [validation alternatives](validation.md#fast-feedback-and-write-boundaries).
 

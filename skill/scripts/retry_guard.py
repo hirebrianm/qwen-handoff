@@ -1,32 +1,42 @@
 """Correlate Qwen Code retries with completed requests. No prompt or output logging."""
 
 import json
+import os
+import re
+import stat
 import string
 import time
 import uuid
 from collections import deque
-from contextvars import ContextVar
 from datetime import datetime
 from pathlib import Path
 
-SESSION_HOME: ContextVar[Path | None] = ContextVar("session_home", default=None)
-
 
 def session_file(session, extension):
+    """Look only in the explicit runtime or ordinary project location, without loading settings."""
     sid = str(uuid.UUID(str(session)))
-    path = next(
-        ((SESSION_HOME.get() or Path.home() / ".qwen") / "projects").glob(f"*/chats/{sid}.{extension}"), None
-    )
-    if path is None:
-        raise FileNotFoundError("session metadata unavailable")
-    return path
+    base = os.environ.get("QWEN_RUNTIME_DIR") or os.environ.get("QWEN_HOME")
+    root = Path(base) if base else Path.home() / ".qwen"
+    if root.parts[:1] == ("~",):
+        root = Path.home().joinpath(*root.parts[1:])
+    project = re.sub("[^A-Za-z0-9]", "-", str(Path.cwd()))
+    return root / "projects" / project / "chats" / f"{sid}.{extension}"
+
+
+def metadata(path):
+    """An optional session file must not stall supervision on a pipe."""
+    stream = os.fdopen(os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW), encoding="utf-8")
+    if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+        stream.close()
+        raise ValueError("session metadata unavailable")
+    return stream
 
 
 def responses(session, model, path=None, *, strict=False):
     """Read only this session's metadata. Yield None on an intervening tool or error."""
     ended = None
     seen = set()
-    with (path or session_file(session, "telemetry.json")).open() as events:
+    with metadata(path or session_file(session, "telemetry.json")) as events:
         for line in events:
             record = json.loads(line)
             if record.get("sessionId") != session:
@@ -249,39 +259,28 @@ class RetryGuard:
         return bool(consecutive)
 
 
-# Qwen Code 0.30.6 normalizes qwen4:35b to qwen4 and caps /^qwen/ at 32,768 tokens
-# even on output escalation. This is detection metadata, never a request setting.
-MODEL_OUTPUT_LIMITS = {"qwen4:35b": 32768}
 LIMIT_REASONS = {"length", "max_tokens", "max_output_tokens"}
+
+
+def _reasons(event):
+    keys = ("finish_reason", "stop_reason", "finishReason", "stopReason")
+    return [event[key] for key in keys if event.get(key) is not None]
 
 
 def output_limit_evidence(event, retry_reason, fallback=None):
     """An explicit finish supersedes inference from token counts. Fail open on ambiguity.
 
-    The operator fallback ranks after telemetry and before the historic model
-    mapping. It only confirms an exact count and cannot override a reason.
+    Only an exact count against telemetry or an operator-verified cap can substitute.
     """
     count = event.get("output_token_count")
-    reasons = [
-        reason
-        for reason in (
-            event.get("finish_reason"),
-            event.get("stop_reason"),
-            event.get("finishReason"),
-            retry_reason,
-        )
-        if reason is not None
-    ]
+    reasons = _reasons(event)
+    if retry_reason is not None:
+        reasons.append(retry_reason)
     if reasons:
         if all(isinstance(r, str) and r.lower() in LIMIT_REASONS for r in reasons):
             return "finish_reason"
         return None
-    limit = event.get(
-        "max_output_tokens",
-        event.get(
-            "max_tokens", fallback if fallback is not None else MODEL_OUTPUT_LIMITS.get(event.get("model"))
-        ),
-    )
+    limit = event.get("max_output_tokens", event.get("max_tokens", fallback))
     if type(limit) is int and limit > 0 and type(count) is int and count == limit:
         return "token_count"
     return None
@@ -336,8 +335,8 @@ class OutputLimitGuard:
                 for b in blocks
             ):
                 self.reset()
-            elif payload.get("stop_reason") is not None:
-                self.finish = payload["stop_reason"]
+            else:
+                self.remember(payload)
         elif kind == "stream_event":
             event = msg.get("event") or {}
             if not isinstance(event, dict):
@@ -349,8 +348,15 @@ class OutputLimitGuard:
             elif block.get("type") in ("tool_use", "input_json_delta"):
                 # Only a later explicit discard can classify a buffered call as failed.
                 self.tool = True
-            elif block.get("stop_reason") is not None:
-                self.finish = block["stop_reason"]
+            else:
+                self.remember(block)
+
+    def remember(self, event):
+        for reason in _reasons(event):
+            if not isinstance(reason, str) or reason.lower() not in LIMIT_REASONS:
+                self.finish = False
+            elif self.finish is None:
+                self.finish = reason
 
     def retry(self, msg):
         uid, data = msg.get("uuid"), msg.get("data")
@@ -372,12 +378,11 @@ class OutputLimitGuard:
         ):
             self.reset()
             return
-        reason = data.get("finish_reason", data.get("stop_reason", self.finish))
-        for value in (reason, self.finish):
-            if value is not None and (not isinstance(value, str) or value.lower() not in LIMIT_REASONS):
-                self.reset()
-                return
-        self.retries = (self.retries + [reason])[-2:]
+        self.remember(data)
+        if self.finish is False:
+            self.reset()
+            return
+        self.retries = (self.retries + [self.finish])[-2:]
         self.tool = False
         self.finish = self.last_read = None
         self.next_check = 0.0

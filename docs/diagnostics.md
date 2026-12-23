@@ -8,7 +8,7 @@ python3 -I -B /path/to/skill/scripts/doctor.py --model MODEL_ID --launcher /abso
 ```
 
 The doctor uses read-only Git queries. It checks the checkout identity,
-HEAD, explicit routing files, model selection, launcher and any configured
+HEAD, retired routing fields, model selection, launcher and any configured
 validation executables.
 It never invokes the client or validation commands.
 A missing plan produces a warning. Missing prerequisites, invalid external
@@ -44,7 +44,11 @@ A failed test or lint error remains ordinary developer feedback.
 The runner recognizes common Qwen Code 0.30.6 error messages and checks
 native `permission_denials` at completion. The brief also asks Qwen to
 use a blocked result starting with `Permission blocked: TOOL`.
-A native denial takes precedence over a subsequent ready summary. These channels may differ across clients and
+A ready summary describing a permission test is insufficient. Structured
+denials and failed native refusal messages take precedence, including
+from children. A blocking hook can return ordinary text first. The
+client may make another request before it reports the denial at completion.
+Relay the affected action, item and `next_step` as soon as recognized. These channels may differ across clients and
 languages. A missing event cannot prove the absence of a refusal. The
 client may report a problem only at completion. With no active host,
 consult the private records. The runner cannot open a chat itself.
@@ -69,7 +73,8 @@ example. Host sandbox approvals and client permissions remain separate.
 | --- | --- |
 | Checkout mismatch | Verify the absolute path, branch and profile identity. Reassess the intended checkout. Never create a temporary worktree to bypass a configuration issue. |
 | Existing ancestor environment | Verify which provider and settings Qwen itself loads with a harmless probe. Keep shared files intact. |
-| Private settings import failed | Check the link target, owner, mode and [plain JSON requirements](configuration.md#client-isolation). Keep native access rules intact. |
+| Private routing retired | Stop and review [migration](configuration.md#native-permissions-and-migration) before selecting a native configuration. |
+| Command-only evidence | Check project safeguards, actual test output and effective Make flags. Never treat an exit code as proof. |
 | Unexpected QA executable | Compare the approved absolute command with `command -v make` on the launch PATH. Use the command supplied in the brief. |
 | QA command denied | Check the native permission for the exact foreground command. Review the project before granting any additional access. |
 | Missing or stale QA | Check that the command ran alone from the project root after edits. Check the native error flag and any reported exit code. Repeat QA after any correction. |

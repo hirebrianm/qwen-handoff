@@ -25,7 +25,7 @@ MAX_FILE_BYTES = 64 * 1024
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
 IDENTITY_PATHS = ("root", "git_dir", "common_dir")
 IDENTITY_NUMBERS = ("dev", "ino", "git_dev", "git_ino")
-SHARED_FIELDS = ("model", "launcher", "artifact_root", "isolate_client", "client_settings")
+SHARED_FIELDS = ("model", "launcher", "artifact_root")
 PROJECT_FIELDS = (
     "identity",
     "guidance",
@@ -72,9 +72,8 @@ def _check_dir(path, source, private):
         raise ValueError(f"{source}: must not grant group or other access")
 
 
-def _read_file(path, label, *, native=False):
-    """External private files except non-writable-by-others native settings."""
-    mask = 0o022 if native else 0o077
+def _read_file(path, label):
+    """Read a private Handoff file."""
     try:
         info = os.lstat(path)
     except FileNotFoundError:
@@ -87,7 +86,7 @@ def _read_file(path, label, *, native=False):
         raise _error(label, "file", "must be a regular file")
     if info.st_uid != os.getuid():
         raise _error(label, "file", "must be owned by the current user")
-    if info.st_mode & mask:
+    if info.st_mode & 0o077:
         raise _error(label, "file", "must not grant group or other access outside the allowed mode")
     if info.st_nlink != 1:
         raise _error(label, "file", "must not be a hard link")
@@ -105,7 +104,7 @@ def _read_file(path, label, *, native=False):
             not stat.S_ISREG(opened.st_mode)
             or opened.st_nlink != 1
             or opened.st_uid != os.getuid()
-            or opened.st_mode & mask
+            or opened.st_mode & 0o077
         ):
             raise _error(label, "file", "changed while opening; refusing to read it")
         while size <= MAX_FILE_BYTES:
@@ -233,20 +232,36 @@ def _identity(node, label):
 
 
 def _optional(value, label, where):
-    if where == "isolate_client":
-        if type(value) is not bool:
-            raise _error(label, where, "must be a boolean")
-        return value
     return {
-        "client_settings": _abs_path,
         "model": _string,
         "launcher": _abs_path,
         "artifact_root": _abs_path,
     }[where](value, label, where)
 
 
-def _validate_user(node, label):
+MIGRATION = (
+    "private routing retired (client_settings / isolate_client). Before removing these options, "
+    "select and verify your native Qwen account, endpoint, model, instructions, hooks and permissions"
+)
+
+
+def retired_options(parser):
+    def reject(_value):
+        raise argparse.ArgumentTypeError(MIGRATION)
+
+    parser.add_argument("--client-settings", type=reject, help=argparse.SUPPRESS)
+    parser.add_argument("--isolate-client", nargs="?", const="true", type=reject, help=argparse.SUPPRESS)
+
+
+def _native_fields(node, label):
     fields = _fields(node, label, "root")
+    if "client_settings" in fields or fields.get("isolate_client", False) is not False:
+        raise ValueError(f"{label}: {MIGRATION}")
+    return {key: value for key, value in fields.items() if key != "isolate_client"}
+
+
+def _validate_user(node, label):
+    fields = _native_fields(node, label)
     _known(label, "root", fields, {"version", "guidance", *SHARED_FIELDS})
     if "version" not in fields:
         raise _error(label, "root", "is missing required field version")
@@ -261,7 +276,7 @@ def _validate_user(node, label):
 
 
 def _validate_project(node, label):
-    fields = _fields(node, label, "root")
+    fields = _native_fields(node, label)
     if "formatter" in fields:
         raise ValueError(
             "retired formatter field: describe the project formatter in guidance and run it before QA"

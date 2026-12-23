@@ -118,11 +118,18 @@ sys.exit(0)
 """
 
         def touch():
-            time.sleep(0.25)
-            try:
-                (self.folder / "STOP").touch()
-            except OSError:
-                pass
+            until = time.monotonic() + 2
+            while time.monotonic() < until:
+                try:
+                    if (
+                        "check-start" in (self.folder / "stop-check.log").read_text()
+                        and (self.folder / "descendant.pid").read_text().isdigit()
+                    ):
+                        (self.folder / "STOP").touch()
+                        return
+                except FileNotFoundError:
+                    pass
+                time.sleep(0.01)
 
         thread = threading.Thread(target=touch, daemon=True)
         thread.start()

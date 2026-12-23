@@ -44,10 +44,12 @@ Do not add project hooks or schedule reminders.
    validation commands and effects. Propose a private profile only if useful.
    Preserve existing settings. Use the selected profile's exact identity.
 3. Run `scripts/doctor.py --profile NAME` in the checkout. Confirm client
-   routing and normal native permissions with a small authorized trial before
+   account, endpoint, hooks, global instructions and native permissions with a small authorized trial before
    unattended work. Review stale global and project guidance for obsolete
    shell bans or QA server instructions. Leave all permission decisions,
    tool selection and approval modes to Qwen Code. Never add grants.
+   If private routing is rejected, stop for explicit operator migration.
+   Never remove a setting or change accounts to get past a refusal.
 4. Inspect the baseline, including untracked files. Preserve existing edits and
    any necessary backups outside the checkout. Use one active writer.
 
@@ -63,7 +65,10 @@ lint is separate, ask Qwen to run it before full QA. Only add a separate
 supervisor command if the operator wants another run. Require Qwen
 to fix in-scope failures and run full QA after the last change on every part
 and attempt, including repairs and recoveries. A quick check cannot substitute.
-For other projects agree on equivalent commands and verify them independently.
+For test-only work, report blocked if passing requires an unapproved change.
+For other projects agree on equivalent commands for the supervisor.
+Extra checks follow each ready part, with final extras on the last part.
+Failure skips later commands. Repairs repeat the applicable list.
 
 Run the installed scripts with isolated Python using absolute paths. For example,
 with `S` set to the installed scripts directory and `BRIEF` to the private file, launch one item.
@@ -102,7 +107,10 @@ a second worker after a host yield.
   with the same item and verified facts via a private `--context-file`.
   Do not repeat a failing strategy or replay transcripts.
 - On `review`, inspect the complete diff, new files, warnings, test quality,
-  behavior and unrelated work. Check the concise QA outcome. Avoid
+  behavior and unrelated work. Read `qa_evidence`. Treat `command_only`
+  as a native command report, `checks_only` as supervisor exits and `none`
+  as no scheduled validation. Verify project safeguards and actual test
+  evidence before acceptance. Dry runs can look identical. Avoid
   replaying logs or running another QA or build for each item or commit.
   Return defects to Qwen with a focused correction and fresh developer QA.
   Commit only with authorization. Never publish automatically.

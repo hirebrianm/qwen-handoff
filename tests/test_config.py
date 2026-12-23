@@ -27,12 +27,17 @@ class ProfileTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "version 2"):
                 config._validate_project({"version": 1, "checks": [["/tools/gofmt", *suffix]]}, "legacy")
 
-    def test_native_or_isolated_client_is_a_user_decision(self):
-        for choice in (False, True):
-            profile = config._validate_user({"version": 1, "isolate_client": choice}, "user")
-            self.assertIs(profile["isolate_client"], choice)
-        with self.assertRaisesRegex(ValueError, "boolean"):
-            config._validate_user({"version": 1, "isolate_client": "false"}, "user")
+    def test_retired_routing_is_checked_before_merging(self):
+        profile = config._validate_user({"version": 1, "isolate_client": False}, "user")
+        self.assertEqual(profile, {"version": 1})
+        for validate in (config._validate_user, config._validate_project):
+            for key, values in (
+                ("client_settings", ["", None, "/file"]),
+                ("isolate_client", [True, 0, "false"]),
+            ):
+                for value in values:
+                    with self.assertRaisesRegex(ValueError, "private routing retired"):
+                        validate({key: value}, "layer")
 
     def setUp(self):
         temp = tempfile.TemporaryDirectory()

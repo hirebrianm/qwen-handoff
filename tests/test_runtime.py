@@ -113,6 +113,13 @@ class RuntimeTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "qwen launcher not found"):
                 self.executable()
 
+    def test_path_skips_nonexecutables(self):
+        first = self.write_launcher(self.base / "first" / "qwen")
+        first.chmod(0o600)
+        second = self.write_launcher(self.base / "second" / "qwen")
+        with mock.patch.dict(os.environ, PATH=os.pathsep.join([str(first.parent), str(second.parent)])):
+            self.assertEqual(self.executable(), str(second))
+
     def test_path_selection_requires_absolute_entries(self):
         tools = self.base / "tools"
         self.write_launcher(tools / "qwen")

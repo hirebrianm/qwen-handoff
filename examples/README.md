@@ -31,6 +31,9 @@ Run `make help` then `make` (build), `make fmt-check`, `make lint`,
 `make qa-fast` checks style and lint. `make fmt` deliberately rewrites
 source and belongs to the developer. Never grant it as a general check.
 Python includes Ruff security checks. Go uses vet and reports test coverage.
+Both guard an explicit GNU Make `qa` goal at parse time.
+Check that `MAKEFLAGS=-n make qa` fails before any recipes and that
+normal `make qa` runs the tests. Review [limitations](../docs/validation.md).
 Neither toy project ships Markdown. Add documentation lint when needed.
 
 In a throwaway copy try adding spaces inside the test call, an unused
@@ -67,7 +70,7 @@ files and rerun full QA. Mention optional `make qa-fast` in the brief.
 
 Use the approved absolute Make command if PATH selects a different executable.
 Leave the optional final session check to Codex. Extra commands in `final_checks`
-run at the end of every invocation, which can mean once per item.
+follow the last part per invocation. A repair repeats them and an earlier failure can skip them.
 
 ## Without Make
 

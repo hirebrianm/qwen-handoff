@@ -4,7 +4,6 @@ import argparse
 import json
 import os
 import re
-import shlex
 import shutil
 import sys
 import tempfile
@@ -120,29 +119,11 @@ def main():
     verbosity = 2 if os.environ.get("CI") else 1
     tests = Path(__file__).resolve().parent
     sys.path.insert(0, str(tests.parent / "skill" / "scripts"))
-    # A launcher can put TMPDIR inside protected client metadata. Keep
-    # synthetic checkouts outside those paths without relaxing search rules.
     with tempfile.TemporaryDirectory(dir="/tmp") as tmp:
         base = Path(tmp).resolve()
         tools = base / "bin"
         tools.mkdir()
-        names = ["git", "rg", "make"]
-        names.append("openssl")
-        formatter = tools / "fixture-format"
-        script = """import sys
-from pathlib import Path
-if sys.argv[1:] != ["one.src"]:
-    sys.exit("unexpected format arguments")
-target = Path("one.src")
-if target.read_text() != "package  demo\\n":
-    sys.exit("invalid fixture input")
-target.write_text("package demo\\n")
-"""
-        formatter.write_text(
-            "#!/bin/sh\nexec " + shlex.join([sys.executable, "-I", "-B", "-c", script]) + ' "$@"\n'
-        )
-        formatter.chmod(0o700)
-        for name in names:
+        for name in ("git", "make", "openssl"):
             binary = shutil.which(name)
             if not binary:
                 sys.exit(f"Offline tests require {name} on PATH")

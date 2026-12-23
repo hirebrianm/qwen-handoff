@@ -3,20 +3,17 @@
 ``executable`` validates the configured ``qwen`` launcher or finds one on PATH
 without running it. ``work_directory`` maps a checkout identity onto a private
 per-checkout artifact area outside the checkout and its Git directories.
-``worker_environment`` returns a sanitized copy of the environment for one batch.
+``worker_environment`` prepares private scratch for separate supervisor checks.
 """
 
 import hashlib
 import json
 import os
+import shutil
 import stat
-import tempfile
-from contextlib import ExitStack, contextmanager
 from pathlib import Path
 
 import checkout
-import config
-import retry_guard
 
 DEFAULT_BASE = ".local/state/qwen-handoff"
 
@@ -80,14 +77,10 @@ def check_path(root):
 
 
 def _path_launcher():
-    entries = os.environ.get("PATH", "").split(os.pathsep)
-    for entry in entries:
-        if not entry.startswith("/"):
-            raise ValueError(f"PATH entries must be absolute: {entry}")
-    for entry in entries:
-        candidate = os.path.join(entry, "qwen")
-        if os.path.lexists(candidate):
-            return candidate
+    if any(not os.path.isabs(entry) for entry in os.environ.get("PATH", "").split(os.pathsep)):
+        raise ValueError("PATH entries must be absolute")
+    if found := shutil.which("qwen"):
+        return found
     raise ValueError("qwen launcher not found on PATH")
 
 
@@ -150,119 +143,18 @@ def work_directory(identity, artifact_root=None):
 
 
 def worker_environment(batch):
-    """Carry only the variables used by validation and isolated launches."""
-    env = {key: os.environ[key] for key in ("PATH", "LANG", "LC_ALL", "TZ", "HOME") if key in os.environ}
+    """Carry only the variables used by separate supervisor checks."""
+    env = {key: os.environ[key] for key in ("PATH", "LANG", "LC_ALL", "HOME") if key in os.environ}
     tmp = _private_dir(Path(batch) / "tmp")
     for key in ("TMPDIR", "TMP", "TEMP"):
         env[key] = str(tmp)
     return env
 
 
-def routing(path, root):
-    """Load an explicitly trusted, private client routing file, never ambient settings."""
-    if not path:
-        return None
-    file = Path(path)
-    if not file.is_absolute() or file.resolve() != file or checkout.touches_tree(file, root):
-        raise ValueError("client settings require a real absolute file outside the project")
-    config._check_dir(file.parent, "client settings", private=True)
-    raw = config._read_file(file, "client settings")
-    if not raw:
-        raise ValueError("missing private client settings")
-    data = config._parse(raw, "client settings")
-    for obj, allowed in [
-        (data, {"$version", "env", "security", "modelProviders", "model", "privacy"}),
-        (data.get("security", {}), {"auth"}),
-        (data.get("model", {}), {"name", "baseUrl", "maxSessionTurns"}),
-        (data.get("env", {}), {"OPENAI_API_KEY", "OPENAI_BASE_URL", "LMSTUDIO_API_KEY", "DASHSCOPE_API_KEY"}),
-        (data.get("privacy", {}), {"usageStatisticsEnabled"}),
-    ]:
-        if not isinstance(obj, dict) or obj.keys() - allowed:
-            raise ValueError("only reviewed client routing settings are supported")
-    if not isinstance(data.get("modelProviders", {}), dict) or any(
-        not isinstance(v, str) for v in data.get("env", {}).values()
-    ):
-        raise ValueError("invalid client routing")
-    return raw
-
-
-def native_settings(path, root, isolate=False):
-    """Leave discovery to Qwen. For a temporary home, retain the user's native access rules."""
-    if not path and not isolate:
-        return None
-    settings = json.loads(routing(path, root) or b"{}")
-    home = Path(os.environ.get("QWEN_HOME") or Path.home() / ".qwen")
-    # Only an absent file is optional. A broken settings link must fail resolution.
-    if _lstat(home / "settings.json") is not None:
-        home = home.resolve(strict=True)
-        source = (home / "settings.json").resolve(strict=True)
-        if checkout.touches_tree(home, root) or checkout.touches_tree(source, root):
-            raise ValueError("private routing cannot import user settings from the checkout")
-        raw = config._read_file(source, "native settings", native=True)
-        if raw is None:
-            raise ValueError("native settings disappeared during private import")
-        data = config._parse(raw, "private routing needs plain JSON in native settings")
-        for key in ("permissions", "tools", "coreTools", "excludeTools", "approvalMode"):
-            if key in data:
-                settings[key] = data[key]
-        security = config._fields(data.get("security", {}), "native settings", "security")
-        if "folderTrust" in security:
-            settings.setdefault("security", {})["folderTrust"] = security["folderTrust"]
-    return json.dumps(settings).encode()
-
-
-@contextmanager
-def client_home(args, folder):
-    """Use the native client environment unless private settings were explicitly selected."""
-    with ExitStack() as stack:
-        if getattr(args, "routing", None) is not None or getattr(args, "isolate_client", False):
-            tmp = stack.enter_context(tempfile.TemporaryDirectory(dir=folder, prefix="client-"))
-            home = Path(tmp)
-            qwen = home / ".qwen"
-            work = home / "work"
-            for d in (work, qwen, home / "tmp"):
-                d.mkdir(mode=0o700)
-            if getattr(args, "routing", None):
-                (qwen / "settings.json").write_bytes(args.routing)
-            source = getattr(args, "worker_env", os.environ)
-            env = {k: source[k] for k in ("PATH", "LANG", "LC_ALL", "TZ") if k in source}
-            for name in (
-                "SANDBOX",
-                "QWEN_SANDBOX",
-                "QWEN_SANDBOX_IMAGE",
-                "QWEN_SANDBOX_NET",
-                "QWEN_SANDBOX_PROXY_COMMAND",
-                "QWEN_CODE_TRUSTED_FOLDERS_PATH",
-                "QWEN_CODE_SYSTEM_SETTINGS_PATH",
-                "QWEN_CODE_SYSTEM_DEFAULTS_PATH",
-                "QWEN_CODE_SAFE_MODE",
-                "QWEN_CODE_DISABLE_WORKFLOWS",
-                "QWEN_CODE_DISABLE_LSP",
-                "QWEN_CODE_DISABLE_CRON",
-                "QWEN_CODE_DISABLE_ARTIFACT",
-            ):
-                if name in os.environ:
-                    env[name] = os.environ[name]
-            env.update(
-                HOME=tmp,
-                QWEN_HOME=str(qwen),
-                QWEN_WORK_DIR=str(work),
-                TMPDIR=str(home / "tmp"),
-                TMP=str(home / "tmp"),
-                TEMP=str(home / "tmp"),
-            )
-        else:
-            env = {
-                k: v
-                for k, v in os.environ.items()
-                if k not in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR")
-            }
-            env["QWEN_WORK_DIR"] = str(folder)
-            qwen = Path(env.get("QWEN_HOME") or Path.home() / ".qwen")
-        token = retry_guard.SESSION_HOME.set(qwen)
-        try:
-            args.client_env = env
-            yield
-        finally:
-            retry_guard.SESSION_HOME.reset(token)
-            args.client_env = None
+def client_environment(folder):
+    """Use native discovery from the checkout root. Keep Git location overrides out."""
+    env = os.environ.copy()
+    for key in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR"):
+        env.pop(key, None)
+    env["QWEN_WORK_DIR"] = str(folder)
+    return env

@@ -13,6 +13,7 @@ import fcntl
 import os
 import shutil
 import subprocess as sp
+import time
 from pathlib import Path
 
 TIMEOUT = 10
@@ -62,10 +63,19 @@ def trusted_git(directory: str | Path) -> str:
             continue
         if touches_tree(git, root):
             raise ValueError("git resolves inside the checkout")
+        if any(touches_tree(entry, root) for entry in os.environ["PATH"].split(os.pathsep)):
+            raise ValueError("PATH must exclude the checkout and its subdirectories")
     return git
 
 
-def _rev_parse(cwd, *flags, count=None):
+def remaining(deadline):
+    seconds = deadline - time.monotonic()
+    if seconds <= 0:
+        raise ValueError("batch deadline")
+    return seconds
+
+
+def _rev_parse(cwd, *flags, count=None, deadline=float("inf")):
     try:
         proc = sp.run(  # noqa: S603 - reviewed argv, no shell
             [trusted_git(cwd), *_REV_PARSE, *flags],
@@ -73,7 +83,7 @@ def _rev_parse(cwd, *flags, count=None):
             env=git_environment(),
             text=True,
             capture_output=True,
-            timeout=TIMEOUT,
+            timeout=min(TIMEOUT, remaining(deadline)),
             check=False,
         )
     except sp.TimeoutExpired:
@@ -92,22 +102,22 @@ def _rev_parse(cwd, *flags, count=None):
     return lines
 
 
-def head(root):
-    commit, branch = _rev_parse(root, "HEAD", "--abbrev-ref", "HEAD", count=2)
+def head(root, *, deadline=float("inf")):
+    commit, branch = _rev_parse(root, "HEAD", "--abbrev-ref", "HEAD", count=2, deadline=deadline)
     return commit, branch
 
 
-def identify(path):
+def identify(path, *, deadline=float("inf")):
     """Return the canonical identity dict for the checkout containing ``path``."""
-    return _observe(path, False)[0]
+    return _observe(path, False, deadline)[0]
 
 
-def observe(path):
+def observe(path, *, deadline=float("inf")):
     """Read identity and both HEAD fields in the same Git process."""
-    return _observe(path, True)
+    return _observe(path, True, deadline)
 
 
-def _observe(path, require_head):
+def _observe(path, require_head, deadline):
     try:
         path = os.fspath(path)
     except TypeError:
@@ -126,7 +136,9 @@ def _observe(path, require_head):
     ]
     if require_head:
         flags.extend(("HEAD", "--abbrev-ref", "HEAD"))
-    inside, bare, top, git_dir, common, *revision = _rev_parse(root, *flags, count=7 if require_head else 5)
+    inside, bare, top, git_dir, common, *revision = _rev_parse(
+        root, *flags, count=7 if require_head else 5, deadline=deadline
+    )
     if bare == "true":
         raise ValueError("bare repository has no checkout root")
     if inside != "true":
@@ -152,7 +164,7 @@ def _observe(path, require_head):
 
 
 @contextlib.contextmanager
-def locked_checkout(path, expected=None):
+def locked_checkout(path, expected=None, *, deadline=float("inf")):
     """Yield the verified identity while exclusively flocking the root directory.
 
     The identity is taken before locking, the opened root is verified against
@@ -160,7 +172,7 @@ def locked_checkout(path, expected=None):
     ``expected`` identity, a changed root, a symlink or contention raise
     ``ValueError``. The descriptor closes on every exit path.
     """
-    before = identify(path)
+    before = identify(path, deadline=deadline)
     if expected is not None and before != expected:
         raise ValueError("checkout identity does not match the expected profile")
     try:
@@ -175,7 +187,7 @@ def locked_checkout(path, expected=None):
         info = os.fstat(fd)
         if (info.st_dev, info.st_ino) != (before["dev"], before["ino"]):
             raise ValueError("checkout root changed while locking")
-        after = identify(path)
+        after = identify(path, deadline=deadline)
         if after != before:
             raise ValueError("checkout identity changed while locking")
         yield after
