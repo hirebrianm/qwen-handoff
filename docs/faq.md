@@ -12,7 +12,7 @@ hosted recipe and a local option. Verify compatibility and data policies.
 
 **Can different projects use different models?** Yes. Each profile can
 override model and private routing defaults. Check the effective model,
-tool support and inventory for each route.
+tool support and permissions for each route.
 
 **What leaves my machine?** A remote inference provider can receive
 instructions, supplied context, code, tool results and diagnostics.
@@ -23,21 +23,19 @@ access by trusted project programs. Review each separately.
 language is required. Keep your existing checks. Use approved command
 vectors for [non-Make projects](../examples/README.md#without-make).
 A repeatable Make interface gives developers, workers and CI the same
-entry points and supports authenticated developer QA.
+entry points and supports native developer QA.
 
 **What can Qwen access?** Native tools run in the checkout with
-[client permissions](configuration.md#client-isolation). The default
-inventory excludes shell and delegation. Briefs cannot enforce file
+[client permissions](configuration.md#client-isolation). Briefs cannot enforce file
 boundaries. Use a separate environment for sensitive work.
 
 **Can Qwen overwrite my work?** Yes. Review the baseline and keep
-[independent backups](editing.md) before delegating. Read the whole
+[independent backups](diagnostics.md) before delegating. Read the whole
 diff and inspect new files even after passing QA.
 
-**How is validation independent?** The supervisor verifies required Make
-receipts against final workspace state and runs approved commands itself.
-Check the plan for per-part coverage. Codex separately reviews correctness
-and preservation. Both runs can share the same flawed test.
+**Who verifies the work?** Qwen runs full project QA and fixes failures.
+Handoff checks the native result. Codex reviews the diff and may run a
+single final QA and build for the session. See [validation](validation.md).
 
 **Can I use several projects?** Keep distinct checkout-bound profiles and
 private state. Use one writer per checkout. Coordinate shared model capacity
@@ -67,27 +65,4 @@ Keep required checks. Count first delivery, passing QA and independent
 acceptance separately. An early delivery can pass tests and still need
 a correction to preserve a comment or handle an overlooked case.
 
-## Diagnosis by symptom
-
-| Symptom | First safe action |
-| --- | --- |
-| Missing or duplicate skill | Resolve the discovery link to the managed directory. Check for another registration, then open a fresh conversation or restart Codex |
-| Client missing or unexpected tools | Check absolute launcher, runtime PATH, client version and [inventory](diagnostics.md). Stop on any mismatch |
-| Endpoint unreachable | Check service readiness, exact base path, DNS, TLS and sandbox network access. Never disable TLS verification |
-| Wrong or missing model | Compare explicit model, project and user defaults with provider IDs and enabled account access |
-| Shell works but isolated client fails | Check private routing, settings schema and credentials. Ambient shell keys and prior logins do not carry over |
-| Private parent refused | Use a new real owner-only directory, 0700, and private 0600 files. Leave shared parent permissions unchanged |
-| Desktop cannot create artifacts | Grant access to the specific private external location or choose an authorized private artifact root. Verify from the same launch environment |
-| Identity mismatch, move or new worktree | Stop, run passive assessment again, compare actual paths and identities and approve a separate profile |
-| Missing tools or targets | Run doctor, check PATH and inspect build definitions before explicitly provisioning tools |
-| Manual QA passes only | Compare working directory, clean HOME, PATH, timeout, environment and generated files. Use ignored or external paths for disposable reports. Protect ignored validation inputs |
-| Stale evidence | Inspect the last write, formatter and pending marker. Repeat full developer QA after final edits. Preserve pending evidence |
-| Edit denied | Stop and review native permissions, scope and workspace trust. Never bypass a denial |
-| Deadline reached | Preserve partial edits and private checkpoint. Obtain explicit resumption authority with a new budget |
-| Silent worker | Check current status and progress timestamps. Request STOP and wait for cleanup. Review private logs before a fresh recovery |
-| Lock after interruption | Check for surviving processes. Advisory locks release when descriptors close. A leftover filename alone proves nothing. Never unlink a live lock |
-| Unintended changes | Preserve the working tree and compare it with [independent backups](editing.md) |
-| Upgrade or rollback refused | Verify destination, staging and backup manifests. Keep unexpected data and consult [maintenance](installation.md) before retrying |
-
-See [safeguards](safeguards.md) for guard stops and [CLI](cli.md) for
-operator commands. Never paste private logs into an issue.
+For a blocked assignment see [diagnostics](diagnostics.md).

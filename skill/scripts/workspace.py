@@ -17,41 +17,28 @@ MAX_ENTRIES = 50000
 MAX_TOTAL_BYTES = 256 * 1024 * 1024
 MAX_SECONDS = 15.0
 
-# Files the native client can load at startup, including ignored workspace configuration.
-CLIENT_INPUTS = (".qwen/settings.json", ".qwen/settings.local.json", ".qwen/.env", ".env", ".mcp.json")
-
 
 def make_inputs(root):
-    """Follow only literal relative includes. Protect missing optional inputs too."""
+    """Track Make entry points and literal includes. Leave Make syntax to Make."""
     todo = ["Makefile", "GNUmakefile", "makefile"]
     seen: set[str] = set()
-    remaining = 2**20
     while todo:
         name = todo.pop()
         if name in seen:
             continue
         seen.add(name)
-        if len(seen) > 512:
-            raise ValueError("too many Make inputs, inspect first")
         path = Path(root) / name
-        if path.resolve() != path or path.is_symlink():
-            raise ValueError("linked Make input requires inspection")
-        if not path.exists():
+        if not path.is_file() or path.resolve() != path or path.stat().st_size > 2**20:
             continue
-        if not path.is_file() or path.stat().st_size > remaining:
-            raise ValueError("unsafe or oversized Make input")
-        text = path.read_bytes()
-        remaining -= len(text)
-        for line in text.decode(errors="replace").splitlines():
+        for line in path.read_text(errors="replace").splitlines():
             if match := re.match(r"^ *(?:-?include|sinclude)\s+(.+)", line):
-                for entry in match[1].partition("#")[0].split():
-                    if (
-                        not re.fullmatch(r"(?:\./)?[\w./+-]+", entry)
-                        or entry.startswith("/")
-                        or ".." in Path(entry).parts
-                    ):
-                        raise ValueError("dynamic or external Make include requires inspection")
-                    todo.append(str(Path(entry)))
+                todo.extend(
+                    str(Path(entry))
+                    for entry in match[1].partition("#")[0].split()
+                    if re.fullmatch(r"(?:\./)?[\w./+-]+", entry)
+                    and not entry.startswith("/")
+                    and ".." not in Path(entry).parts
+                )
     return sorted(seen)
 
 
@@ -75,8 +62,8 @@ def _key(name):
 
 
 def protected(state, extra=()):
-    """Freeze only launch configuration and the approved plan's dependencies."""
-    exact = {_key(name) for name in (*CLIENT_INPUTS, *extra)}
+    """Compare the approved plan inputs at review boundaries."""
+    exact = {_key(name) for name in extra}
     return {name: value for name, value in state.items() if _key(name) in exact}
 
 
@@ -117,7 +104,7 @@ def _selection(root, inputs):
     if paths.count(b"\0") > MAX_ENTRIES:
         raise ValueError(f"snapshot exceeded {MAX_ENTRIES} entries")
     selected = {_key(os.fsdecode(name.rstrip(b"/"))) for name in paths.split(b"\0") if name}
-    required = {_key(name) for name in (*CLIENT_INPUTS, *inputs)}
+    required = {_key(name) for name in inputs}
     # Include ancestors so ignored trees can be pruned without losing declared inputs.
     for names in (selected, required):
         for name in list(names):
@@ -185,7 +172,7 @@ def snapshot(root, inputs=()):
                     continue
                 if stat.S_ISLNK(info.st_mode):
                     if key in required:
-                        raise ValueError(f"linked validation or client input requires review: {rel}")
+                        raise ValueError(f"linked validation input requires review: {rel}")
                     target = os.readlink(name, dir_fd=fd)
                     state[rel] = _ident("symlink", mode, os.fsencode(target))
                     continue
@@ -212,9 +199,9 @@ def snapshot(root, inputs=()):
     return state
 
 
-def policy(state, extra, files=()):
+def policy(state, extra):
     """Freeze the validation infrastructure for the entire assignment."""
-    paths = set(extra) | set(files)
+    paths = set(extra)
     for name in paths:
         if (
             not name
@@ -225,14 +212,13 @@ def policy(state, extra, files=()):
         ):
             raise ValueError("scope requires normalized checkout-relative file names")
     return {
-        "extra": extra,
         "inputs": sorted(paths),
         "infra": digest(protected(state, extra)),
     }
 
 
 def verify(state, rules):
-    if digest(protected(state, rules["extra"])) != rules["infra"]:
+    if digest(protected(state, rules["inputs"])) != rules["infra"]:
         raise ValueError("validation infrastructure changed, preserve edits and review before execution")
     if rules.get("frozen") and digest(state) != rules["frozen"]:
         raise ValueError("read-only workspace changed, preserve and review")

@@ -1,6 +1,6 @@
 # CLI reference
 
-Version 0.1.0-rc.4. Run every entry point with `python3 -I -B` and an absolute
+Version 0.1.0-rc.5.dev. Run every entry point with `python3 -I -B` and an absolute
 path so no bytecode is created in the tree. The runner is
 `skill/scripts/run.py`. The helpers are `install.py` at the repository root
 and `skill/scripts/config.py`, `assess.py` and `doctor.py` next to the
@@ -28,8 +28,8 @@ worker.
 | Option | Default | Meaning |
 | --- | --- | --- |
 | `BRIEF` (positional) | required | Private assignment file with the brief text |
-| `--next FILE` | none | Repeatable. Next related assignment in a fresh worker context. Needs `--check` at every boundary |
-| `--final-check CMD` | none | Repeatable. Trusted argv run against the combined result after the final part |
+| `--next FILE` | none | Repeatable. Next related assignment in a fresh worker context. Needs a per-part check |
+| `--final-check CMD` | none | Full Make QA belongs to Qwen. Other checks run after this invocation’s last part |
 | `--inspect-first` | off | Single part with worker edits allowed and all validation withheld. Ends as unverified attention |
 | `--read-only` | off | Single analysis without edits or developer checks |
 | `--validate-read-only` | off | Enable explicitly approved supervisor checks for analysis |
@@ -45,10 +45,7 @@ worker.
 | `--legacy-launcher` | off | Verified qwen-project wrapper with external storage |
 | `--model ID` | required | Explicit Qwen Code model identifier. A selected profile can inherit it from `user.json` |
 | `--verified-output-limit N` | none | Positive operator-verified token cap, abandoned-response detection metadata only |
-| `--formatter PATH` | none | External file-scoped formatter, CLI plans only |
-| `--format-file PATH` | none | Repeat for each existing authorized formatter target |
-| `--developer-format` | off | Also run the approved CLI or profile formatter before developer full Make QA |
-| `--check CMD` | none | Repeatable. Trusted argv string parsed with shlex, never a shell |
+| `--check CMD` | none | Repeatable. Full Make QA belongs to Qwen. Other commands run as argument lists after each part |
 | `--repairs N` | 1 | Supervisor check repairs per part, one of 0, 1 or 2 |
 | `--protect PATH` | none | Repeatable. Extra validation dependency frozen for the batch |
 | `--check-timeout S` | 120 | Per-check deadline in seconds, 1 to 3600 |
@@ -57,7 +54,8 @@ worker.
 | `--limit S` | unlimited | Total batch deadline in seconds |
 
 These optional fields appear in status, event JSON and pass records only.
-Keep `--unit` stable across corrections and recovery. Avoid sensitive text.
+Implementation requests the client’s `default` approval mode, and read-only uses
+`plan`. A native denial remains effective. Keep `--unit` stable across corrections and recovery. Avoid sensitive text.
 `--limit` covers preflight after argument parsing and all parts and retries.
 See [host guidance](../skill/references/codex-waiting.md) for resolving a cutoff.
 
@@ -65,37 +63,28 @@ See [host guidance](../skill/references/codex-waiting.md) for resolving a cutoff
 
 - A model is required. An explicit `--model` wins over the profile and then
   the `user.json` default. Without a profile, pass `--model` on the CLI.
-- A profile owns the launcher and validation commands. Combining `--profile`
-  with `--launcher`, `--legacy-launcher`, `--check`, `--formatter` or `--final-check`
-  is rejected. Set `formatter` in the profile and name targets on the CLI.
-- Review [native permissions and migration](configuration.md#native-permissions-and-migration).
-  All modes require [verified inventory](diagnostics.md). Read-only validation requires an
-  explicit plan and `--validate-read-only` and never requests repairs.
-- Except for `--inspect-first` and `--read-only`, each batch needs `--final-check` or an exact `make qa` argv
-  among its checks. A `qa:` target matched in the `Makefile` requires that
-  exact argv. The heuristic cannot understand every Make construct, so
-  inspect real project requirements. Prefer `--check 'make qa'` for each
-  part. A final-only full check runs independently just at the last part.
-- `--inspect-first` takes no checks and no `--next`. A symlinked `Makefile`
-  requires inspection. Omit checks in this mode, even when the Makefile
-  has a QA target. A selected profile’s checks are withheld automatically.
-- Check executables must exist and resolve outside the checkout. Use a
-  dedicated formatter for writes. [Migrate retired options](configuration.md#legacy-go-compatibility-migration).
-- `--check-timeout` must be 1 to 3600 seconds. Thresholds need
-  `0 < warn < idle` and a specified `--limit` must be positive.
-- Exact `make qa-fast` followed by `make qa` with the same executable
-  exposes `mcp__scoped__make_qa_fast`. Use [validation](validation.md)
-  for ordering, write boundaries and evidence requirements.
-- In implementation mode, exact `make qa` enables the fixed developer tool `mcp__scoped__make_qa`,
-  which accepts no arguments and runs any approved developer formatting before
-  `make qa`. Missing, failed or stale evidence blocks review. Review
-  [formatter results](editing.md#formatter-results) and obtain a new pass
-  if supervisor formatting changes the validated tree.
+- A profile owns launcher and validation commands. Omit CLI checks and
+  launcher overrides when using it. Inspection withholds configured checks.
+- Use `--check 'make qa'` to require Qwen to run full QA on every part.
+  A literal root `qa:` Make target requires full QA for implementation.
+  The supervisor never repeats that command for implementation, even if
+  both lists include it. Other final checks run once per invocation.
+  Codex may run a final QA and build separately at the end of a session.
+  See [validation](validation.md) for developer QA and fast feedback.
+- `--inspect-first` is a single unverified pass. `--read-only` uses client
+  plan mode and checks for observed changes. Use `--validate-read-only` to
+  opt into independent checks. Neither mode authorizes project writes by
+  validation commands.
+- Use trusted external executables. Keep `0 < warn < idle` and positive
+  limits. [Review migration](configuration.md#native-permissions-and-migration)
+  before upgrading an existing project.
 
 ### Outcomes
 
 - `review` with `qa_passed=true` and exit 0 follows successful validation of
-  every part. Review the diff independently anyway.
+  every part. For a Make-only implementation, expect `developer_qa_passed`
+  in the pass record and `checks_passed=0` because the supervisor ran no
+  commands. Codex still reviews the diff.
 - A completed analysis without checks returns `review` and `qa_passed=false`.
 - `attention` and a nonzero exit cover guard stops, timeouts, check failures,
   blocked reports, interruptions and inspection runs. Partial edits stay in
@@ -105,8 +94,8 @@ See [host guidance](../skill/references/codex-waiting.md) for resolving a cutoff
   logs and assignment records. Create an empty `STOP` file in the batch
   directory to request a stop. Confirm termination before resuming.
 
-With `--item`, private status and JSON events include `progress_line`, for
-example `19:42 CST | feature/example | #7/17 | tests finished`. The timestamp
+With `--item`, each phase emits a `progress` event. Status and events include `progress_line`, for
+example `7:42 PM CST | feature/example | #7/17 | tests finished`. The timestamp
 uses the host timezone. The branch describes the verified launch identity,
 or `detached-` plus the short commit. A branch change stops the batch.
 The host supplies the number, optional total and optional activity label.
@@ -175,10 +164,8 @@ exit nonzero. A profile owns its launcher, so omit `--launcher` with
 | `a profile owns launcher and validation commands` | Drop `--launcher`, `--legacy-launcher`, `--check` or `--final-check` when using `--profile` |
 | `checkout identity does not match the expected profile` | The profile identity is stale. Re-run the assessment after moving, replacing or switching worktrees |
 | `checkout is already locked by another writer` | Another batch or writer owns the checkout. Wait for it or stop it, then retry |
-| `another handoff owns this checkout` | The artifact lock is held by an active batch. Inspect its `status.json` before retrying |
-| `declare project QA with --final-check` | Add the trusted final check or an exact `make qa` argv |
+| `declare project QA with --check or --final-check` | Add the trusted final check or an exact `make qa` argv |
 | `project QA required: include --check 'make qa' for each part` | The `Makefile` declares a `qa` target. Pass that exact command |
-| `symlinked Makefile requires inspection` | Inspect the link manually before authorizing edits or checks |
 | `inspection must be a single part without execution` | `--inspect-first` takes no `--next`, `--check` or `--final-check` |
 | `validation executable not found` | Resolve the tool to a trusted absolute path outside the checkout |
 | Project version rejected | Reassess native access and separate write steps from validation |
@@ -187,7 +174,7 @@ exit nonzero. A profile owns its launcher, so omit `--launcher` with
 | `qwen-project is unavailable` | Legacy mode needs the external wrapper on PATH |
 | `safe worker cleanup requires waitid with WNOWAIT` | The platform lacks required POSIX facilities |
 | `check <n> exit <code>, see check-*.log` | A trusted check failed. Read the private log, fix in scope and rerun |
-| `developer make qa missing, stale or failed` | Developer QA is absent, failed or predates an edit. Reassess with a narrower brief |
+| `native developer make qa missing, stale or failed` | Developer QA is absent, failed or predates an edit. Reassess with a narrower brief |
 | `Git HEAD or branch changed during batch` | A concurrent writer acted. Preserve edits, review the tree and rerun |
 | `stop requested` | A `STOP` file appeared. Confirm cleanup and retained edits |
 | `unverified changes require inspection and project QA` | The expected ending of `--inspect-first`. Inspection and QA remain outstanding |

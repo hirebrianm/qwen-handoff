@@ -31,7 +31,6 @@ PROJECT_FIELDS = (
     "guidance",
     "checks",
     "final_checks",
-    "formatter",
     "protect",
 )
 
@@ -235,10 +234,8 @@ def _identity(node, label):
 
 def _optional(value, label, where):
     if where == "isolate_client":
-        if value is not True:
-            raise _error(
-                label, where, "native sessions always isolate the client. Omit this setting or use true"
-            )
+        if type(value) is not bool:
+            raise _error(label, where, "must be a boolean")
         return value
     return {
         "client_settings": _abs_path,
@@ -265,6 +262,10 @@ def _validate_user(node, label):
 
 def _validate_project(node, label):
     fields = _fields(node, label, "root")
+    if "formatter" in fields:
+        raise ValueError(
+            "retired formatter field: describe the project formatter in guidance and run it before QA"
+        )
     if fields.keys() & {"read_files", "search_dirs"}:
         raise ValueError(
             "retired read_files/search_dirs limits: retain RC3 or review native permissions in a new profile"
@@ -304,8 +305,6 @@ def _validate_project(node, label):
             ):
                 raise _error(label, "protect", "expected normalized checkout-relative paths")
         profile["protect"] = values
-    if "formatter" in fields:
-        profile["formatter"] = _abs_path(fields["formatter"], label, "formatter")
     return profile
 
 

@@ -1,6 +1,6 @@
 # Installation and maintenance
 
-This is a release candidate. Start with a disposable destination and a
+This is a development preview. Start with a disposable destination and a
 trusted checkout. Review the source before running any installer. Require
 Python 3.10+, POSIX directory locking, fwalk and waitid with WNOWAIT and Git
 supporting absolute rev-parse paths. Use [doctor](diagnostics.md)
@@ -56,10 +56,10 @@ Renames are separate operations. An interruption can leave a missing
 destination, a backup or `.qwen-handoff.staging`. Inspect all three before
 proceeding. With a verified backup use rollback, including when the live
 tree is missing. An incomplete or unfamiliar tree requires manual review.
-Do not discard unexpected files. New installations write a version 6 manifest.
+Do not discard unexpected files. New installations write a version 7 manifest.
 Keep the root [LICENSE](../LICENSE) next to `install.py`. The installer
 verifies its SHA-256 and includes it in the installed directory. This
-installer recognizes the exact previous v1, v2, v3, v4 and v5 layouts. Use the new
+installer recognizes the exact previous v1 through v6 layouts. Use the new
 installer for maintenance until rollback completes. See the
 [profile migration](configuration.md#native-permissions-and-migration)
 before starting a worker. All layouts reject changed files,

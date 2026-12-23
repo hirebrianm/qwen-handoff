@@ -22,8 +22,7 @@ Use `make qa-fast` while editing and `make qa` for review. Both return
 nonzero on failure. The dispatcher stops at the failing stage and reports
 stage durations. Scratch output stays under a private temporary directory.
 Use `make fmt` deliberately on this project's Python files and review
-the diff. Never give a worker blanket authorization to format a project.
-A disposable executable exercises the formatter contract across arbitrary file types.
+the diff. Formatting in consumer projects follows their own conventions.
 Use `make test-gates` to exercise injected failures in disposable copies.
 
 ## Scope

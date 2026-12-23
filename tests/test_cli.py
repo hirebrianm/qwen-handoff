@@ -26,12 +26,12 @@ import sys
 
 args = sys.argv[1:]
 assert Path.cwd()==Path(subprocess.check_output(["git","rev-parse","--show-toplevel"],text=True).strip())
-assert args[args.index("--approval-mode")+1]=="default"
-names=[args[i+1] for i,a in enumerate(args) if a=="--allowed-tools"]
+assert not set(args).intersection({"--mcp-config","--exclude-tools","--allowed-tools"})
+names=["read_file","write_file","edit","run_shell_command","additional_client_tool"]
 if Path("scenario").read_text() in ("analysis","late","overlap","cancel","duplicate"):
     mode=Path("scenario").read_text()
-    home=Path(os.environ["QWEN_HOME"])
-    assert home==Path.home()/".qwen" and home.is_dir()
+    home=Path(os.environ.get("QWEN_HOME") or Path.home()/".qwen")
+    assert args[args.index("--approval-mode")+1]=="plan"
     if mode=="overlap":
         import time
         repo=Path.cwd()
@@ -42,19 +42,17 @@ if Path("scenario").read_text() in ("analysis","late","overlap","cancel","duplic
             time.sleep(0.02)
     if mode=="cancel":
         import time
-        home.parents[1].joinpath("STOP").touch()
+        Path(os.environ["QWEN_WORK_DIR"]).joinpath("STOP").touch()
         time.sleep(5)
     if mode=="duplicate":
         print(json.dumps(dict(type="system",subtype="init",tools=names+["structured_output"])))
 
-    assert set(names)=={"read_file","list_directory","glob","grep_search"}
-    assert all(args[args.index(name)-1]=="--exclude-tools" for name in ("edit","write_file"))
     print(json.dumps(dict(type="system",subtype="init",tools=names+["structured_output"])))
     if mode=="late":
-        print(json.dumps(dict(type="assistant",message=dict(content=[dict(type="tool_use",name="edit")]))))
+        Path("stray").touch()
     print(json.dumps(dict(type="result",subtype="success",is_error=False,terminal_reason="completed",structured_result=dict(status="ready",summary="reviewed"))))
     sys.exit(0)
-if Path("scenario").read_text() not in ("format_only","format_qa","native","edit-late","write-late"):
+if Path("scenario").read_text() not in ("native","edit-late","write-late"):
     Path("worker.json").write_text(json.dumps(args))
     Path("worker-env.json").write_text(json.dumps(
         {key: os.environ.get(key) for key in ("QWEN_WORK_DIR", "TMPDIR", "TMP", "TEMP",
@@ -68,26 +66,32 @@ if status == "head":
     subprocess.run(["git", "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
                     "commit", "--allow-empty", "-qm", "unexpected"], check=True)
 if status == "stop":
-    Path.home().parent.joinpath("STOP").touch()
+    Path(os.environ["QWEN_WORK_DIR"]).joinpath("STOP").touch()
     import time
     time.sleep(4)
-def run_qa(tool="make_qa", expected_failure=None):
-    config = json.loads(args[args.index("--mcp-config") + 1])["mcpServers"]["scoped"]
-    request = dict(id=1, method="tools/call", params=dict(name=tool, arguments={}))
-    response = subprocess.check_output([config["command"], *config["args"]],
-                                       input=json.dumps(request) + "\\n", text=True)
-    result = json.loads(response)["result"]
+def run_qa(target="qa", expected_failure=None):
+    import uuid
+    tid=uuid.uuid4().hex
+    request=dict(type="tool_use",id=tid,name="run_shell_command",input=dict(command="make "+target))
+    print(json.dumps(dict(type="assistant",message=dict(content=[request]))),flush=True)
+    p=subprocess.run(["make",target],capture_output=True,text=True)
     if expected_failure:
-        assert result["isError"] and expected_failure in result["content"][0]["text"]
-    elif result["isError"]:
-        sys.exit(2)
-    return Path(config["args"][config["args"].index("--plan-file")+4])
-
+        assert p.returncode and expected_failure in p.stdout+p.stderr
+    result=dict(type="tool_result",tool_use_id=tid,is_error=bool(p.returncode),content="Exit Code: "+str(p.returncode))
+    if status=="late-result":
+        print(json.dumps(dict(type="result",subtype="success",is_error=False,terminal_reason="completed",
+                              structured_result=dict(status="ready",summary="premature"))))
+    print(json.dumps(dict(type="user",message=dict(content=[result]))),flush=True)
+    if status=="late-result":
+        sys.exit(0)
+    if status=="conflicting-results":
+        result.update(is_error=True,content="Exit Code: 2")
+        print(json.dumps(dict(type="user",message=dict(content=[result]))),flush=True)
 
 if status != "missing-inventory":
     print(json.dumps(dict(type="system",subtype="init",tools=names+["structured_output"],
                           cwd="/" if status=="bad-root" else str(Path.cwd()),
-                          permission_mode="yolo" if status=="bad-mode" else "default")),flush=True)
+                          permission_mode="default")),flush=True)
 if status == "native":
     def event(name):
         print(json.dumps(dict(type="assistant",message=dict(content=[dict(type="tool_use",name=name)]))),flush=True)
@@ -114,20 +118,9 @@ if status in ("edit-late","write-late"):
     name="edit" if status=="edit-late" else "write_file"
     print(json.dumps(dict(type="assistant",message=dict(content=[dict(type="tool_use",name=name)]))),flush=True)
 if status in ("fast","both"):
-    run_qa("make_qa_fast")
-if status in ("qa","both","format_qa"):
+    run_qa("qa-fast")
+if status in ("qa","both","missing-inventory","late-result","conflicting-results"):
     run_qa()
-if status == "stale":
-    run_qa()
-    Path("example.py").write_text("value = 3\\n")
-if status == "tamper":
-    receipt = run_qa().with_suffix(".qa")
-    receipt.write_text(receipt.read_text().replace('"passed":true', '"passed":false'))
-if status == "replace":
-    receipt = run_qa().with_suffix(".qa")
-    receipt.write_text("garbage\\n")
-if status == "pending":
-    run_qa().with_suffix(".qa").with_suffix(".pending").touch()
 if status == "infra":
     Path("Makefile").write_text(Path("Makefile").read_text() + "\\nextra:\\n\\t@echo hi\\n")
 if status == "mk":
@@ -192,7 +185,7 @@ class RunnerTest(unittest.TestCase):
         self.check = ["--final-check", "git diff --check"]
 
     def git(self, *args):
-        subprocess.run(["git", *args], cwd=self.repo, env=self.env, check=True)
+        return subprocess.check_output(["git", *args], cwd=self.repo, env=self.env)
 
     def invoke(self, *args, scenario="ready", code=0, legacy=True):
         (self.repo / "scenario").write_text(scenario)
@@ -221,7 +214,8 @@ class RunnerTest(unittest.TestCase):
         self.assertEqual(process.returncode, code, process.stderr + process.stdout)
         if not process.stdout:
             return process.stderr
-        return json.loads(process.stdout.splitlines()[-1])
+        self.events = [json.loads(line) for line in process.stdout.splitlines()]
+        return self.events[-1]
 
     def digest(self, identity):
         return hashlib.sha256(
@@ -265,6 +259,7 @@ class RunnerTest(unittest.TestCase):
             "--unit",
             "stable",
         )
+        self.assertTrue(any(v["event"] == "progress" and "#7" in v["progress_line"] for v in self.events))
         self.assertNotIn("total", event)
         self.assertEqual(event["item"], 7)
         folder = Path(event["dir"])
@@ -284,7 +279,7 @@ class RunnerTest(unittest.TestCase):
             self.assertNotIn("progress_line", text)
         fields = event["progress_line"].split(" | ")
         self.assertEqual(len(fields), 4)
-        self.assertRegex(fields[0], r"^\d{2}:\d{2} \S+$")
+        self.assertRegex(fields[0], r"^\d{1,2}:\d{2} [AP]M \S+$")
         self.assertEqual(fields[1], checkout.head(self.repo)[1])
         self.assertEqual(fields[2], "#7")
         self.assertEqual(fields[3], "private label finished")
@@ -326,12 +321,10 @@ class RunnerTest(unittest.TestCase):
             self.invoke(*args, *self.model, *self.check, code=2)
         self.assertFalse((self.repo / "worker.json").exists())
 
-    def test_full_only_omitted_inventory_is_rejected(self):
-        (self.repo / "Makefile").write_text("qa:\n\t@echo full >> ../checks\n")
-        event = self.invoke(*self.model, "--final-check", "make qa", code=1, scenario="missing-inventory")
-        self.assertIn("requires startup tool inventory", event["reason"])
-        self.assertFalse(event["inventory_verified"])
-        self.assertFalse((self.repo.parent / "checks").exists())
+    def test_native_qa_without_static_inventory(self):
+        (self.repo / "Makefile").write_text("qa:\n\t@echo verified > ../verified\n")
+        event = self.invoke(*self.model, "--final-check", "make qa", scenario="missing-inventory")
+        self.assertTrue(event["qa_passed"])
 
     def test_profile_bounds_and_untrusted_guidance(self):
         self.profile(
@@ -364,6 +357,9 @@ class RunnerTest(unittest.TestCase):
         test_repos.initialize(other, with_file=True)
         for repo in (self.repo, other):
             (repo / "scenario").write_text("overlap")
+        route = self.home / "route"
+        route.write_text("{}")
+        route.chmod(0o600)
         cmd = [
             sys.executable,
             "-IB",
@@ -371,6 +367,8 @@ class RunnerTest(unittest.TestCase):
             self.brief,
             *self.model,
             "--read-only",
+            "--client-settings",
+            str(route),
         ]
 
         def start(repo):
@@ -387,11 +385,11 @@ class RunnerTest(unittest.TestCase):
         self.assertEqual(len(homes), 2)
         self.assertFalse(any(home.exists() for home in homes))
 
-    def test_isolated_stop_unexpected_tool_and_explicit_recovery(self):
+    def test_stop_unexpected_edit_and_explicit_recovery(self):
         args = [*self.model, "--read-only"]
         for scenario, reason in (
             ("cancel", "stop requested"),
-            ("late", "unexpected tool"),
+            ("late", "read-only workspace changed"),
             ("duplicate", "duplicate startup"),
         ):
             event = self.invoke(*args, scenario=scenario, code=1, legacy=False)
@@ -414,7 +412,6 @@ class RunnerTest(unittest.TestCase):
         for commands in ([], ["--validate-read-only", *self.check]):
             event = self.invoke(*args, *commands, legacy=False, scenario="analysis")
             self.assertEqual(event["event"], "review")
-            self.assertTrue(event["inventory_verified"])
             self.assertEqual(event["qa_passed"], bool(commands))
             detail = json.loads((Path(event["dir"]) / "pass-1-1.json").read_text())
             self.assertEqual(detail["outcome"], "checks_passed" if commands else "investigation_complete")
@@ -431,9 +428,10 @@ class RunnerTest(unittest.TestCase):
         fast = [make, "qa-fast"]
         order = self.repo.parent / "order"
         for checks, final, expected in (
-            ([full], [], ["full"] * 4),
-            ([fast, full], [], ["full", "fast", "full"] * 2),
-            ([fast], [full], ["full", "fast", "full", "fast", "full"]),
+            ([full], [], ["full"] * 2),
+            ([], [full], ["full"] * 2),
+            ([fast, full], [], ["full", "fast"] * 2),
+            ([fast], [full], ["full", "fast"] * 2),
         ):
             with self.subTest(checks=checks, final=final):
                 self.profile(model="demo", checks=checks, final_checks=final)
@@ -452,19 +450,64 @@ class RunnerTest(unittest.TestCase):
                 for part in (1, 2):
                     detail = json.loads((Path(event["dir"]) / f"pass-{part}-1.json").read_text())
                     self.assertEqual(detail["developer_qa_runs"], 1)
-                    self.assertEqual(detail["checks_passed"], len(checks) + (len(final) if part == 2 else 0))
+                    self.assertEqual(detail["checks_passed"], int(fast in checks))
 
-    def test_profile_per_part_once_and_private_diagnostics(self):
+    def test_repeated_qa_in_both_lists_is_owned_only_by_qwen(self):
         (self.repo / "Makefile").write_text("qa:\n\t@echo 'Warning: inspect' >&2\n\t@echo full >> ../order\n")
         qa = [[str(self.tools / "make"), "qa"]]
         self.profile(model="synthetic", checks=qa, final_checks=qa)
         event = self.invoke("--profile", "demo", "--next", str(self.brief), legacy=False, scenario="qa")
         folder = Path(event["dir"])
-        self.assertEqual((self.repo.parent / "order").read_text().splitlines(), ["full"] * 4)
-        logs = list(folder.glob("*.developer-1.log"))
-        self.assertEqual(len(logs), 2)
-        self.assertTrue(all("Warning: inspect" in log.read_text() for log in logs))
+        self.assertEqual((self.repo.parent / "order").read_text().splitlines(), ["full"] * 2)
+        self.assertEqual(list(folder.glob("check-*.log")), [])
+        self.assertEqual(event["checks_passed"], 0)
+        for part in (1, 2):
+            detail = json.loads((folder / f"pass-{part}-1.json").read_text())
+            self.assertEqual(detail["commands"], [])
+            self.assertEqual(detail["outcome"], "developer_qa_passed")
+            self.assertEqual(detail["checks_s"], 0)
         self.assertTrue(event["qa_passed"])
+
+    def test_separate_launches_never_trigger_session_end_qa_or_build(self):
+        (self.repo / "Makefile").write_text(
+            "qa: lint\n\t@echo qa >> ../order\nlint:\n\t@echo lint >> ../order\nbuild:\n\t@echo build >> ../order\n"
+        )
+        self.profile(model="test", checks=[[str(self.tools / "make"), "qa"]], final_checks=[])
+        for kind in ("initial", "correction", "recovery"):
+            result = self.invoke("--profile", "demo", "--kind", kind, scenario="qa", legacy=False)
+            self.assertTrue(result["qa_passed"])
+            self.assertEqual(result["checks_passed"], 0)
+            self.assertEqual(result["developer_qa_runs"], 1)
+            self.assertIn("run_shell_command", (self.repo / "prompt").read_text())
+        self.assertEqual((self.repo.parent / "order").read_text().splitlines(), ["lint", "qa"] * 3)
+
+    def test_extra_check_repair_requires_fresh_developer_pass(self):
+        (self.repo / "Makefile").write_text("qa:\n\t@echo qa >> ../order\n")
+        probe = self.tools / "probe"
+        probe.write_text(
+            "#!/bin/sh\necho probe >> ../order\nif [ ! -f ../once ]; then : > ../once; exit 1; fi\n"
+        )
+        probe.chmod(0o700)
+        self.profile(model="test", checks=[[str(self.tools / "make"), "qa"], [str(probe)]])
+        result = self.invoke("--profile", "demo", scenario="qa", legacy=False)
+        self.assertEqual(result["repairs"], 1)
+        self.assertTrue(result["qa_passed"])
+        self.assertEqual((self.repo.parent / "order").read_text().splitlines(), ["qa", "probe"] * 2)
+
+    def test_explicit_analysis_validation_still_works_without_worker_qa(self):
+        (self.repo / "Makefile").write_text("qa:\n\t@echo requested >> ../order\n")
+        result = self.invoke(
+            *self.model,
+            "--read-only",
+            "--validate-read-only",
+            "--check",
+            "make qa",
+            scenario="analysis",
+            legacy=False,
+        )
+        self.assertEqual(result["checks_passed"], 1)
+        self.assertTrue(result["qa_passed"])
+        self.assertEqual((self.repo.parent / "order").read_text().splitlines(), ["requested"])
 
     def test_context_guidance_and_repair(self):
         check = self.tools / "probe"
@@ -485,7 +528,7 @@ class RunnerTest(unittest.TestCase):
             for record in Path(event["dir"]).glob("assignment-*.md"):
                 prompt = record.read_text()
                 sequence = [
-                    "General shell access is disabled",
+                    "Use native Qwen Code",
                     "USER RULE",
                     "PROJECT RULE",
                     "VERIFIED FACT",
@@ -514,7 +557,9 @@ class RunnerTest(unittest.TestCase):
             "--allow-broad-search",
         ):
             with self.subTest(opt=opt):
-                self.assertIn("retired", self.invoke(*self.model, *self.check, opt, legacy=False, code=2))
+                self.assertIn(
+                    "unrecognized arguments", self.invoke(*self.model, *self.check, opt, legacy=False, code=2)
+                )
         for fields in (dict(version=1), dict(read_files=[]), dict(search_dirs=["src"])):
             old = self.profile(model="demo", **fields)
             before = old.read_bytes()
@@ -545,33 +590,7 @@ class RunnerTest(unittest.TestCase):
         self.assertEqual(args[args.index("--model") + 1], "synthetic")
         self.assertIn("stream-json", args)
         self.assertIn("--include-partial-messages", args)
-        self.assertIn(
-            "run_shell_command", [args[i + 1] for i, a in enumerate(args) if a == "--exclude-tools"]
-        )
-        self.assertCountEqual(
-            [args[i + 1] for i, a in enumerate(args) if a == "--allowed-tools"],
-            list(run.TOOLS),
-        )
-
-    def test_portable_excludes_implicit_client_tools(self):
-        (self.repo / "Makefile").write_text("qa:\n\t@echo tested >> ../checks\n")
-        self.invoke(*self.model, "--final-check", "make qa", scenario="qa", legacy=False)
-        args = json.loads((self.repo / "worker.json").read_text())
-        excluded = {args[i + 1] for i, arg in enumerate(args) if arg == "--exclude-tools"}
-        implicit = {
-            "run_shell_command",
-            "agent",
-            "update_goal",
-            "tool_search",
-            "report_findings",
-            "record_artifact",
-            "list_agents",
-            "task_stop",
-        }
-        self.assertFalse(implicit - excluded, implicit - excluded)
-        allowed = {args[i + 1] for i, arg in enumerate(args) if arg == "--allowed-tools"}
-        self.assertEqual(allowed, {*run.TOOLS, "mcp__scoped__make_qa"})
-        self.assertTrue(excluded.isdisjoint(allowed | {"structured_output"}))
+        self.assertFalse(set(args) & {"--mcp-config", "--allowed-tools", "--exclude-tools"})
 
     def test_retired_flag_cannot_authorize_formatting(self):
         self.assertIn("unrecognized arguments: --go", self.invoke(*self.model, "--go", *self.check, code=2))
@@ -594,103 +613,6 @@ class RunnerTest(unittest.TestCase):
         self.assertEqual(self.invoke("--profile", "new", legacy=False)["event"], "review")
         self.assertEqual(old.read_bytes(), before)
 
-    def format_trial(self, body, *, developer=False, make=True, code=1):
-        wrapper = self.tools / "approved-format"
-        wrapper.write_text("#!/bin/sh\n" + body + "\n")
-        wrapper.chmod(0o700)
-        args = [*self.model, "--formatter", str(wrapper), "--format-file", "example.py"]
-        if developer:
-            args.append("--developer-format")
-        if make:
-            (self.repo / "Makefile").write_text("qa:\n\t@echo full >> ../order\n")
-            args.extend(["--check", "make qa"])
-        else:
-            (self.repo / "Makefile").unlink(missing_ok=True)
-            args.extend(self.check)
-        return self.invoke(*args, legacy=False, scenario="format_qa" if make else "format_only", code=code)
-
-    def test_supervisor_formatter_invalidates_stale_developer_pass(self):
-        self.edit.write_bytes(b"staged changes\n")
-        self.git("add", "example.py")
-        index = (self.repo / ".git/index").read_bytes()
-        original = "unsaved π\r\nuser edit\r\n".encode()
-        self.edit.write_bytes(original)
-        self.edit.chmod(0o750)
-        event = self.format_trial('echo formatted > "$1"')
-        self.assertEqual(event["event"], "attention")
-        self.assertIn("formatter changed developer evidence", event["reason"])
-        self.assertEqual(event["developer_qa_runs"], 1)
-        self.assertEqual(event["checks_passed"], 0)
-        self.assertFalse(event.get("qa_passed"))
-        batch = Path(event["dir"])
-        self.assertFalse((batch / "recovery").exists())
-        self.assertIn(self.edit.name, event["changed_paths"])
-        self.assertEqual(self.edit.read_bytes(), b"formatted\n")
-        self.assertEqual(index, (self.repo / ".git/index").read_bytes())
-
-    def test_failed_formatter_retains_verified_output_without_acceptance(self):
-        for developer in (True, False):
-            with self.subTest(developer=developer):
-                event = self.format_trial(': > "$1"\nexit 8', developer=developer, make=developer)
-                self.assertEqual(event["event"], "attention")
-                self.assertFalse(event.get("qa_passed"))
-                self.assertEqual(event["checks_passed"], 0)
-                self.assertIn(self.edit.name, event["changed_paths"])
-                self.assertFalse((self.repo.parent / "order").exists())
-                self.assertEqual(self.edit.read_bytes(), b"")
-                self.edit.write_bytes(b"existing work\n")
-
-    def test_interrupted_or_out_of_scope_formatters_cannot_adopt_changes(self):
-        for developer in (True, False):
-            for extra in ("kill -TERM $$", "echo unauthorized > prompt"):
-                with self.subTest(developer=developer, extra=extra):
-                    self.edit.write_bytes(b"retained")
-                    (self.repo / "prompt").write_bytes(b"prior")
-                    event = self.format_trial(
-                        'echo modified > "$1"\n' + extra, developer=developer, make=developer
-                    )
-                    self.assertEqual(event["event"], "attention")
-                    self.assertFalse(event.get("qa_passed"))
-                    batch = Path(event["dir"])
-                    self.assertFalse((batch / "recovery").exists())
-                    self.assertEqual(self.edit.read_bytes(), b"modified\n")
-
-    def test_format_profile_enforces_scope_and_full_evidence(self):
-        formatter = self.tools / "format-wrapper"
-        formatter.write_text(
-            '#!/bin/sh\n[ "$#" = 1 ] && [ "$1" = example.py ] || exit 4\necho formatted > "$1"\necho fmt >> ../order\n'
-        )
-        formatter.chmod(0o700)
-        (self.repo / "Makefile").write_text("qa:\n\t@echo full >> ../order\n")
-        self.profile(model="demo", formatter=str(formatter), final_checks=[[str(self.tools / "make"), "qa"]])
-        args = ["--profile", "demo"]
-        self.assertIn("explicit format files", self.invoke(*args, legacy=False, code=2))
-        args.extend(["--format-file", "example.py"])
-        order = self.repo.parent / "order"
-        event = self.invoke(*args, legacy=False, scenario="qa", code=1)
-        self.assertIn("formatter changed developer evidence", event["reason"])
-        self.assertEqual(order.read_text().splitlines(), ["full", "fmt"])
-        order.unlink()
-        event = self.invoke(*args, "--developer-format", legacy=False, scenario="qa")
-        self.assertEqual(event["event"], "review")
-        self.assertIn(
-            "assigned formatter then make qa", (Path(event["dir"]) / "assignment-1-1.md").read_text()
-        )
-        self.assertEqual(order.read_text().splitlines(), ["fmt", "full", "fmt", "full"])
-
-    def test_developer_format_requires_make_and_dedicated_executable(self):
-        args = [*self.model, *self.check, "--developer-format"]
-        self.assertIn("requires a formatter", self.invoke(*args, legacy=False, code=2))
-        fmt = self.tools / "wrapper"
-        fmt.symlink_to(self.tools / "git")
-        args.extend(["--formatter", str(fmt), "--format-file", "example.py"])
-        self.assertIn("separate", self.invoke(*args, legacy=False, code=2))
-        fmt.unlink()
-        fmt.write_text("#!/bin/sh\nexit 99\n")
-        fmt.chmod(0o700)
-        self.assertIn("full make qa", self.invoke(*args, legacy=False, code=2))
-        self.assertFalse((self.repo / "worker.json").exists())
-
     def test_fast_needs_later_full_and_independent_checks(self):
         (self.repo / "Makefile").write_text("qa-fast:\n\t@: > /dev/null\nqa:\n\t@echo tested >> ../checks\n")
         cmd = ["--check", "make qa-fast", "--final-check", "make qa"]
@@ -698,25 +620,12 @@ class RunnerTest(unittest.TestCase):
             "later make qa",
             self.invoke(*self.model, "--final-check", "make qa-fast", "--check", "make qa", code=2),
         )
-        missing = self.invoke(*self.model, *cmd, code=1, scenario="missing-inventory")
-        self.assertIn("requires startup tool inventory", missing["reason"])
         event = self.invoke(*self.model, *cmd, scenario="fast", code=1)
         self.assertEqual(event["developer_qa_runs"], 0)
         self.assertEqual(event["checks_passed"], 0)
         self.assertFalse(event.get("qa_passed"))
         event = self.invoke(*self.model, *cmd, scenario="both", legacy=False)
-        args = json.loads((self.repo / "worker.json").read_text())
-        self.assertEqual(
-            {args[i + 1] for i, x in enumerate(args) if x == "--allowed-tools"},
-            {
-                *run.TOOLS,
-                "mcp__scoped__make_qa",
-                "mcp__scoped__make_qa_fast",
-            },
-        )
-        self.assertEqual(
-            (event["developer_qa_fast_runs"], event["developer_qa_runs"], event["checks_passed"]), (1, 1, 2)
-        )
+        self.assertEqual((event["developer_qa_runs"], event["checks_passed"]), (1, 1))
         self.assertEqual(event["event"], "review")
         event = self.invoke(
             *self.model, *cmd, "--final-check", "/usr/bin/false", "--repairs", "0", scenario="both", code=1
@@ -724,29 +633,14 @@ class RunnerTest(unittest.TestCase):
         self.assertEqual(event["event"], "attention")
         self.assertFalse(event.get("qa_passed"))
 
-    def test_format_wrapper_only_receives_scoped_paths(self):
-        formatter = self.tools / "fmt"
-        formatter.write_text(
-            '#!/bin/sh\n[ "$#" = 1 ] && [ "$1" = "example.py" ] || exit 10\necho formatted > "$1"\n'
-        )
-        formatter.chmod(0o700)
-        args = [*self.model, *self.check, "--formatter", str(formatter), "--format-file", "example.py"]
-        self.assertEqual(self.invoke(*args, legacy=False)["event"], "review")
-        self.assertEqual(self.edit.read_text(), "formatted\n")
-        formatter.write_text("#!/bin/sh\necho bad > prompt\n")
-        event = self.invoke(*args, legacy=False, code=1)
-        self.assertIn("outside formatter scope", event["reason"])
-        self.assertEqual(event["checks_passed"], 0)
-        self.assertIn("separate", self.invoke(*self.model, "--final-check", "make fmt", code=2))
-
-    def test_make_qa_runs_twice_without_assuming_go(self):
+    def test_make_qa_runs_once_without_assuming_go(self):
         (self.repo / "Makefile").write_text("qa:\n\t@echo tested >> ../checks\n")
         event = self.invoke(*self.model, "--final-check", "make qa", scenario="qa")
         self.assertEqual(event["developer_qa_runs"], 1)
-        self.assertEqual(event["checks_passed"], 1)
-        self.assertEqual((self.repo.parent / "checks").read_text().splitlines(), ["tested"] * 2)
+        self.assertEqual(event["checks_passed"], 0)
+        self.assertEqual((self.repo.parent / "checks").read_text().splitlines(), ["tested"])
         prompt = (self.repo / "prompt").read_text()
-        self.assertIn("mcp__scoped__make_qa", prompt)
+        self.assertIn("run_shell_command", prompt)
         self.assertNotRegex(prompt.replace(str(self.home), ""), r"(?i)\bgo\b|gofmt|\bvet\b")
 
     def test_inspect_first_retains_edits_without_qa(self):
@@ -755,7 +649,7 @@ class RunnerTest(unittest.TestCase):
         self.assertIn("unverified", event["reason"])
         self.assertFalse(event.get("qa_passed"))
         self.assertEqual(self.edit.read_text(), "value = 2\n")
-        self.assertNotIn("mcp__scoped__make_qa", (self.repo / "worker.json").read_text())
+        self.assertNotIn("run_shell_command", (self.repo / "worker.json").read_text())
 
     def test_missing_model_or_qa_refused_before_launch(self):
         for args in (
@@ -768,16 +662,6 @@ class RunnerTest(unittest.TestCase):
                 self.assertIn("error:", self.invoke(*args, code=2))
         self.assertFalse((self.repo / "worker.json").exists())
         self.assertEqual(self.edit.read_text(), "existing work\n")
-
-    def test_lock_excludes_another_writer(self):
-        # Create the same private hierarchy as the first supervisor, even under umask 022.
-        self.parent.parents[1].mkdir(mode=0o700, parents=True)
-        self.parent.parent.mkdir(mode=0o700)
-        self.parent.mkdir(mode=0o700)
-        with (self.parent / ".handoff.lock").open("a") as lock:
-            fcntl.flock(lock, fcntl.LOCK_EX)
-            self.assertIn("another handoff", self.invoke(*self.model, *self.check, code=1))
-        self.assertFalse((self.repo / "worker.json").exists())
 
     def test_attention_preserves_partial_edits_and_skips_repair(self):
         for scenario, reason in [
@@ -819,12 +703,8 @@ class RunnerTest(unittest.TestCase):
         self.assertEqual(args[args.index("--model") + 1], "profile-model")
         env = json.loads((self.repo / "worker-env.json").read_text())
         self.assertEqual(env["HANDOFF_LAUNCHER"], str(self.tools / "qwen"))
-        temporary = Path(env["QWEN_WORK_DIR"]).parent
-        self.assertEqual(temporary.parent, folder)
-        self.assertFalse(temporary.exists())
-        for key in ("TMPDIR", "TMP", "TEMP"):
-            self.assertEqual(Path(env[key]), temporary / "tmp")
-        self.assertEqual((folder / "tmp").stat().st_mode & 0o777, 0o700)
+        self.assertEqual(Path(env["QWEN_WORK_DIR"]), folder)
+        self.assertEqual(Path(env["TMPDIR"]), self.home)
         prompt = (self.repo / "prompt").read_text()
         self.assertEqual(prompt, (folder / "assignment-1-1.md").read_text())
         self.assertIn(self.brief.read_text(), prompt)
@@ -844,7 +724,7 @@ class RunnerTest(unittest.TestCase):
         self.assertEqual(root.stat().st_mode & 0o777, 0o700)
         self.assertEqual(work.stat().st_mode & 0o777, 0o700)
         env = json.loads((self.repo / "worker-env.json").read_text())
-        self.assertEqual(Path(env["QWEN_WORK_DIR"]).parents[1], Path(event["dir"]))
+        self.assertEqual(Path(env["QWEN_WORK_DIR"]), Path(event["dir"]))
         self.assertFalse((self.home / ".local").exists())
 
     def test_portable_model_override_and_profile_guidance(self):
@@ -887,13 +767,13 @@ class RunnerTest(unittest.TestCase):
         event = self.invoke("--profile", "demo", scenario="qa", legacy=False)
         self.assertEqual(event["event"], "review")
         self.assertEqual(event["developer_qa_runs"], 1)
-        self.assertEqual(event["checks_passed"], 3)
+        self.assertEqual(event["checks_passed"], 2)
         self.assertFalse((self.skill / "scripts/__pycache__").exists())
-        self.assertEqual((self.repo.parent / "checks").read_text().splitlines(), ["tested"] * 2)
+        self.assertEqual((self.repo.parent / "checks").read_text().splitlines(), ["tested"])
         folder = Path(event["dir"])
-        self.assertEqual((folder / "check-1-1-3.log").read_text(), "kept  exactly\n")
-        self.assertIn("mcp__scoped__make_qa", (self.repo / "prompt").read_text())
-        self.assertIn("mcp__scoped__make_qa", (self.repo / "worker.json").read_text())
+        self.assertEqual((folder / "check-1-1-2.log").read_text(), "kept  exactly\n")
+        self.assertIn("run_shell_command", (self.repo / "prompt").read_text())
+        self.assertNotIn("--mcp-config", (self.repo / "worker.json").read_text())
 
     def test_checkout_on_path_refused_even_with_absolute_plan(self):
         self.profile(
@@ -987,35 +867,17 @@ class RunnerTest(unittest.TestCase):
         args = json.loads((self.repo / "worker.json").read_text())
         self.assertEqual(args[args.index("--model") + 1], "home-model")
 
-    def test_receipt_failures_block_review(self):
-        (self.repo / "Makefile").write_text("qa:\n\t@echo tested >> ../checks\n")
-        for scenario, reason in [
-            ("stale", "stale after workspace changes"),
-            ("tamper", "does not verify"),
-            ("replace", "malformed receipt"),
-            ("pending", "validation interrupted"),
-        ]:
-            with self.subTest(scenario=scenario):
-                (self.repo.parent / "checks").unlink(missing_ok=True)
-                event = self.invoke(
-                    *self.model, "--final-check", "make qa", scenario=scenario, code=1, legacy=False
-                )
-                self.assertEqual(event["event"], "attention")
-                self.assertIn("invalid developer evidence", event["reason"])
-                self.assertIn(reason, event["reason"])
-                self.assertEqual(event["checks_passed"], 0)
-                self.assertEqual(event["repairs"], 0)
-                self.assertEqual((self.repo.parent / "checks").read_text().splitlines(), ["tested"])
-                self.assertEqual(
-                    self.edit.read_text(), "value = 3\n" if scenario == "stale" else "value = 2\n"
-                )
-
-    def test_qa_plan_key_stays_out_of_argv_and_is_removed(self):
-        (self.repo / "Makefile").write_text("qa:\n\t@echo tested >> ../checks\n")
-        event = self.invoke(*self.model, "--final-check", "make qa", scenario="qa", code=0, legacy=False)
-        self.assertEqual(event["developer_qa_runs"], 1)
-        self.assertEqual(list(Path(event["dir"]).glob("*.plan")), [])
-        self.assertNotIn("receipt_key", (self.repo / "worker.json").read_text())
+    def test_ancestor_dotenv_stays_in_place(self):
+        client = self.home / ".qwen"
+        client.mkdir()
+        settings = client / ".env"
+        settings.write_text("QWEN_SAMPLE=private")
+        before = self.git("worktree", "list", "--porcelain")
+        event = self.invoke(*self.model, *self.check, legacy=False)
+        self.assertTrue(event["qa_passed"])
+        self.assertEqual(self.git("worktree", "list", "--porcelain"), before)
+        self.assertEqual(settings.read_text(), "QWEN_SAMPLE=private")
+        self.assertNotIn("QWEN_SAMPLE", (self.repo / "prompt").read_text())
 
     def test_infra_changes_block_checks_and_preserve_edits(self):
         (self.repo / "Makefile").write_text("qa:\n\t@echo tested >> ../checks\n")
@@ -1036,12 +898,11 @@ class RunnerTest(unittest.TestCase):
                 self.assertFalse((self.repo.parent / "checks").exists())
                 self.assertEqual(self.edit.read_text(), "value = 2\n")
 
-    def test_unexpected_client_root_or_approval_mode_stops_before_acceptance(self):
+    def test_unexpected_client_root_stops_before_acceptance(self):
         (self.repo / "Makefile").write_text("qa:\n\t@echo full >> ../checks\n")
-        for scenario, reason in (("bad-mode", "approval mode"), ("bad-root", "client cwd")):
+        for scenario, reason in (("bad-root", "client cwd"),):
             event = self.invoke(*self.model, "--check", "make qa", code=1, scenario=scenario)
             self.assertIn(reason, event["reason"])
-            self.assertFalse(event["inventory_verified"])
             self.assertEqual(event["checks_passed"], 0)
 
     def test_ignored_build_output_does_not_block_read_only_or_full_qa(self):
@@ -1055,8 +916,8 @@ class RunnerTest(unittest.TestCase):
         self.assertEqual(event["changed_paths"], [])
         event = self.invoke(*self.model, "--check", "make qa", scenario="qa", legacy=False)
         self.assertTrue(event["qa_passed"])
-        self.assertEqual((event["developer_qa_runs"], event["checks_passed"]), (1, 1))
-        self.assertEqual((build / "output").read_text().splitlines(), ["result"] * 2)
+        self.assertEqual((event["developer_qa_runs"], event["checks_passed"]), (1, 0))
+        self.assertEqual((build / "output").read_text().splitlines(), ["result"])
         event = self.invoke(*self.model, "--check", "make qa", scenario="infra", legacy=False, code=1)
         self.assertIn("infrastructure changed", event["reason"])
 
@@ -1065,19 +926,45 @@ class RunnerTest(unittest.TestCase):
             "qa: lint\n\t@/usr/bin/grep -qx fixed new.txt || (echo correct-new-file; exit 1)\nlint:\n\t@echo lint >> ../checks\n"
         )
         before = self.edit.read_bytes()
-        event = self.invoke(*self.model, "--check", "make qa", scenario="native", legacy=False)
+        event = self.invoke(*self.model, "--item", "5", "--check", "make qa", scenario="native", legacy=False)
+        updates = [e["progress_line"].split(" | ")[-1] for e in self.events]
+        self.assertEqual(
+            updates, ["qwen", "developer QA", "QA failed", "developer QA", "QA passed", "finished"]
+        )
         self.assertTrue(event["qa_passed"])
         self.assertEqual(event["changed_paths"], ["new.txt"])
         self.assertEqual(
             event["tool_requests"],
-            {"list_directory": 1, "glob": 1, "grep_search": 1, "read_file": 1, "edit": 2, "write_file": 1},
+            {
+                "list_directory": 1,
+                "glob": 1,
+                "grep_search": 1,
+                "read_file": 1,
+                "edit": 2,
+                "write_file": 1,
+                "run_shell_command": 2,
+            },
         )
         self.assertEqual(event["developer_qa_runs"], 2)
         self.assertEqual(event["developer_qa_failures"], 1)
-        self.assertEqual(event["checks_passed"], 1)
-        self.assertEqual((self.repo.parent / "checks").read_text().splitlines(), ["lint"] * 3)
+        self.assertEqual(event["checks_passed"], 0)
+        self.assertEqual((self.repo.parent / "checks").read_text().splitlines(), ["lint"] * 2)
         self.assertEqual(self.edit.read_bytes(), before)
         self.assertEqual((self.repo / "new.txt").read_bytes(), b"fixed")
+
+    def test_qa_result_must_precede_completion(self):
+        (self.repo / "Makefile").write_text("qa:\n\t@echo full >> ../order\n")
+        event = self.invoke(*self.model, "--check", "make qa", scenario="late-result", code=1)
+        self.assertIn("after completion", event["reason"])
+        self.assertFalse(event.get("qa_passed"))
+        self.assertEqual((self.repo.parent / "order").read_text().splitlines(), ["full"])
+
+    def test_conflicting_results_cannot_establish_success(self):
+        (self.repo / "Makefile").write_text("qa:\n\t@echo full >> ../order\n")
+        event = self.invoke(*self.model, "--check", "make qa", scenario="conflicting-results", code=1)
+        self.assertIn("duplicate tool result", event["reason"])
+        self.assertFalse(event.get("qa_passed"))
+        self.assertEqual((self.repo.parent / "order").read_text().splitlines(), ["full"])
 
     def test_native_edit_after_qa_invalidates_even_same_bytes(self):
         (self.repo / "Makefile").write_text("qa:\n\t@echo full >> ../order\n")
@@ -1112,22 +999,28 @@ class ProgressLineTest(unittest.TestCase):
 
     BASELINE = ("0123456789abcdef0123", "main")
 
+    def test_midnight_and_noon_use_twelve(self):
+        for hour, period in ((0, "AM"), (12, "PM")):
+            now = datetime(2026, 1, 1, hour, 0, tzinfo=timezone.utc)
+            line = run.progress_line({"item": 1}, ("123", "main"), now)
+            self.assertTrue(line.startswith(f"12:00 {period} UTC | main | #1 | "))
+
     def test_open_ended_item_without_total_or_label(self):
         state = {"item": 3}
         line = run.progress_line(state, self.BASELINE, datetime(2026, 12, 22, 9, 5, tzinfo=timezone.utc))
-        self.assertEqual(line, "09:05 UTC | main | #3 | starting")
+        self.assertEqual(line, "9:05 AM UTC | main | #3 | starting")
         self.assertEqual(state, {"item": 3})
 
     def test_detached_head_names_the_commit(self):
         state = {"item": 1, "total": 4, "phase": "qwen"}
         line = run.progress_line(state, ("0123456789abcdef0123", "HEAD"), datetime(2026, 12, 22, 9, 5))
-        self.assertEqual(line.split(" | "), ["09:05 local", "detached-0123456789ab", "#1/4", "qwen"])
+        self.assertEqual(line.split(" | "), ["9:05 AM local", "detached-0123456789ab", "#1/4", "qwen"])
 
     def test_zone_and_activity_follow_the_supplied_timestamp(self):
         zone = timezone(timedelta(hours=5, minutes=30), "IST")
         state = {"item": 2, "label": "M5 rollout", "phase": "format"}
         line = run.progress_line(state, self.BASELINE, datetime(2026, 12, 22, 14, 35, tzinfo=zone))
-        self.assertEqual(line.split(" | "), ["14:35 IST", "main", "#2", "M5 rollout format"])
+        self.assertEqual(line.split(" | "), ["2:35 PM IST", "main", "#2", "M5 rollout format"])
 
     def test_stopped_phase_stays_distinct_from_finished(self):
         now = datetime(2026, 12, 22, 23, 59, tzinfo=timezone.utc)
@@ -1139,5 +1032,5 @@ class ProgressLineTest(unittest.TestCase):
     def test_bars_and_nonprintables_cannot_forge_columns(self):
         state = {"item": 4, "label": "a|b\u200bc", "phase": "check\u00001"}
         line = run.progress_line(state, ("abcdef012345", "fea|ture\tx"), datetime(2026, 12, 22, 8, 0))
-        self.assertEqual(line.split(" | "), ["08:00 local", "fea ture x", "#4", "a b c check 1"])
+        self.assertEqual(line.split(" | "), ["8:00 AM local", "fea ture x", "#4", "a b c check 1"])
         self.assertEqual(state["label"], "a|b\u200bc")

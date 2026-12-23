@@ -17,39 +17,6 @@ import run
 from retry_guard import RetryGuard, metrics
 
 
-class InventoryTest(unittest.TestCase):
-    def test_required_inventory_across_modes(self):
-        names = [
-            "read_file",
-            "glob",
-            "grep_search",
-            "list_directory",
-            "edit",
-            "write_file",
-            "structured_output",
-        ]
-        for qa in (None, {"fast": False}, {"fast": True}):
-            if qa:
-                names.append("mcp__scoped__make_qa_fast" if qa["fast"] else "mcp__scoped__make_qa")
-            run.check_inventory(names, qa)
-            run.check_inventory([*names, "get_goal", "prune_tool_result"], qa)
-            for invalid in (
-                None,
-                names[:-1],
-                names + ["tool_search"],
-                names + ["run_shell_command"],
-                names + ["agent"],
-                names + ["get_goal", "get_goal"],
-                names + ["mcp__external__check"],
-                names + ["write_file"],
-                names + ["edit"],
-                names[:-1] + [names[0]],
-                names[:-1] + [{}],
-            ):
-                with self.assertRaisesRegex(run.Stop, "inventory"):
-                    run.check_inventory(invalid, qa)
-
-
 def retry(**kw):
     data = dict(reason="retry", discardedToolCalls=0, preserveText=False)
     data.update(kw)
@@ -276,7 +243,7 @@ time.sleep(4)
                 dict(
                     type="system",
                     subtype="init",
-                    tools=[*run.TOOLS, "structured_output"],
+                    tools=["structured_output"],
                     model="local",
                 )
             ),
@@ -289,7 +256,7 @@ time.sleep(4)
             limit=None,
             warn=600,
             idle=1200,
-            roots=[self.home],
+            isolate_client=True,
             final_check=["make qa"],
             check=[],
             model="local",
@@ -326,7 +293,7 @@ time.sleep(4)
             limit=None,
             warn=600,
             idle=1200,
-            roots=[self.home],
+            isolate_client=True,
             final_check=["make qa"],
             check=[],
             model="local",
@@ -608,7 +575,7 @@ from pathlib import Path
 import time
 base = Path(__file__).parent
 (base / "edited").write_text("partial")
-print({emit(dict(type="system", subtype="init", tools=[*run.TOOLS, "structured_output"], model="local"))!r})
+print({emit(dict(type="system", subtype="init", tools=["structured_output"], model="local"))!r})
 print({emit(thinking())!r})
 print({emit(retry())!r})
 print({emit(thinking())!r})
@@ -626,7 +593,7 @@ for _ in range(300):
             limit=None,
             warn=600,
             idle=1200,
-            roots=[self.home],
+            isolate_client=True,
             final_check=["make qa"],
             check=[],
             model="local",
@@ -736,7 +703,7 @@ class RepetitionTest(GuardFixture):
             dict(
                 type="system",
                 subtype="init",
-                tools=[*run.TOOLS, "structured_output"],
+                tools=["structured_output"],
                 session_id=self.session,
                 model="local",
             )
@@ -759,7 +726,7 @@ time.sleep(4)
             limit=None,
             warn=600,
             idle=1200,
-            roots=[self.home],
+            isolate_client=True,
             final_check=["make qa"],
             check=[],
             model="local",

@@ -90,7 +90,7 @@ def report(root, scratch):
         part.read()
         contexts.update(part.measured_contexts())
         data.update(part, map_path=lambda name: mapping[Path(name).name])
-    required = {"suite", "assess.py", "doctor.py", "install.py", "run.py", "qa.py"}
+    required = {"suite", "assess.py", "doctor.py", "install.py", "run.py", "config.py"}
     if required - contexts:
         sys.exit(f"Missing subprocess evidence for {sorted(required - contexts)}")
     print(f"Combined {len(files)} processes. Measured entry points {sorted(contexts)}")

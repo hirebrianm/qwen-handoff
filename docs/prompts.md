@@ -2,19 +2,19 @@
 
 Use these prompts in Codex after selecting $qwen-handoff. Supply the specific task and paths first.
 Codex plans and reviews while Qwen implements.
-The supervisor verifies tool inventory, approved commands and deadlines.
+The supervisor observes native Make QA results, runs any extra checks and tracks deadlines.
 Only Codex or the operator can coordinate sessions, check available allowance
 and arrange optional notifications. The supervisor enforces a supplied
 batch limit. It has no subscription monitor, scheduler or notification service.
 Use private checkpoints and require explicit resumption. Report local time,
 actual branch and stable item numbers even on corrections. For example,
-`09:15 CST | feature/demo | #3/6 | checking a fix` or
-`09:42 CST | feature/demo | #3 | investigating` for an open plan.
+`9:15 AM CST | feature/demo | #3/6 | checking a fix` or
+`9:42 AM CST | feature/demo | #3 | investigating` for an open plan.
 
 A prompt can end with a fixed list of items or a time budget.
 A fixed list suits bounded work with a known finish.
 A time budget suits open-ended work where the supervisor stops at a deadline and records progress.
-On edits, require fresh full Make QA evidence and independent validation.
+Require Qwen to run full Make QA after edits and Codex to review the diff.
 The supervisor runs non-Make checks.
 
 ## 1. Verify the installed skill
@@ -64,7 +64,7 @@ The supervisor runs non-Make checks.
 > refine new files without another approval round for each path. Require
 > project lint and full QA after the last edit. Report changes, evidence,
 > risks or a specific blocker. Review every changed file independently.
-> Run the full Make QA and include fresh evidence.
+> Have Qwen run full QA through its native shell after the last edit.
 > Do not mark done without it.
 
 ## 8. Correct a rejected change using verified context
@@ -83,17 +83,23 @@ The supervisor runs non-Make checks.
 
 > Execute the assignments in the given order only.
 > Finish each assignment fully before starting the next.
-> Report progress after every assignment.
+> Report progress after every assignment. Let Qwen handle lint and QA.
+> Keep routine logs private. Review the diff and summarize findings briefly.
+> Run one final `make qa` and `make build` after the complete list.
 
 ## 11. Work to an explicit local deadline
 
-> Work until 18:00 today in America/Chicago only.
+> Work until 6:00 PM today in America/Chicago only.
 > Stop at the deadline even if incomplete.
 > Record what is done and what remains in the checkpoint.
 
 ## 12. Overnight handoff with a durable private checkpoint
 
-> Work until 07:00 tomorrow in America/Chicago on the approved backlog only.
+> Work until 7:00 AM tomorrow in America/Chicago on the approved backlog only.
+> Stay in this checkout. Post each start, review, correction, blocker and acceptance in chat.
+> Keep audio silent while I sleep. Use the actual time, zone, branch and stable item number.
+> Let Qwen run QA and fix failures. Reserve the final QA and build for the
+> whole session if time permits. Do not repeat them after each assignment.
 > Checkpoint privately after each accepted item and before the deadline.
 > Record branch, commit, edits, evidence, remaining work and any blockers.
 > Stop on interruption. Do not resume without my explicit instruction.

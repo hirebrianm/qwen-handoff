@@ -170,8 +170,7 @@ class WorkspaceTest(unittest.TestCase):
                 workspace.verify(dict(workspace.snapshot(self.root), **{file: "changed"}), rules)
         for value in ("$(FILES)", "../outside", "/outside", "*.mk"):
             (self.root / "rules").write_text("include " + value)
-            with self.assertRaises(ValueError):
-                workspace.make_inputs(self.root)
+            self.assertNotIn(value, workspace.make_inputs(self.root))
 
     def test_ordinary_changes_are_visible_and_do_not_change_authority(self):
         names = [
@@ -254,8 +253,8 @@ class WorkspaceTest(unittest.TestCase):
             "src/main.py": "14",
             "sub/pyproject.toml": "15",
         }
-        self.assertEqual(workspace.protected(state), {".qwen/settings.json": "12"})
-        extra = list(state)[:11]
+        self.assertEqual(workspace.protected(state), {})
+        extra = list(state)[:12]
         view = workspace.protected(state, extra)
         self.assertNotIn("README.md", view)
         self.assertNotIn("src/main.py", view)

@@ -1,14 +1,14 @@
 # Your first supervised change
 
-Download the candidate tar and checksum from a trusted release page.
+Download the verified source tar and checksum from a trusted release page.
 Verify the checksum against a separately trusted digest before extracting
 into an empty directory. Alternatively clone the public mirror at
 [hirebrianm/qwen-handoff](https://github.com/hirebrianm/qwen-handoff)
 and verify the commit. Change into the directory containing `install.py`.
 Use a fresh account or disposable environment and one shell. You run setup
 and authorize the scope. Codex can run the
-supervisor commands in steps 8, 9 and 11 on your behalf. Qwen calls only
-the approved native tools. Run each assignment once. Stop at unexpected errors.
+supervisor commands in steps 8, 9 and 11 on your behalf. Review native permissions for the project
+before delegation. Run each assignment once. Stop at unexpected errors.
 
 ## 1. Check prerequisites
 
@@ -49,6 +49,8 @@ S="$DEST/scripts"
 
 Follow [provider setup](providers.md) to install the client and select
 a local service or authorized hosted route. Check `command -v qwen`.
+This lab demonstrates an optional private route. Normal use can inherit
+your existing Qwen Code setup.
 Initialize external configuration and use a private editor to save the
 reviewed routing JSON as `$CFG/routing.json`. Set mode 0600. In this
 fresh account the initial user file should contain only version 1.
@@ -124,7 +126,7 @@ dependencies. Passive hints do not authorize running any target.
 ## 6. Approve the profile
 
 Only if you trust this code and the absolute Make program, create an
-external profile. This runs full QA independently on every part, with
+external profile. This requires Qwen to run full QA for each part, with
 no extra final command. Do not reuse it after moving or replacing the checkout.
 
 ```sh
@@ -142,12 +144,13 @@ with (cfg / "projects/lab.json").open("x") as f:
 PY
 cd "$PROJECT"
 python3 -I -B "$S/doctor.py" --profile lab
-make lint
 make qa
 ```
 
-Doctor checks prerequisites without launching the model. Expect one
-passing test in QA. For a moved checkout assess its new location, verify
+Doctor checks prerequisites without launching the model. Confirm the
+[native permissions](configuration.md#client-isolation) for editing and
+the exact QA command before delegation. Expect lint and one passing
+test in QA. For a moved checkout assess its new location, verify
 identity and create a separate profile. See [common fixes](faq.md).
 
 The example Makefile contains the checks directly. For a project that
@@ -167,7 +170,7 @@ printf '%s\n' 'Read greeting.py once. Explain greet("Sam") without editing.' > "
 python3 -I -B "$S/run.py" "$CFG/read.md" --profile lab --read-only --limit 180
 ```
 
-Expect a verified inventory and `review` with no QA claim. Confirm the
+Expect `review` with no QA claim. Confirm the
 answer against the function and check `git status --short`. Stop on any
 unexpected tool. Omit search entirely for this exercise.
 
@@ -189,8 +192,8 @@ python3 -I -B "$S/run.py" "$CFG/test.md" --profile lab --unit greeting --item 1 
 
 ## 10. Inspect the failure
 
-Expect `attention`. Verify the retained test with `git diff`. Run `make qa`
-directly and look for a mismatch between `Hello, Sam!` and `Welcome, Sam!`.
+Expect `attention`. Verify the retained test with `git diff`. Check the
+worker's QA failure for a mismatch between `Hello, Sam!` and `Welcome, Sam!`.
 The nonzero exit is intentional. Continue only with this exact failing
 test and unchanged implementation. Investigate any unrelated failure.
 
@@ -205,10 +208,10 @@ python3 -I -B "$S/run.py" "$CFG/fix.md" --profile lab --unit greeting --item 1 -
 
 ## 12. Check the evidence
 
-Expect `review`, `qa_passed=true`, a fresh successful developer Make
-receipt and an independent supervisor check. A fast pass cannot substitute.
-Check the private batch and warnings, then run `make qa` independently.
-If a worker damages unrelated work, stop and [review the original](editing.md)
+Expect `review`, `qa_passed=true`, a successful native developer QA
+result and no second QA invocation. Inspect the private pass record for
+`developer_qa_passed`. A fast pass cannot substitute.
+If a worker damages unrelated work, stop and [review the original](diagnostics.md)
 before launching another assignment.
 
 ## 13. Review and accept

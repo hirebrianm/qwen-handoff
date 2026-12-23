@@ -59,64 +59,23 @@ deltas disable repetition detection. The runner keeps operational counts locally
 without exporting metrics. Client logs, prompts and check output can still be
 sensitive. Keep raw evidence private and separate QA from independent acceptance.
 
-## Search and tools
+## Native access and validation
 
-Qwen Code handles file operations under its native policy. Implementation
-selects `read_file`, `list_directory`, `glob`, `grep_search`, `edit` and
-`write_file`. Investigation excludes both write tools and checks for
-persistent workspace changes. Both modes require `structured_output`.
-The supervisor verifies inventory before accepting events and rejects
-unexpected requests. CLI exclusions cover shell, agents and worktrees.
-Approval flags alone cannot filter the tool registry.
+Qwen Code and the operating system control file, tool and shell access.
+A brief cannot enforce a filesystem boundary. Client hooks and project
+commands may run with your privileges. Verify the actual settings, tools
+and transitive dependencies before working with private code. Use
+[passive assessment](onboarding.md) for an unfamiliar checkout.
 
-Keep searches narrow. Native search has its own limits. There is no
-supervisor search engine, depth retry or per-query timeout. The outer
-deadline, inactivity checks and STOP remain available. Scope instructions,
-snapshots and inventory checks do not provide sandboxing. Evaluate
-[client settings](configuration.md#client-isolation) before launch.
+Project changes are observed, never rolled back automatically. The snapshot
+covers tracked and nonignored content plus selected validation inputs.
+The limits are 50,000 entries, 256 MiB and 15 seconds per scan.
+The runner checks for changed validation inputs at observation points.
+It cannot intercept what a native command does while executing.
 
-## Validation, repairs and acceptance
-
-The operator approves the executable, exact arguments, working directory,
-environment and dependencies. A project-supplied Makefile, include, test or
-interpreter can execute arbitrary code with the user's privileges. Review
-transitive inputs and use OS isolation when appropriate. Inspect an unfamiliar
-project with [passive assessment](onboarding.md). `--inspect-first` permits
-edits and withholds checks. It always requires inspection and separate QA.
-
-The [validation plan](validation.md) freezes Make and client inputs and extra
-`--protect` paths. Ordinary source changes are reported for independent
-review. Detection cannot prevent a write.
-If infrastructure changes, preserve edits, review the changed dependencies
-and authorize a fresh plan before executing checks.
-
-Checks should leave the workspace unchanged. Path-scoped external
-formatting defaults to supervisor-only. Explicit `--developer-format` also
-applies it before developer full QA. Linked files, alternate spellings, hard links and
-writes beyond declared targets block verification. Review the tool and
-its inputs before permitting writes.
-
-An approved
-`make qa` enables the fixed developer tool. It accepts only an empty object,
-runs any authorized developer formatter first and records per-attempt evidence. An approved
-earlier `make qa-fast` adds one fixed read-only tool. Both share the same
-eight requests, with the last reserved for full QA. Missing,
-interrupted, failed, invalid or stale evidence blocks review. The supervisor
-reruns the approved plan independently. Default execution budgets are 120
-seconds per developer invocation or supervisor command and 1 MiB per command.
-A developer timeout kills the direct subprocess. Descendants may survive
-until the worker group is cleaned up. Only the OS can isolate a hostile
-same-user process.
-
-| Layer | Who decides and what is bounded |
-| --- | --- |
-| Client retry | Qwen Code controls retries within one worker. Guards stop pathological sequences without automatically resubmitting |
-| Developer QA | Qwen can fix failures and repeat the fixed tool inside its assignment. Up to eight recorded invocations per attempt |
-| Supervisor repair | A failed eligible check can return up to 6,000 diagnostic bytes, marked untrusted, for a fresh correction and full part recheck. Default one repair per part. Signals and exits 126 or 127 bypass repair |
-| Recovery | Codex diagnoses the stopped pass and verifies saved work. Only within authorization, issue one fresh narrower assignment with the same unit, `--kind recovery --repairs 0` and required QA. Pause takes precedence |
-| Independent review | Codex checks the entire result against requirements, requests specific corrections as needed and reruns QA. Only an authorized operator can accept and perform Git actions |
-
-Implementation review requires `qa_passed=true`. Read-only investigation without
-checks can end in `review` with `qa_passed=false`. `attention`, an abnormal exit or a
-missing result requires investigation. Check diagnostics may contain secrets or
-instructions. Never treat them as trusted directions.
+Explicit extra supervisor checks have a default 120-second timeout and a 1 MiB output
+limit each. The native client handles its own shell output and timeouts.
+An eligible extra check failure can trigger one repair by default, with
+up to 6,000 diagnostic bytes marked untrusted. Signals and exits 126 and
+127 skip repair. Set `--repairs 0` to disable it. See the
+[validation sequence](validation.md) and [recovery steps](diagnostics.md).

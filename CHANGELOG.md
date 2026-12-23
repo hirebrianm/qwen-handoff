@@ -2,11 +2,23 @@
 
 ## Unreleased
 
-The unpublished RC4 corrections are included below. Stable publication remains pending.
+- Use Qwen Code's native shell for developer Make QA and project formatting.
+  Remove the internal QA server, receipt files, tool inventory policy,
+  formatter switches and duplicate lock.
+- Qwen runs full Make QA for every implementation attempt. Handoff
+  observes the result without rerunning the command. Codex can run one
+  final QA and build for the whole session. Explicit extra checks remain.
+- Keep the selected checkout when an ancestor contains Qwen configuration.
+  Use normal client settings by default. Preserve native disabled tools
+  in opt-in temporary homes.
+- Emit progress for numbered items, including QA transitions, in local
+  12-hour time. Clarify the host's role in sending chat updates.
+- Support RC4 rollback with installer layout 7. See the
+  [migration notes](docs/release-notes.md) before changing a live setup.
 
 ## v0.1.0-rc.4
 
-Fourth candidate. See the [release notes](docs/release-notes.md).
+Fourth candidate.
 
 - Restore native Qwen file and discovery tools at the verified checkout.
   Retain isolated routing, native permissions and verified tool inventory.
@@ -103,7 +115,7 @@ First release candidate.
   settings. New installs use manifest v4 and recognize exact v1, v2 and
   v3 layouts for upgrade and rollback.
 - Retired `--go`, the profile `go` field, implicit formatter handling and
-  language-specific test suggestions. [Migrate](docs/configuration.md#legacy-go-compatibility-migration)
+  language-specific test suggestions. [Migrate](docs/configuration.md#native-permissions-and-migration)
   to private guidance, reviewed commands and file-only formatters.
   Assessment reports now use `indicators.manifests`.
 - Corrected the unpublished development label from `0.2.0-dev` to `0.1.0-dev`.

@@ -19,7 +19,7 @@ from unittest.mock import patch
 
 REPO = Path(__file__).resolve().parent.parent
 INSTALL_PY = REPO / "install.py"
-EXPECTED_VERSION = "0.1.0-rc.4"
+EXPECTED_VERSION = "0.1.0-rc.5.dev"
 BACKUP = ".qwen-handoff.backup"
 STAGING = ".qwen-handoff.staging"
 MANIFEST = ".qwen-handoff.json"
@@ -34,11 +34,9 @@ REAL_SOURCE_FILES = {
     "scripts/checkout.py",
     "scripts/config.py",
     "scripts/doctor.py",
-    "scripts/receipts.py",
     "scripts/retry_guard.py",
     "scripts/run.py",
     "scripts/runtime.py",
-    "scripts/qa.py",
     "scripts/validation.py",
     "scripts/workspace.py",
 }
@@ -281,7 +279,7 @@ class InstallTest(unittest.TestCase):
         self.assertEqual((code, err), (0, ""))
         self.assertIn("installed", out)
         manifest = self.manifest()
-        self.assertEqual(manifest["version"], 6)
+        self.assertEqual(manifest["version"], 7)
         self.assertEqual(manifest["product"], "qwen-handoff")
         self.assertEqual(manifest["skill_version"], "0.2.0-dev")
         self.assertEqual(set(manifest["files"]), REAL_SOURCE_FILES)
@@ -386,6 +384,9 @@ class InstallTest(unittest.TestCase):
         self.previous_layout(5, ["scripts/edits.py"])
         self.assertEqual(evidence.read_bytes(), b"private bytes")
 
+    def test_rc4_upgrade_and_rollback(self):
+        self.previous_layout(6, [])
+
     def previous_layout(self, version, retired):
         self.assertEqual(self.apply_install()[0], 0)
         data = self.manifest()
@@ -393,9 +394,11 @@ class InstallTest(unittest.TestCase):
         data["version"] = version
         path.write_text(json.dumps(data))
         self.assertEqual(self.run_cli(["status", "--dest", str(self.dest)])[0], 1)
-        del data["files"]["scripts/qa.py"]
-        (self.dest / "scripts/qa.py").unlink()
-        retired = [*retired, "scripts/scoped_search.py"]
+        retired = [
+            *retired,
+            "scripts/receipts.py",
+            "scripts/qa.py" if version == 6 else "scripts/scoped_search.py",
+        ]
         if version < 4:
             del data["files"]["LICENSE"]
             (self.dest / "LICENSE").unlink()
@@ -404,7 +407,7 @@ class InstallTest(unittest.TestCase):
             file.write_text("historical content")
             file.chmod(0o600)
             data["files"][name] = self.install.digest(file)
-        for bad in (True, 1.0, 1, 2, 3, 4, 5, 6):
+        for bad in (True, 1.0, 1, 2, 3, 4, 5, 6, 7):
             if type(bad) is int and bad == version:
                 continue
             path.write_text(json.dumps(dict(data, version=bad)))
@@ -413,7 +416,7 @@ class InstallTest(unittest.TestCase):
         path.write_text(json.dumps(data))
         self.assertEqual(self.run_cli(["upgrade", "--dest", str(self.dest), "--apply"])[0], 0)
         self.assertEqual(self.manifest(self.backup), data)
-        self.assertEqual(self.manifest()["version"], 6)
+        self.assertEqual(self.manifest()["version"], 7)
         self.assertEqual((self.dest / "LICENSE").read_bytes(), (REPO / "LICENSE").read_bytes())
         for name in retired:
             self.assertFalse((self.dest / name).exists())

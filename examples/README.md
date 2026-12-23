@@ -45,7 +45,7 @@ a different profile name, current assessment and appropriate files.
 Use `greeting.py` and `test_greeting.py` for Python, `greeting.go` and
 `greeting_test.go` for Go. The following fields work for either Makefile
 when `/usr/bin/make` is the approved program. Add the verified identity
-and version from that copy. For independent full QA after every part,
+and version from that copy. For Qwen to run full QA after every part,
 start with these validation fields.
 
 ```json
@@ -61,18 +61,12 @@ inputs. Leave ordinary development files and disposable caches out of
 this list. See [validation integrity](../docs/validation.md).
 
 Give the worker the relevant paths in the brief. Review native permissions.
-For optional fast feedback prepend `["/usr/bin/make", "qa-fast"]` to
-`checks` using the same executable. The supervisor then runs both on
-each part, even if full QA already includes those quick checks.
+Qwen runs full QA from the root using its native shell after the last
+edit. If formatting fails, use the project's formatter on the intended
+files and rerun full QA. Mention optional `make qa-fast` in the brief.
 
-`checks` runs after each part including the last. Reserve `final_checks`
-for additional combined checks. Listing full QA solely there provides no
-independent full QA between parts. For Make QA assignments every worker
-attempt still needs authenticated full evidence after the last edit.
-Only grant an approved external file formatter on explicit paths as
-described in [configuration](../docs/configuration.md). A project wrapper
-can fix recurring style issues before full developer QA without broad
-working-tree writes.
+Leave the final session check to Codex. Extra commands in `final_checks`
+run at the end of every invocation, which can mean once per item.
 
 ## Without Make
 
@@ -92,6 +86,6 @@ absolute programs. Test these vectors yourself. No shell expansion occurs.
 ```
 
 This plan checks style on every part and runs tests at the end. Move tests
-to `checks` for every part. Only the supervisor runs these generic vectors.
-There is no developer-side Make tool or authenticated developer receipt
-for them. Review code and diagnostics independently in all cases.
+to `checks` for every part. The supervisor runs these commands directly.
+Generic plans do not match developer Make events. Review the code and
+diagnostics independently.

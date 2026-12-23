@@ -83,18 +83,16 @@ and [model providers](https://qwenlm.github.io/qwen-code-docs/en/users/configura
 Check model context limits at both ends and allow room for tool results and
 generation. Do not claim an output cap based on the context window.
 
-## Isolation check
+## Check the effective route
 
-Save only the reviewed routing object as
-`~/.config/qwen-handoff/routing.json` in the private
-[configuration directory](configuration.md#client-isolation) at mode 0600.
-The supervisor copies these settings into an isolated client home on
-each attempt. Ambient keys, prior logins, hooks and user instructions are
-unavailable through normal home paths. A shell export alone will not work.
-The allowed schema accepts this object but cannot validate the endpoint,
-key, client interpretation or actual token limits. Do not disable isolation
-to fix routing. If private file storage is unsuitable or authentication
-requires an interactive session, stop and review compatibility.
+If Qwen Code already works in the intended checkout, start with your normal
+client configuration. Check the effective provider and model before sending
+source. Ambient settings and project hooks can change client behavior.
 
-Continue with the [tutorial](tutorial.md) and verify the advertised
-[inventory](diagnostics.md) before exposing real project content.
+For a separate temporary client home, save the reviewed routing object as
+`~/.config/qwen-handoff/routing.json` at mode 0600. Set `client_settings`
+to the absolute path. See [client isolation](configuration.md#client-isolation).
+An exported key alone is insufficient in this mode. Verify the actual
+route using harmless input. Doctor cannot verify a live endpoint.
+
+Follow the [tutorial](tutorial.md) to exercise a full native edit and QA cycle.

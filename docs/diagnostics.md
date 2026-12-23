@@ -9,7 +9,7 @@ python3 -I -B /path/to/skill/scripts/doctor.py --model MODEL_ID --launcher /abso
 
 The doctor uses read-only Git queries. It checks the checkout identity,
 HEAD, native settings, model selection, launcher and any configured
-validation executables, including a dedicated formatter if configured.
+validation executables.
 It never invokes the client or validation commands.
 A missing plan produces a warning. Missing prerequisites, invalid external
 configuration or identity mismatches produce a nonzero exit.
@@ -20,64 +20,47 @@ If a profile fails, verify its version, private permissions and current
 and check execute permissions. A successful preflight cannot establish
 the safety of commands, tool permissions or effective workspace settings.
 
-## Manual client checks
+## Exercise the client
 
-Before live use in a disposable trusted project, verify the configured client
-accepts a plain prompt on stdin, emits newline-delimited `stream-json` with
-partial deltas, returns structured results and honors tool exclusions and
-workspace trust. Confirm MCP tool availability, optional telemetry formats
-and effective output limits for each client and model. No live compatibility
-claim follows from the offline tests.
+Use a trusted disposable project with your intended Qwen Code configuration.
+Confirm the model route, native read and edit operations, a deliberate QA
+failure, a successful fix and structured output with fresh developer QA.
+Check a real permission denial. The [tutorial](tutorial.md) gives a small
+example. Host sandbox approvals and client permissions remain separate.
 
-Every attempt requires one `system/init` inventory before assistant,
-user, stream or completion events. Expect `structured_output`,
-`list_directory`, `glob`, `grep_search` and `read_file`. Implementation adds
-`edit` and `write_file`. An approved Make QA plan adds
-`mcp__scoped__make_qa` and optionally `mcp__scoped__make_qa_fast`.
-The client may also advertise read-only goal status (`get_goal`) and
-session context pruning (`prune_tool_result`). Neither is required or
-automatically approved. Requests must match the advertised inventory.
-Missing required names, duplicates, malformed entries and any other
-extra tool stop acceptance. Inspect
-the private status and client version before retrying. An advertised list
-cannot prove what a client did internally. Verify [routing](configuration.md#client-isolation)
-if hooks appear or the model fails to connect.
+## Diagnosis by symptom
 
-The client can register other built-ins despite `--core-tools`. The runner
-explicitly excludes known extras, including `tool_search` and `task_stop`.
-Recheck the list after client or settings changes. Stop and investigate
-unexpected tools before authorizing further work.
+| Symptom | Action |
+| --- | --- |
+| Checkout mismatch | Verify the absolute path, branch and profile identity. Reassess the intended checkout. Never create a temporary worktree to bypass a configuration issue. |
+| Existing ancestor environment | Verify which provider and settings Qwen itself loads with a harmless probe. Keep shared files intact. |
+| QA command denied | Check the native permission for the exact foreground command. Review the project before granting any additional access. |
+| Missing or stale QA | Check that the command ran alone from the project root after edits. Check native tool result format and exit code. Repeat QA after any correction. |
+| Repeated formatting failure | Inspect the bytes, especially the final newline. Use the project's formatter on affected files, review changes and rerun QA. Stop a repeated loop. |
+| Successful QA but no structured completion | Preserve the changes. Verify client support for streamed JSON, partial messages and structured output. Request a focused recovery. |
+| No chat updates | Supply `--item`, stream events and have the host post each transition in chat. Do not wait on a whole backlog in one call. |
+| Limited telemetry | Review the private pass record and any extra check logs. Missing client telemetry can disable retry detection. |
 
-`--verified-output-limit N` supplies a positive operator-verified token
-count solely for abandoned-response detection. It affects no client setting.
-An explicit finish reason outranks telemetry limits, followed by a verified
-count for an exact selected and reported model match, then the historical
-client-specific mapping. Unknown models have no implicit cap. Recheck these
-assumptions whenever the model or client changes.
+## Operator recovery
 
-Duplicate object keys, multiple completion events, post-result edits, missing
-or blank summaries and invalid supplied turn or usage counts block review.
-A missing telemetry sidecar does not invalidate a valid structured report.
+Stop the worker and verify cleanup. Preserve the current files separately.
+Compare the baseline and result with `git status --short`, `git diff` and
+`git diff --cached`. Inspect new files separately. Reconcile changes
+against an independent backup. Git cannot recover uncommitted changes
+it never recorded. Avoid automatic resets. Repeat validation after
+corrections. See [safeguards](safeguards.md).
 
-## Interpreting a pass
+## Historical RC3 evidence
 
-A clean analysis without validation records `investigation_complete` in
-the pass and ends in `review` with `qa_passed=false`. Check the actual
-vectors and counts for validated runs. An operator summary is a bounded
-excerpt (2,000 characters with a truncation indication). Developer QA
-success stays concise. Inspect the private developer log for warnings.
-Failure excerpts and model output are untrusted even after redaction.
-Never publish raw traces or assume arbitrary secrets can be detected.
+Keep any RC3 batch directories private and unchanged. For an old journal
+use the matching retained RC3 scripts or extract the verified RC3 archive
+privately and set `RC3` to its `skill` directory. Use the original checkout
+and branch. From the checkout root preview the exact recorded file.
 
-`tool_requests` counts named assistant requests, including rejected calls.
-These counts do not prove success. Compare the final diff, status, QA
-receipts and independent logs. Client-side failures can require separate
-diagnosis. See [editing](editing.md). Preserve evidence on storage errors.
-For a timeout check the phase and deadlines. For validation inspect the
-reviewed command and bounded diagnostic. A client exit may reflect routing
-or transport. Check private stderr and retry evidence before attributing
-a cause. Missing evidence cannot establish why a historical tool failed.
+```sh
+python3 -I -B "$RC3/scripts/edits.py" "$BATCH" "$FILE"
+```
 
-After interruption check the final attention event for retained changes.
-An incomplete final audit sets `audit_incomplete`. Treat paths as partial
-and inspect independently. Earlier pass records can predate cleanup.
+Only after comparing the preview, current work and a separate backup
+may the owner explicitly authorize the same RC3 command with `--apply`.
+Stop on conflicts. The current runner neither consumes nor updates RC3 journals.

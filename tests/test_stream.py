@@ -30,7 +30,7 @@ def retry(**kw):
 
 
 def init(model):
-    return dict(type="system", subtype="init", model=model, tools=[*run.TOOLS, "structured_output"])
+    return dict(type="system", subtype="init", model=model, tools=["structured_output"])
 
 
 def edit_request(name="edit"):
@@ -161,7 +161,7 @@ class TelemetryFixture(unittest.TestCase):
             limit=None,
             warn=600,
             idle=1200,
-            roots=[self.home],
+            isolate_client=True,
             final_check=[],
             check=[],
             model="local",
@@ -302,11 +302,9 @@ class CompletionDefectTest(TelemetryFixture):
         self.assertEqual(batch.state["checks_passed"], 0)
         self.assertFalse(batch.state.get("qa_passed"))
 
-    def test_context_tool_must_be_advertised_before_use(self):
+    def test_additional_native_tool_is_observed(self):
         info = init("local")
         request = self.line(edit_request("prune_tool_result"))
-        self.refuse([self.line(info), request, self.line(completion())], "unexpected tool request")
-        info["tools"].append("prune_tool_result")
         lines = [self.line(info), request, self.line(completion())]
         batch, error, _ = self.run_batch(self.worker(lines), self.batch_args())
         self.assertIsNone(error)

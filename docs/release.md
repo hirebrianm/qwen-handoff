@@ -1,6 +1,6 @@
-# Release review for v0.1.0-rc.4
+# Release review for v0.1.0-rc.5.dev
 
-This is the fourth candidate for v0.1.0. Publication and operational
+This is a development build. Choose a release version before tagging. Publication and operational
 migration require separate owner decisions. The project uses the
 [Apache License 2.0](../LICENSE) (SPDX `Apache-2.0`).
 
@@ -9,10 +9,10 @@ Copyright 2026 Brian McGowan
 ## Candidate checklist
 
 1. Review the full diff, [changelog](../CHANGELOG.md), attribution and
-   [release notes](release-notes.md). Use the notes as the release body on
-   both hosts. Keep profiles, TLS files, settings, archives and operator
+   [release notes](release-notes.md). Update the notes before publishing on either host.
+   Keep profiles, TLS files, settings, archives and operator
    records outside the source tree.
-2. Verify `0.1.0-rc.4` in `skill/VERSION`, the [README](../README.md),
+2. Verify `0.1.0-rc.5.dev` in `skill/VERSION`, the [README](../README.md),
    [CLI](cli.md), `install.py --version` and the independent
    `EXPECTED_VERSION` in the [installer tests](../tests/test_install.py).
    Preserve historical upgrade fixtures.
@@ -21,12 +21,12 @@ Copyright 2026 Brian McGowan
    Run `make`, `make test-gates`, `make qa-fast` and `make qa`. Run
    `make build` and `make test` separately with Python 3.10. Require
    clean status, the full regression count and CLI branch coverage.
-4. Rehearse [installation](installation.md), [RC3 migration](configuration.md#native-permissions-and-migration),
+4. Rehearse [installation](installation.md), [RC4 migration](configuration.md#native-permissions-and-migration),
    rollback and removal in a private disposable directory. Compare the
    installer, runtime, prompts and client assumptions with the last live
    acceptance. Record which evidence carries over and why. If behavior or
    the client environment changed, obtain separate authorization for
-   affected live trials. Check [tool inventory](diagnostics.md), native
+   affected live trials. Check [client compatibility](diagnostics.md), native
    edits, Make and non-Make QA, cancellation and cleanup.
 5. Generate and compare the archives below. Check the tracked inventory,
    extract to an empty directory and run `make build` and
@@ -68,11 +68,11 @@ set -eu
 umask 077
 test -z "$(git status --porcelain)"
 test ! -e "$(git rev-parse --git-path info/attributes)"
-test "$(cat skill/VERSION)" = 0.1.0-rc.4
+test "$(cat skill/VERSION)" = 0.1.0-rc.5.dev
 commit=$(git rev-parse --verify HEAD)
 test "$commit" = "$REVIEWED_COMMIT"
 out=$(mktemp -d)
-name=qwen-handoff-0.1.0-rc.4
+name=qwen-handoff-0.1.0-rc.5.dev
 GIT_ATTR_NOSYSTEM=1 git -c core.attributesFile=/dev/null -c tar.umask=0022 archive \
   --format=tar --prefix="$name/" "$commit" > "$out/$name.tar"
 (cd "$out" && shasum -a 256 "$name.tar" > "$name.tar.sha256")
@@ -84,5 +84,5 @@ printf '%s\n' "$out"
 
 Set `REVIEWED_COMMIT` to the independently approved full ID first. Compare
 the two files with `cmp` and verify the checksum from each output directory
-with `shasum -a 256 -c qwen-handoff-0.1.0-rc.4.tar.sha256`. Stop on any
+with `shasum -a 256 -c qwen-handoff-0.1.0-rc.5.dev.tar.sha256`. Stop on any
 difference. No registry, tag or release service is needed for this check.

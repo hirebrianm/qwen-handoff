@@ -5,6 +5,8 @@ import json
 import os
 import shutil
 import stat
+import subprocess
+import sys
 import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
@@ -15,6 +17,23 @@ import config
 
 
 class ProfileTest(unittest.TestCase):
+    def test_project_validators_are_language_neutral(self):
+        for name in ("gofmt", "GOFMT", "custom-validator"):
+            vector = [[f"/tools/{name}", "-l", "src"]]
+            self.assertEqual(config._argv_list(vector, "project", "checks"), vector)
+
+    def test_legacy_profile_never_converts_write_commands_to_checks(self):
+        for suffix in ([], ["-s"], ["-s", "-w"], ["-w", "-s", "main.go"], ["-s", "-w", "main.go"]):
+            with self.assertRaisesRegex(ValueError, "version 2"):
+                config._validate_project({"version": 1, "checks": [["/tools/gofmt", *suffix]]}, "legacy")
+
+    def test_native_or_isolated_client_is_a_user_decision(self):
+        for choice in (False, True):
+            profile = config._validate_user({"version": 1, "isolate_client": choice}, "user")
+            self.assertIs(profile["isolate_client"], choice)
+        with self.assertRaisesRegex(ValueError, "boolean"):
+            config._validate_user({"version": 1, "isolate_client": "false"}, "user")
+
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
@@ -71,7 +90,6 @@ class ProfileTest(unittest.TestCase):
                 guidance="Run checks before review",
                 checks=[["/usr/bin/make", "check"]],
                 final_checks=[["/usr/bin/make", "qa"]],
-                formatter="/tools/wrap",
             ),
         )
         profile = config.load_profile("demo")
@@ -83,7 +101,6 @@ class ProfileTest(unittest.TestCase):
         self.assertEqual(profile["guidance"], "Run checks before review")
         self.assertEqual(profile["checks"], [["/usr/bin/make", "check"]])
         self.assertEqual(profile["final_checks"], [["/usr/bin/make", "qa"]])
-        self.assertEqual(profile["formatter"], "/tools/wrap")
 
     def test_user_defaults_survive_without_override(self):
         self.write_user(
@@ -402,6 +419,18 @@ class InitTest(unittest.TestCase):
     def tree(self):
         config = self.home / ".config" / "qwen-handoff"
         return config, config / "projects", config / "user.json"
+
+    def test_installed_entry_point_preview_and_apply(self):
+        command = [sys.executable, "-IB", config.__file__, "--init"]
+        for args in ([], ["--apply"]):
+            subprocess.run(
+                [*command, *args],
+                cwd=self.home,
+                env={"HOME": str(self.home)},
+                check=True,
+                capture_output=True,
+            )
+            self.assertEqual(self.tree()[2].exists(), bool(args))
 
     def test_preview_changes_nothing(self):
         code, out, err = self.run_init("--init")

@@ -91,12 +91,18 @@ class DoctorTest(unittest.TestCase):
 
     # -- success ------------------------------------------------------------
 
+    def test_legacy_guidance_warning_does_not_block_or_disclose(self):
+        self.profile(guidance="Keep this private. Run mcp__scoped__make_qa.")
+        output = self.invoke("--profile", "demo", code=0)
+        self.assertIn("warn: review guidance", output)
+        self.assertNotIn("Keep this private", output)
+
     def test_profile_fast_requires_later_full(self):
         make = str(self.write_launcher(self.tools / "make"))
         self.profile(checks=[[make, "qa-fast"]])
         self.assertIn("later make qa", self.invoke("--profile", "demo", code=1))
         self.profile(checks=[[make, "qa-fast"]], final_checks=[[make, "qa"]])
-        self.assertIn("make_qa_fast", self.invoke("--profile", "demo", code=0))
+        self.assertIn("make qa-fast", self.invoke("--profile", "demo", code=0))
         self.assertFalse((self.repo / "unexpected-launch").exists())
 
     def test_profile_success_is_readonly_and_secret_free(self):
@@ -120,7 +126,7 @@ class DoctorTest(unittest.TestCase):
             "stream-json",
             "partial message deltas",
             "structured results",
-            "tool exclusions",
+            "native shell permissions",
             "workspace trust",
             "telemetry",
             "verified output caps",
@@ -193,13 +199,9 @@ class DoctorTest(unittest.TestCase):
         output = self.invoke("--model", MODEL, env=env, code=1)
         self.assertIn("PATH must exclude the checkout", output)
 
-    def test_profile_formatter_requires_a_separate_trusted_program(self):
-        for formatter in (self.checker, self.base / "missing", self.repo / "tool"):
-            self.profile(formatter=str(formatter))
-            self.assertIn("fail: formatter", self.invoke("--profile", "demo", code=1))
-        self.profile(formatter=str(self.write_launcher(self.tools / "format-files")))
-        self.assertIn("dedicated formatter resolves", self.invoke("--profile", "demo", code=0))
-        self.assertFalse((self.repo / "unexpected-launch").exists())
+    def test_retired_formatter_explains_migration(self):
+        self.profile(formatter=str(self.checker))
+        self.assertIn("formatter", self.invoke("--profile", "demo", code=1))
 
     def test_missing_validation_executable(self):
         self.profile(checks=[[str(self.base / "missing" / "checker"), "--fast"]])

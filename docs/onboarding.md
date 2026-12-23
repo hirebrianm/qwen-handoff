@@ -98,7 +98,7 @@ qa: qa-fast
 ```
 
 Use the verified identity and model as in the Python profile below.
-For supervised implementation, approve independent full QA after every
+For supervised implementation, require Qwen to run full QA after every
 part, including the last. Substitute the verified absolute Make path.
 
 ```json
@@ -113,13 +113,13 @@ script such as `ci/check`, add `"protect": ["ci/check"]` to the project
 object. Include any ignored inputs that determine acceptance.
 See [validation integrity](validation.md).
 
-Keep any additional combined checks in `final_checks`. To enable fast
-feedback, place the approved `qa-fast` vector before `qa` in `checks`.
-Putting full QA only in `final_checks` delays independent full validation
-until the end. See [validation alternatives](validation.md#fast-feedback-and-write-boundaries).
+Use `final_checks` only for extra commands that should run at the end
+of **each invocation**. For a multi-item session ask Codex to run final
+QA and build once after the last item. Put optional fast feedback in the
+brief. See [validation alternatives](validation.md#fast-feedback-and-write-boundaries).
 
 In a consumer without Make, approve the equivalent vectors directly.
-Only the supervisor runs these. Replace examples with the actual project
+The supervisor runs these directly. Replace examples with the actual project
 commands. Protect additional scripts and configuration explicitly.
 
 ```json
@@ -134,7 +134,7 @@ commands. Protect additional scripts and configuration explicitly.
 
 ### Project guidance and commands
 
-A profile can pin a dedicated formatter and supply inline project guidance.
+Use project guidance for the formatter command and when to run it.
 A Go project is onboarded exactly like any other project. Record the verified
 identity, read the project's own guidance (the `AGENTS.md`, `CLAUDE.md`,
 `GEMINI.md` or `README.md` files the assessment reports) and approve concrete

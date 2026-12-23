@@ -16,7 +16,7 @@ import validation
 
 NOTE = (
     "client compatibility is not verified here; manually confirm stream-json output, "
-    "partial message deltas, structured results, tool exclusions, workspace trust and "
+    "partial message deltas, structured results, native shell permissions, workspace trust and "
     "any telemetry or verified output caps"
 )
 
@@ -69,6 +69,10 @@ def preflight(profile=None, model=None, launcher=None):
             yield "fail", "profile identity does not match this checkout"
             return
         yield "ok", "external profile loaded; identity matches"
+        for key in ("guidance", "user_guidance"):
+            text = loaded.get(key, "").lower()
+            if "mcp__scoped__" in text or "no shell" in text or "shell access is disabled" in text:
+                yield "warn", f"review {key} for obsolete shell or QA server instructions"
     effective = model if model is not None else loaded.get("model")
     yield (
         ("ok", "model supplied")
@@ -81,19 +85,11 @@ def preflight(profile=None, model=None, launcher=None):
     except (ValueError, OSError, RuntimeError):
         yield "fail", "launcher must be an absolute normalized executable file outside the checkout"
     try:
-        runtime.native_settings(loaded.get("client_settings"), root)
-        yield "ok", "native settings preflight passed. Review workspace instructions before launch"
+        runtime.native_settings(loaded.get("client_settings"), root, loaded.get("isolate_client", False))
+        yield "ok", "client routing checked. Confirm permissions and actual provider in a trial"
     except (ValueError, OSError, RuntimeError) as exc:
         yield "fail", str(exc)
     commands = [*loaded.get("checks", []), *loaded.get("final_checks", [])]
-    if "formatter" in loaded:
-        try:
-            tool = Path(runtime.executable(loaded["formatter"], root=root))
-            if tool.name in ("make", "gmake") or any(tool.samefile(cmd[0]) for cmd in commands):
-                raise ValueError
-            yield "ok", "dedicated formatter resolves, verify explicit file scope at launch"
-        except (ValueError, OSError, RuntimeError):
-            yield "fail", "formatter requires a dedicated executable outside the checkout"
     if not commands:
         yield "warn", "no validation commands configured"
         return
@@ -107,7 +103,7 @@ def preflight(profile=None, model=None, launcher=None):
         yield "ok", "all configured validation executables resolve"
         try:
             if validation.fast_enabled(commands):
-                yield "ok", "fixed make_qa_fast available alongside mandatory make_qa"
+                yield "ok", "make qa-fast precedes mandatory make qa"
         except ValueError as exc:
             yield "fail", str(exc)
 
