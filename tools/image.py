@@ -144,16 +144,27 @@ def approval(env, identifier):
     return record["digest"]
 
 
-def approval_record(body):
+def service_object(body):
+    """Reject ambiguous JSON before inspecting any approval or registry fields."""
+
     def unique(fields):
         if len(dict(fields)) != len(fields):
-            raise ValueError("duplicate approval field")
+            raise ValueError("duplicate service response field")
         return dict(fields)
 
-    record = json.loads(body, object_pairs_hook=unique)
+    def invalid_number(_):
+        raise ValueError("invalid JSON number")
+
+    record = json.loads(body, object_pairs_hook=unique, parse_constant=invalid_number)
+    if not isinstance(record, dict):
+        raise ValueError("expected a JSON object")
+    return record
+
+
+def approval_record(body):
+    record = service_object(body)
     if (
-        not isinstance(record, dict)
-        or set(record) != {"key", "project", "digest"}
+        set(record) != {"key", "project", "digest"}
         or not all(isinstance(value, str) for value in record.values())
         or not re.fullmatch("[a-f0-9]{64}", record["key"])
         or not re.fullmatch("[1-9][0-9]*", record["project"])
@@ -180,7 +191,7 @@ def manifest(env, digest):
         service="registry token endpoint",
     )
     require(status, "registry token endpoint")
-    payload = json.loads(body)
+    payload = service_object(body)
     token = payload.get("token") or payload.get("access_token")
     if not isinstance(token, str) or not token:
         raise Unavailable("registry token absent")
@@ -192,11 +203,26 @@ def manifest(env, digest):
         registry=True,
     )
     if status == 404:
-        errors = json.loads(body).get("errors", [])
-        if errors and all(e["code"] in ("MANIFEST_UNKNOWN", "NAME_UNKNOWN") for e in errors):
+        response = service_object(body)
+        errors = response.get("errors")
+        if (
+            set(response) == {"errors"}
+            and isinstance(errors, list)
+            and errors
+            and all(
+                isinstance(error, dict)
+                and error.keys() <= {"code", "message", "detail"}
+                and error.get("code") in ("MANIFEST_UNKNOWN", "NAME_UNKNOWN")
+                and isinstance(error.get("message", ""), str)
+                for error in errors
+            )
+        ):
             return False
     require(status, "registry manifest")
-    if "sha256:" + hashlib.sha256(body).hexdigest() != digest or json.loads(body).get("schemaVersion") != 2:
+    if (
+        "sha256:" + hashlib.sha256(body).hexdigest() != digest
+        or service_object(body).get("schemaVersion") != 2
+    ):
         raise ValueError("invalid registry manifest or digest mismatch")
     return True
 

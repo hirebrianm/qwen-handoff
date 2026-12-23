@@ -109,6 +109,36 @@ class LifecycleTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.resolve([], QA_IMAGE_ACTION="bootstrap")
 
+    def test_only_unambiguous_registry_absence_selects_build(self):
+        missing = b'{"code":"NAME_UNKNOWN","message":"absent","detail":{"name":"qa"}}'
+        for body in (
+            b"",
+            b"{",
+            b"null",
+            b'{"errors":[]}',
+            b'{"errors":{}}',
+            b'{"errors":[null]}',
+            b'{"errors":[{"message":"absent"}]}',
+            b'{"errors":[{"code":"NAME_UNKNOWN","message":2}]}',
+            b'{"errors":[{"code":"DENIED","code":"NAME_UNKNOWN"}]}',
+            b'{"errors":[{"code":"NAME_UNKNOWN","code":"DENIED"}]}',
+            b'{"errors":[{"code":"NAME_UNKNOWN","code":"NAME_UNKNOWN"}]}',
+            b'{"errors":[],"errors":[' + missing + b"]}",
+            b'{"errors":[{"code":"NAME_UNKNOWN","detail":{"a":1,"a":2}}]}',
+            b'{"errors":[{"code":"NAME_UNKNOWN","detail":NaN}]}',
+            b'{"errors":[' + missing + b',{"code":"DENIED"}]}',
+            b'{"errors":[{"code":"UNAUTHORIZED"}]}',
+            b'{"errors":[' + missing + b'],"error":"denied"}',
+        ):
+            with self.subTest(body=body), self.assertRaises((image.Unavailable, ValueError)):
+                self.resolve([self.approved, TOKEN, (404, body)])
+        for status in (401, 403, 500):
+            with self.assertRaises(image.Unavailable):
+                self.resolve([self.approved, TOKEN, (status, MISSING[1])])
+        for response in (MISSING, (404, b'{"errors":[' + missing + b"]}")):
+            self.assertEqual(self.resolve([self.approved, TOKEN, response]), "build")
+        self.assertEqual(self.resolve([self.approved, TOKEN, (200, MANIFEST)]), DIGEST)
+
     def test_untrusted_never_publishes(self):
         for changes in (
             dict(CI_COMMIT_BRANCH="feature"),

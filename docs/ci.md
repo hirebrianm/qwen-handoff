@@ -50,8 +50,11 @@ in its script. Use the recovery procedure below.
    a `digest` with `sha256:` followed by 64 lowercase hex characters.
    A null digest or malformed stale record stops resolution. Bootstrap
    runs directly, outside the protected maintenance resolver and selector.
-   For a known digest only registry NAME_UNKNOWN or MANIFEST_UNKNOWN
-   on a 404 indicates absence. Permission, TLS, network, malformed evidence
+   For a known digest, a registry 404 must contain only a nonempty
+   `errors` array. Each entry needs a `code` of `NAME_UNKNOWN` or
+   `MANIFEST_UNKNOWN` and may include a string `message` and JSON `detail`.
+   Duplicate fields at any depth invalidate the response.
+   Permission, TLS, network, malformed evidence
    and digest errors stop trusted publication.
 2. The [serialized publisher](../.gitlab/qa-builder.yml) uses only the
    allowlisted context. Kaniko verifies installed tools before pushing a
