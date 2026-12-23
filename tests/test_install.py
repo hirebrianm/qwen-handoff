@@ -19,7 +19,7 @@ from unittest.mock import patch
 
 REPO = Path(__file__).resolve().parent.parent
 INSTALL_PY = REPO / "install.py"
-EXPECTED_VERSION = "0.1.0-rc.2"
+EXPECTED_VERSION = "0.1.0-rc.3"
 BACKUP = ".qwen-handoff.backup"
 STAGING = ".qwen-handoff.staging"
 MANIFEST = ".qwen-handoff.json"

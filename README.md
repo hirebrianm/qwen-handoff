@@ -26,7 +26,7 @@ commands for development builds, QA builds and CI, making results easier
 to reproduce. Projects without Makefiles can approve equivalent commands
 directly.
 
-**Release candidate** — Version 0.1.0-rc.2. Try a disposable project first.
+**Third release candidate** — Version 0.1.0-rc.3. Try a disposable project first.
 Local inference keeps Qwen's model calls on your own infrastructure.
 Compatible hosted services may offer a lower-cost option. Review costs,
 data handling and tool support for your own setup.

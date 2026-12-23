@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## v0.1.0-rc.3 — 2026-12-22
+
+Third candidate. See the [release notes](docs/release-notes.md).
 
 - Add a guided first project, provider setup, prompt cookbook, troubleshooting
   and runnable Make examples with an alternative non-Make plan.
@@ -14,7 +16,7 @@
 
 ## v0.1.0-rc.2 — 2026-12-22
 
-Second candidate. See the [release notes](docs/release-notes.md).
+Second candidate.
 
 - Verify concurrent creation of private state directories across independent projects.
 - Separate file reads, directory searches and exact writes. Add analysis
