@@ -48,7 +48,7 @@ Status is refreshed periodically. A host wait yield does not end the batch.
   evidence takes priority over exact token counts. A conflicting reason vetoes
   the count fallback. Preserved continuations, delivered results and tool
   boundaries interrupt the sequence. Partial streams can overlap a delayed
-  telemetry flush. The [client mapping](architecture.md) is version-sensitive.
+  telemetry flush. The [retry evidence](../skill/scripts/retry_guard.py) is client-version dependent.
 - **Repetition.** A run of 2,048 identical consecutive ASCII punctuation
   characters in eligible live main-session thinking deltas in one block stops
   the worker. Text output, replayed messages, tool arguments and child sessions
@@ -69,6 +69,8 @@ and transitive dependencies before working with private code. Use
 
 Project changes are observed, never rolled back automatically. The snapshot
 covers tracked and nonignored content plus selected validation inputs.
+See [snapshot scope](validation.md#fast-feedback-and-write-boundaries) for
+global ignore files and the limits of Make discovery.
 The limits are 50,000 entries, 256 MiB and 15 seconds per scan.
 The runner checks for changed validation inputs at observation points.
 It cannot intercept what a native command does while executing.

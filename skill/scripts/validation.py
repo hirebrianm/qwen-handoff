@@ -3,6 +3,7 @@
 import os
 import re
 import shlex
+import shutil
 import time
 from pathlib import Path
 
@@ -82,7 +83,12 @@ class NativeQA:
     """Pair a foreground project QA call with its native client result for one attempt."""
 
     def __init__(self, command, state):
-        self.command = command
+        self.command = shlex.join(command)
+        name = Path(command[0]).name
+        # Use the same spelling in the brief and when matching native evidence.
+        found = shutil.which(name)
+        matches = found and os.path.realpath(found) == os.path.realpath(command[0])
+        self.display = name + " qa" if matches else self.command
         self.state = state
         self.pending = None
         self.success_id: str | None = None
@@ -114,7 +120,7 @@ class NativeQA:
             return False
         if any(args.get(key) not in (None, ".", str(Path.cwd())) for key in ("directory", "cwd")):
             return False
-        if command.strip() not in (shlex.join(self.command), Path(self.command[0]).name + " qa"):
+        if command.strip() not in (self.command, self.display):
             return False
         self.last_qa_id = tool_id
         self.pending = (tool_id, time.monotonic())

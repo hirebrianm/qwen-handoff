@@ -2,6 +2,7 @@
 
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import validation
 
@@ -9,13 +10,34 @@ import validation
 class DeveloperQATest(unittest.TestCase):
     def setUp(self):
         self.state = {}
-        self.qa = validation.NativeQA(["/usr/bin/make", "qa"], self.state)
+        with mock.patch("validation.shutil.which", return_value="/usr/bin/make"):
+            self.qa = validation.NativeQA(["/usr/bin/make", "qa"], self.state)
 
     def request(self, command="make qa", tid="a", **args):
         self.qa.request({"name": "run_shell_command", "id": tid, "input": {"command": command, **args}})
 
     def result(self, tid="a", error=False, content="Exit Code: 0"):
         self.qa.result({"tool_use_id": tid, "is_error": error, "content": content})
+
+    def test_bare_make_must_match_the_approved_program(self):
+        command = ["/approved/make", "qa"]
+        with mock.patch("validation.shutil.which", return_value="/other/make"):
+            qa = validation.NativeQA(command, {})
+        self.assertEqual(qa.display, "/approved/make qa")
+
+        def request(call_id, text):
+            return qa.request({"id": call_id, "name": "run_shell_command", "input": {"command": text}})
+
+        self.assertFalse(request("other", "make qa"))
+        self.assertFalse(qa.result({"tool_use_id": "other", "is_error": False, "content": "ok"}))
+        self.assertFalse(qa.passed)
+        self.assertTrue(request("right", "/approved/make qa"))
+        self.assertTrue(qa.result({"tool_use_id": "right", "is_error": False, "content": "ok"}))
+        self.assertTrue(qa.passed)
+        with mock.patch("validation.shutil.which", return_value=command[0]):
+            qa = validation.NativeQA(command, {})
+        self.assertEqual(qa.display, "make qa")
+        self.assertTrue(request("same", "make qa"))
 
     def test_matches_exact_native_command_and_current_directory(self):
         self.request("/usr/bin/make qa", directory=str(Path.cwd()))

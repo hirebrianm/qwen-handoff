@@ -7,16 +7,21 @@ writes and commands without prompting, including during investigations.
 ## Changes from RC5
 
 - The runner no longer selects default or plan mode. Optional private homes
-  preserve native tool settings, including the user's approval mode.
+  import supported native settings, including the user's approval mode.
+  Check the [private home requirements](configuration.md#client-isolation)
+  if you manage settings through links or use JSON comments.
 - Retired `--read-only` and `--validate-read-only` commands fail before
   launch. Use `--investigate` for a request for findings under normal
   native permissions. Add `--validate-investigation` for approved checks.
   If access must be limited, configure Qwen or the operating system.
 - A recognized [native refusal](diagnostics.md#permission-reports)
-  stops the batch without retry. Codex relays it immediately. Routine updates can group related items. A running host
-  is required to post chat messages.
-- Qwen still runs full project QA after the last edit on every implementation
-  attempt. Codex reviews the changes and may run one final QA and build.
+  stops the batch without retry. Codex relays it immediately. The final
+  record reports retained work. Routine updates can group related items.
+  A running host is required to post chat messages.
+- With a Make QA plan Qwen runs full QA after the last edit on each
+  implementation attempt. A bare Make command must resolve to the configured
+  program on the launch PATH. Handoff runs non-Make plans and explicit extra
+  checks. Codex reviews changes and may run one final QA and build.
 
 ## Install or upgrade
 
@@ -35,7 +40,7 @@ before the first assignment. A profile alone cannot grant shell access.
 
 ## Acceptance and limitations
 
-Disposable macOS trials with Qwen Code 0.30.6 and local inference
+Earlier disposable macOS trials with Qwen Code 0.30.6 and local inference
 reported the existing native `yolo` mode for investigation, implementation
 and correction without extra grants. Qwen corrected lint and test failures,
 then passed fresh full QA. An explicit native denial stopped a separate

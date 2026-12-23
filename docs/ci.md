@@ -1,7 +1,9 @@
 # Automated QA image lifecycle
 
 GitLab is authoritative. GitHub Actions uses the same offline `make qa` with
-independent provisioning, read-only checkout and no persisted credentials.
+independent provisioning, read-only repository token access and no
+persisted checkout credentials. Its checkout is writable. Branch pushes
+and pull requests can each trigger Actions. The table below covers GitLab.
 Neither workflow needs inference.
 
 ## Ordinary pushes
@@ -151,8 +153,9 @@ copy them into a build context or disable verification.
 
 Check the resolver's publisher status and configured root names first. A
 reader missing a protected variable can still use public or Runner roots.
-Unavailable reads fall back to bootstrap. A trusted auto publisher fails
-closed. Check the failing job and service before changing any settings.
+A failed direct pull stops the job. Use the explicit bootstrap procedure
+below. Trusted publication fails on transport, trust or access errors.
+Check the failing job and service before changing any settings.
 
 | Diagnostic | Check |
 | --- | --- |

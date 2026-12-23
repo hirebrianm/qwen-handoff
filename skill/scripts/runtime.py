@@ -192,9 +192,16 @@ def native_settings(path, root, isolate=False):
         return None
     settings = json.loads(routing(path, root) or b"{}")
     home = Path(os.environ.get("QWEN_HOME") or Path.home() / ".qwen")
-    raw = config._read_file(home / "settings.json", "native settings", native=True)
-    if raw:
-        data = config._parse(raw, "native settings")
+    # Only an absent file is optional. A broken settings link must fail resolution.
+    if _lstat(home / "settings.json") is not None:
+        home = home.resolve(strict=True)
+        source = (home / "settings.json").resolve(strict=True)
+        if checkout.touches_tree(home, root) or checkout.touches_tree(source, root):
+            raise ValueError("private routing cannot import user settings from the checkout")
+        raw = config._read_file(source, "native settings", native=True)
+        if raw is None:
+            raise ValueError("native settings disappeared during private import")
+        data = config._parse(raw, "private routing needs plain JSON in native settings")
         for key in ("permissions", "tools", "coreTools", "excludeTools", "approvalMode"):
             if key in data:
                 settings[key] = data[key]

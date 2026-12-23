@@ -34,6 +34,12 @@ Codex immediately relays native access issues to the operator and groups
 routine updates. Codex reviews each item and can verify the combined result
 at session end.
 
+The diagram shows an implementation with Make QA. For a non-Make plan
+Handoff executes the approved command list. An investigation requests
+findings under normal client permissions and skips checks unless selected.
+A successful handoff sends work to review. Only the host can convey
+progress to the operator, combine items and decide on session-wide checks.
+
 Batch records live outside the repository. Keep them private. For
 interrupted work see [diagnostics](diagnostics.md). For monitoring and
 timeouts see [safeguards](safeguards.md).

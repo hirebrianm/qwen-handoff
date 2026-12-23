@@ -4,6 +4,14 @@
 
 ## v0.1.0-rc.6
 
+- Match bare Make commands to the configured executable on the launch PATH.
+  Keep recognized refusals separate from successful summaries about permission tests.
+  Report retained changes after the final scan.
+- Support verified links to external native user settings in a private session.
+  Reject private imports when the client home or settings file resolves
+  inside the checkout, including through linked parent directories.
+  Clarify native settings import, setup, QA ownership and the release checklist.
+
 - Leave approval mode, tool availability and access decisions to Qwen Code
   on every launch. Preserve native tool settings in optional private homes.
 - Replace the read-only flags with `--investigate` and
@@ -31,7 +39,7 @@
 - Emit progress for numbered items, including QA transitions, in local
   12-hour time. Clarify the host's role in sending chat updates.
 - Support RC4 rollback with installer layout 7. See the
-  [migration notes](docs/release-notes.md) before changing a live setup.
+  [migration notes](docs/configuration.md#native-permissions-and-migration) before changing a live setup.
 
 ## v0.1.0-rc.4
 

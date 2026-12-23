@@ -89,3 +89,5 @@ example on macOS resolve any temporary directory symlink with `pwd -P`.
 The covered run includes the tests. For separate offline diagnosis use
 `make test`. For CI base and image details see the [CI runbook](ci.md).
 The [consumer samples](../examples/README.md) have their own optional setup.
+These are contributor checks for Qwen Handoff itself. In consumer projects
+[Qwen owns routine Make QA](validation.md) and the host reviews the work.

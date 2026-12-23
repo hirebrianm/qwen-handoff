@@ -30,10 +30,10 @@ worker.
 | `BRIEF` (positional) | required | Private assignment file with the brief text |
 | `--next FILE` | none | Repeatable. Next related assignment in a fresh worker context. Needs a per-part check |
 | `--final-check CMD` | none | Full Make QA belongs to Qwen. Other checks run after this invocation’s last part |
-| `--inspect-first` | off | Single part with worker edits allowed and all validation withheld. Ends as unverified attention |
+| `--inspect-first` | off | Single part without scheduled checks. Native access stays unchanged. Ends as unverified attention |
 | `--investigate` | off | Request findings under native permissions. No developer QA claim |
 | `--validate-investigation` | off | Enable explicitly approved supervisor checks for analysis |
-| `--client-settings FILE` | none | Private absolute routing file |
+| `--client-settings FILE` | none | Private absolute routing file. Overrides the profile for this launch and selects a temporary home |
 | `--context-file FILE` | none | Private absolute UTF-8 facts file outside checkout, 1 to 8192 bytes |
 | `--unit LABEL` | batch directory name | Short behavioral label shared by follow-up attempts |
 | `--item N` | absent | Positive host plan number, preserved through repairs |
@@ -48,12 +48,13 @@ worker.
 | `--check CMD` | none | Repeatable. Full Make QA belongs to Qwen. Other commands run as argument lists after each part |
 | `--repairs N` | 1 | Supervisor check repairs per part, one of 0, 1 or 2 |
 | `--protect PATH` | none | Repeatable. Extra validation dependency frozen for the batch |
-| `--check-timeout S` | 120 | Per-check deadline in seconds, 1 to 3600 |
+| `--check-timeout S` | 120 | Per extra supervisor check in seconds, 1 to 3600 |
 | `--warn S` | 600 | Quiet warning threshold in seconds |
 | `--idle S` | 1200 | Quiet stop threshold in seconds |
 | `--limit S` | unlimited | Total batch deadline in seconds |
 
-These optional fields appear in status, event JSON and pass records only.
+Item, total, milestone and label are reporting metadata. They do not change
+the worker's permissions or the time budget.
 Qwen Code chooses its approval mode for every task. The runner does
 not set tool grants, exclusions, approval mode or plan mode.
 Keep `--unit` stable across corrections and recovery. Avoid sensitive text.
@@ -66,6 +67,8 @@ See [host guidance](../skill/references/codex-waiting.md) for resolving a cutoff
   the `user.json` default. Without a profile, pass `--model` on the CLI.
 - A profile owns launcher and validation commands. Omit CLI checks and
   launcher overrides when using it. Inspection withholds configured checks.
+  The command line can override the model or client routing and add protected
+  inputs. Doctor checks profile routing, so verify launch overrides separately.
 - Use `--check 'make qa'` to require Qwen to run full QA on every part.
   A literal root `qa:` Make target requires full QA for implementation.
   The supervisor never repeats that command for implementation, even if
@@ -85,13 +88,17 @@ See [host guidance](../skill/references/codex-waiting.md) for resolving a cutoff
 - `review` with `qa_passed=true` and exit 0 follows successful validation of
   every part. For a Make-only implementation, expect `developer_qa_passed`
   in the pass record and `checks_passed=0` because the supervisor ran no
-  commands. Codex still reviews the diff.
+  commands. With extra checks the pass outcome is `checks_passed`.
+  Codex still reviews the diff.
 - A completed analysis without checks returns `review` and `qa_passed=false`.
+  With explicit validation, `qa_passed=true` covers the requested supervisor
+  checks alone. Neither result establishes implementation QA.
   Review any reported changes even for an investigation.
 - A `permission` event signals a native refusal or need for confirmation.
   Relay it promptly, even without `--item`. The event includes `permission_issue`
   and may include `client_mode` and `permission_during_qa`. The batch stops
-  without retry. Check the final `attention` record for retained changes. See [operator guidance](diagnostics.md#permission-reports).
+  without retry. Check the final `attention` record for retained changes.
+  See [operator guidance](diagnostics.md#permission-reports).
 - `attention` and a nonzero exit cover guard stops, timeouts, check failures,
   blocked reports, interruptions and inspection runs. Partial edits stay in
   the working tree.
@@ -157,8 +164,9 @@ python3 -I -B /absolute/path/to/skill/scripts/doctor.py --profile NAME
 python3 -I -B /absolute/path/to/skill/scripts/doctor.py --model MODEL_ID --launcher /absolute/path/to/client
 ```
 
-Read-only preflight for checkout identity, HEAD, native settings, model selection,
-launcher and validation executables. A missing plan produces a warning.
+Read-only preflight for checkout identity, HEAD, private routing, model selection,
+launcher and validation executables. Doctor does not launch Qwen or verify
+effective permissions. A missing plan produces a warning.
 Missing prerequisites, invalid external configuration or identity mismatch
 exit nonzero. A profile owns its launcher, so omit `--launcher` with
 `--profile`. See [diagnostics](diagnostics.md).

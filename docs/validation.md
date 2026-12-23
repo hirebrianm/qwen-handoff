@@ -20,13 +20,16 @@ Verify the project and transitive dependencies before running them.
    with structured output. This applies to every implementation, correction,
    recovery, repair and part.
 2. Handoff observes the command and matching tool result. It accepts the
-   configured executable or its Make name and requires a matching result
+   configured command. A bare `make qa` or `gmake qa` also counts when the
+   name resolves to that executable on the launch PATH. When they differ,
+   the brief requests the absolute command. Use the same PATH in the client
+   and avoid shell overrides. Handoff requires a matching result
    with `is_error=false` before completion. Qwen Code 0.30.6 can send just
    the command output on success. When an exit code is present, the last
    code must be zero. Empty results and incomplete shell reports do not
-   count. A second result for the
-   successful call makes the evidence ambiguous. An edit, write or further
-   shell call invalidates the pass. The runner compares observed files again before review.
+   count. A second result for the successful call makes the evidence
+   ambiguous. An edit, write or further shell call in the main stream
+   invalidates the pass. The runner compares observed files again before review.
    Shell chains, background runs, missing results and fast checks
    never count. Native events are observations from a trusted client.
    They cannot prove what the model read or authenticate the executable.
@@ -60,12 +63,19 @@ reported changes. An investigation cannot certify an implementation.
 Qwen can run `make qa-fast` while developing if the project offers it.
 Mention optional quick checks in guidance. Listing a fast check explicitly
 in the validation plan schedules an additional supervisor command. It must
-precede full QA in the plan and use the same Make executable.
+precede full QA in the plan and use the same Make executable. That rule
+checks the plan order only. During implementation the extra supervisor
+command actually runs **after** Qwen has passed full QA. Omit it for the
+normal workflow. A standalone lint command listed in the plan is also an
+extra supervisor check. Put lint in the project's QA target when possible.
 Keep writes out of supervisor checks.
 
-The supervisor compares tracked and nonignored working files plus declared
-inputs. It detects changes to root Make entry points and simple literal
-includes for Make plans. Dynamic includes, external tools and ignored inputs
+The supervisor compares tracked files, new files visible under project
+ignore rules and declared inputs. The snapshot disables the global Git
+excludes file. Tracked files remain in scope even when ignored.
+For Make plans it detects changes to root Make entry points and simple literal
+includes. Include discovery reads regular, nonsymlinked
+files of at most 1 MiB and recognizes simple relative paths. Dynamic includes, external tools and ignored inputs
 need separate review. List extra checkout-relative dependencies in `protect`.
 For planned changes to validation itself use `--inspect-first`, review the
 actual changes and reapprove QA. Avoid concurrent writers.

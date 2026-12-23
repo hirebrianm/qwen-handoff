@@ -364,6 +364,28 @@ class RunnerTest(unittest.TestCase):
         self.assertFalse(event.get("qa_passed"))
         self.assertFalse(list(Path(event["dir"]).glob("client-*")))
 
+    def test_doctor_and_runner_reject_private_import_before_launch(self):
+        self.profile(model="synthetic", isolate_client=True)
+        home = self.home / ".qwen"
+        home.symlink_to(self.repo)
+        (self.repo / "settings.json").write_text('{"tools":{"approvalMode":"plan"}}')
+        doctor = subprocess.run(
+            [sys.executable, "-IB", self.skill / "scripts/doctor.py", "--profile", "demo"],
+            cwd=self.repo,
+            env=self.env,
+            capture_output=True,
+            text=True,
+            timeout=15,
+        )
+        self.assertEqual(doctor.returncode, 1, doctor.stdout + doctor.stderr)
+        error = self.invoke("--profile", "demo", "--investigate", legacy=False, code=2)
+        for output in (doctor.stdout, error):
+            self.assertIn("private routing cannot import user settings from the checkout", output)
+        self.assertFalse(self.parent.exists())
+        self.assertFalse((self.repo / "worker.json").exists())
+        self.assertEqual(self.edit.read_text(), "existing work\n")
+        self.assertTrue(home.is_symlink())
+
     def test_concurrent_projects_use_distinct_isolated_homes(self):
         other = self.repo.parent / "second"
         other.mkdir()
@@ -601,6 +623,9 @@ class RunnerTest(unittest.TestCase):
         self.assertIn("#6", notice["progress_line"])
         self.assertEqual(notice["permission_issue"]["tool"], "run_shell_command")
         self.assertTrue(notice["permission_during_qa"])
+        self.assertNotIn("changed_paths", notice)
+        self.assertNotIn("changed_count", notice)
+        self.assertIn("changed_paths", event)
         self.assertEqual(event["event"], "attention")
         self.assertEqual(event["failure_category"], "permission")
         self.assertEqual(event["permission_issue"], notice["permission_issue"])

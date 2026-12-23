@@ -34,7 +34,12 @@ Copyright 2026 Brian McGowan
    `python3 -I -B install.py --version`. Install from the extracted copy.
    Run Git-dependent checks in the clean clone. Record the commit, checks
    and digest for owner review.
-6. Before tagging, verify the authoritative pipeline and public mirror
+6. Run the [tutorial](tutorial.md) from the extracted candidate with a
+   disposable home. Check the expected failure, correction and review.
+   Exercise native permission refusal and distinguish it from a failed
+   test. Confirm no duplicate full Make QA. Review external provider links
+   and avoid claims of untested hosted compatibility.
+7. Before tagging, verify the authoritative pipeline and public mirror
    checks for the exact candidate commit. Push only to GitLab and allow
    configured mirroring to update GitHub. Check the reviewed image digest
    and one compatible QA job against the [CI runbook](ci.md). If the

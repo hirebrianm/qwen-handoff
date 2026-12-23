@@ -1,8 +1,7 @@
 # Your first supervised change
 
-Download the verified source tar and checksum from a trusted release page.
-Verify the checksum against a separately trusted digest before extracting
-into an empty directory. Alternatively clone the public mirror at
+Follow [source verification](installation.md#verify-the-source) for the project tar.
+Alternatively clone the public mirror at
 [hirebrianm/qwen-handoff](https://github.com/hirebrianm/qwen-handoff)
 and verify the commit. Change into the directory containing `install.py`.
 Use a fresh account or disposable environment and one shell. You run setup
@@ -49,37 +48,48 @@ S="$DEST/scripts"
 
 Follow [provider setup](providers.md) to install the client and select
 a local service or authorized hosted route. Check `command -v qwen`.
-This lab demonstrates an optional private route. Normal use can inherit
-your existing Qwen Code setup.
-Initialize external configuration and use a private editor to save the
-reviewed routing JSON as `$CFG/routing.json`. Set mode 0600. In this
-fresh account the initial user file should contain only version 1.
+Use the same model in the client and profile.
+Initialize the external configuration first. This tutorial assumes a
+fresh account. Stop if the files already contain your own configuration.
 
 ```sh
 cd "$HOME"
 CFG="$HOME/.config/qwen-handoff"
 python3 -I -B "$S/config.py" --init
 python3 -I -B "$S/config.py" --init --apply
+command -v qwen
 ```
 
-After saving the routing file, review the path from `command -v qwen` and run
-the following to populate the minimal new defaults. Preserve any existing
-configuration manually instead if the assertion fails.
+If Qwen Code is already configured, keep its normal home. Set `MODEL_ID`
+to the exact served model identifier. For a private route instead, save
+the [routing object](providers.md) as `$CFG/routing.json` with mode 0600
+and set `PRIVATE_ROUTE=1`. Review the
+[private import requirements](configuration.md#client-isolation) first.
+For example, run `MODEL_ID=local-code` for the normal setup if that is your
+actual served model. The following block checks the initial file
+before writing and never reads a routing file in normal mode.
 
 ```sh
-command -v qwen
+export MODEL_ID="${MODEL_ID:-}"
+export PRIVATE_ROUTE="${PRIVATE_ROUTE:-0}"
 python3 -I -B - <<'PY'
-import json, pathlib, shutil
+import json, os, pathlib, shutil
 cfg = pathlib.Path.home() / ".config/qwen-handoff"
 user = cfg / "user.json"
-route = cfg / "routing.json"
-model = json.loads(route.read_text())["model"]["name"]
 launcher = shutil.which("qwen")
-assert launcher and pathlib.Path(launcher).is_absolute()
-assert json.loads(user.read_text()) == {"version": 1}
-user.write_text(json.dumps(dict(version=1, model=model, launcher=launcher,
-    client_settings=str(route),
-    guidance="Preserve user work. Use supplied facts and run required QA."), indent=2))
+if not launcher or not pathlib.Path(launcher).is_absolute():
+    raise SystemExit("Review the absolute path to qwen first")
+if json.loads(user.read_text()) != {"version": 1}:
+    raise SystemExit("Keep existing settings and review them manually")
+settings = dict(version=1, launcher=launcher)
+if os.environ["PRIVATE_ROUTE"] == "1":
+    route = cfg / "routing.json"
+    settings.update(client_settings=str(route), model=json.loads(route.read_text())["model"]["name"])
+elif os.environ["PRIVATE_ROUTE"] == "0" and os.environ.get("MODEL_ID"):
+    settings["model"] = os.environ["MODEL_ID"]
+else:
+    raise SystemExit("Set MODEL_ID for normal mode or PRIVATE_ROUTE=1 for private routing")
+user.write_text(json.dumps(settings, indent=2))
 PY
 ```
 
@@ -136,7 +146,8 @@ import json, pathlib, shutil
 cfg = pathlib.Path.home() / ".config/qwen-handoff"
 profile = json.loads((cfg / "lab-report.json").read_text())["profile"]
 make = shutil.which("make")
-assert make and pathlib.Path(make).is_absolute()
+if not make or not pathlib.Path(make).is_absolute():
+    raise SystemExit("Review the absolute path to make first")
 profile.update(checks=[[make, "qa"]], final_checks=[],
                guidance="Keep greet public and preserve punctuation.")
 with (cfg / "projects/lab.json").open("x") as f:
@@ -149,7 +160,8 @@ make qa
 
 Doctor checks prerequisites without launching the model. Confirm the
 [native permissions](configuration.md#client-isolation) for editing and
-the exact QA command before delegation. Expect lint and one passing
+the exact QA command before delegation. Stop on a permission refusal.
+Review the mode and action with the operator. Expect lint and one passing
 test in QA. For a moved checkout assess its new location, verify
 identity and create a separate profile. See [common fixes](faq.md).
 
@@ -170,7 +182,7 @@ Use a disposable checkout for this exercise.
 
 ```sh
 printf '%s\n' 'Read greeting.py once. Explain greet("Sam") without editing.' > "$CFG/read.md"
-python3 -I -B "$S/run.py" "$CFG/read.md" --profile lab --investigate --limit 180
+python3 -I -B "$S/run.py" "$CFG/read.md" --profile lab --investigate --unit inspect --item 1 --total 2 --limit 180
 ```
 
 Expect `review` with no QA claim. Confirm the
@@ -179,7 +191,7 @@ unexpected tool. Omit search entirely for this exercise.
 
 ## 9. Write the regression first
 
-Authorize only the test edit. This intentionally produces a failing pass.
+Authorize only the test edit. The new test should fail.
 This is a scope instruction. The worker must still attempt full QA.
 These [runner options](cli.md#options) name one behavior (`--unit`),
 keep its item and total through correction, disable automatic repairs for
@@ -189,8 +201,10 @@ overall deadline.
 
 ```sh
 printf '%s\n' 'In the test change only Hello to Welcome. Run full QA. Report blocked if source still says Hello.' > "$CFG/test.md"
-python3 -I -B "$S/run.py" "$CFG/test.md" --profile lab --unit greeting --item 1 --total 1 \
-  --repairs 0 --limit 240
+rc=0
+python3 -I -B "$S/run.py" "$CFG/test.md" --profile lab --unit greeting --item 2 --total 2 \
+  --repairs 0 --limit 240 || rc=$?
+printf 'Expected exit 1 for a blocked test. Received %s\n' "$rc"
 ```
 
 ## 10. Inspect the failure
@@ -205,7 +219,7 @@ test and unchanged implementation. Investigate any unrelated failure.
 ```sh
 printf '%s\n' 'Test now expects Welcome, Sam! Actual result is Hello, Sam! Preserve the test.' > "$CFG/facts.md"
 printf '%s\n' 'In greeting.py change only Hello to Welcome with native edit. Do not add lines. Run full QA.' > "$CFG/fix.md"
-python3 -I -B "$S/run.py" "$CFG/fix.md" --profile lab --unit greeting --item 1 --total 1 \
+python3 -I -B "$S/run.py" "$CFG/fix.md" --profile lab --unit greeting --item 2 --total 2 \
   --kind correction --context-file "$CFG/facts.md" --limit 240
 ```
 

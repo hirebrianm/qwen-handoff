@@ -6,6 +6,29 @@ Python 3.10+, POSIX directory locking, fwalk and waitid with WNOWAIT and Git
 supporting absolute rev-parse paths. Use [doctor](diagnostics.md)
 for model, client and project checks. The installer does not fetch anything.
 
+## Verify the source
+
+Use a published project tar with an independently trusted SHA-256 digest
+or check out a reviewed commit. This example requires `shasum` and `tar`.
+A hosting service's automatically generated archive can have different bytes. Run this from the directory
+containing the project tar. Set `EXPECTED_SHA256` to the trusted digest
+before running the block. It uses a new directory. Run in a fresh shell with error handling enabled.
+
+```sh
+set -eu
+archive=qwen-handoff-0.1.0-rc.6.tar
+printf '%s  %s\n' "${EXPECTED_SHA256:?Set the approved digest}" "$archive" | shasum -a 256 -c -
+target=$(mktemp -d)
+tar -xf "$archive" -C "$target"
+cd "$target/qwen-handoff-0.1.0-rc.6"
+python3 -I -B install.py --version
+```
+
+The expected version is `0.1.0-rc.6`. Run the installer from this directory.
+See [release review](release.md) for reproducing the archive from Git.
+
+## Install privately
+
 Run `make build` in the development checkout to verify payload paths
 and version consistency without installing. The runtime and installer
 use only Python's standard library. Install system timezone data for
@@ -14,14 +37,13 @@ stay in the separate development environment. No Go tools are required.
 
 Choose a real, existing private parent directory owned by your account.
 Use the exact leaf `qwen-handoff` and an absolute path without symlinks.
-For adoption, the parent would be your Codex skills directory. Never point
+A private managed parent with one discovery link works well. Never point
 this tool at an existing unmanaged operational skill. Existing installations
 are not adopted. Use a separate disposable location first.
 
 ```sh
 DEST=/absolute/private/directory/qwen-handoff
 python3 -I -B install.py --version
-python3 -I -B install.py status --dest "$DEST"
 python3 -I -B install.py install --dest "$DEST"
 python3 -I -B install.py install --dest "$DEST" --apply
 python3 -I -B install.py status --dest "$DEST"

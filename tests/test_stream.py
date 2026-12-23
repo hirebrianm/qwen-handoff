@@ -344,10 +344,19 @@ class NativePermissionsTest(TelemetryFixture):
         self.assertEqual(batch.state["permission_issue"]["tool"], "edit")
         self.assertNotIn("private-target", out.getvalue())
 
+    def test_ready_can_describe_a_permission_regression(self):
+        done = completion(
+            structured_result=dict(status="ready", summary="Permission blocked regression test passed.")
+        )
+        batch, error, _ = self.run_batch(self.worker([self.line(done)]), self.batch_args())
+        self.assertIsNone(error)
+        self.assertNotIn("permission_issue", batch.state)
+
     def test_ready_cannot_override_permission_fallbacks(self):
         for done in (
             completion(permission_denials=[{"tool_name": "write_file"}]),
             completion(structured_result=dict(status="ready", summary="Permission blocked for edit")),
+            completion(structured_result=dict(status="ready", summary="Permission blocked: edit")),
         ):
             batch, error, out = self.run_batch(self.worker([self.line(done)]), self.batch_args())
             self.assertIsNotNone(error)

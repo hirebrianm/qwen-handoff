@@ -34,7 +34,9 @@ llama-server -m "$MODEL_FILE" --alias local-code --jinja --host 127.0.0.1 --port
 Check `curl -fsS http://127.0.0.1:8080/v1/models` from the client machine.
 Use the exact served model identifier throughout. Do not expose an
 unauthenticated listener to other machines. The following illustrates
-an isolated routing file for a server ignoring the dummy API key.
+a private routing file for a server ignoring the dummy API key.
+Use a separate file for each provider. Routing selects a temporary home.
+Review the [settings import](configuration.md#client-isolation) first.
 
 ```json
 {

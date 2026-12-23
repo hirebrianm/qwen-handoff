@@ -158,7 +158,7 @@ def _group_live(pid):
 
 
 def cleanup(proc):
-    # qwen-project is a shell wrapper. Signal its entire private process group,
+    # The launcher can be a wrapper. Signal its entire private process group,
     # even when the session leader exited early and left descendants holding
     # the inherited pipe or with closed stdout. The leader is never reaped or
     # polled before the last signal, so its PID keeps reserving the group and
@@ -235,6 +235,9 @@ class Batch:
         if not isinstance(tool, str) or not re.fullmatch(r"[a-zA-Z0-9_.-]{1,80}", tool):
             tool = "unknown"
         target = "project QA" if self.state.get("permission_during_qa") else tool
+        # The last scan may predate retained edits. Alert first, then audit at shutdown.
+        self.state.pop("changed_count", None)
+        self.state.pop("changed_paths", None)
         self.publish(
             "permission",
             failure_category="permission",
@@ -438,12 +441,17 @@ class Batch:
                                     )
                                 report = msg.get("structured_result")
                                 if isinstance(report, dict) and isinstance(report.get("summary"), str):
+                                    summary = report["summary"].strip()
                                     blocked = re.match(
-                                        r"permission blocked\b(?:\s*:\s*([\w.-]+))?",
-                                        report["summary"].lstrip(),
+                                        r"permission blocked\b(?:\s*:\s*([\w.-]+)|(\s+for\b))?",
+                                        summary,
                                         re.IGNORECASE,
                                     )
-                                    if blocked:
+                                    if blocked and (
+                                        report.get("status") == "blocked"
+                                        or blocked.lastindex
+                                        or blocked.end() == len(summary)
+                                    ):
                                         self.permission_stop(
                                             blocked[1], "worker reported a permission blocker"
                                         )
@@ -546,10 +554,8 @@ class Batch:
         command = getattr(self.args, "qa", None)
         if command:
             self.qa = validation.NativeQA(command, self.state)
-            name = Path(command[0]).name
-            display = name + " qa" if shutil.which(name) == command[0] else shlex.join(command)
             scope += f"""Run the project's lint and tests. After the last change use run_shell_command
-in the checkout root to run exactly {display} in the foreground as its own command.
+in the checkout root to run exactly {self.qa.display} in the foreground as its own command.
 Review the result. Fix failures, rerun full QA after every change and finish with a successful
 QA call before structured_output. A fast check cannot replace full QA. If native permissions
 prevent it, report blocked. Summarize the outcome and unresolved warnings.
@@ -765,9 +771,15 @@ def main():
     parser.add_argument(
         "--investigate", action="store_true", help="request findings using native permissions"
     )
-    parser.add_argument("--validate-investigation", action="store_true")
-    parser.add_argument("--client-settings")
-    parser.add_argument("--context-file", type=Path)
+    parser.add_argument(
+        "--validate-investigation",
+        action="store_true",
+        help="run approved supervisor checks for an investigation",
+    )
+    parser.add_argument("--client-settings", help="absolute routing file for a temporary client home")
+    parser.add_argument(
+        "--context-file", type=Path, help="private absolute path to verified facts (1-8192 bytes)"
+    )
     parser.add_argument(
         "--next",
         type=Path,
@@ -776,12 +788,15 @@ def main():
         help="next related assignment in a fresh Qwen context",
     )
     parser.add_argument(
-        "--final-check", action="append", default=[], help="additional check on the combined result"
+        "--final-check",
+        action="append",
+        default=[],
+        help="extra check at invocation end. Full Make QA belongs to Qwen on each implementation part",
     )
     parser.add_argument(
         "--inspect-first",
         action="store_true",
-        help="allow worker edits but skip validation and return unverified attention",
+        help="request one unverified pass without scheduled checks. Native access stays unchanged",
     )
     parser.add_argument("--item", type=int, help="positive plan item number for private status")
     parser.add_argument("--total", type=int, help="known plan size, requires --item")
@@ -809,9 +824,20 @@ def main():
         default=[],
         help="make qa requires native developer QA. Other commands run separately",
     )
-    parser.add_argument("--repairs", type=int, default=1, choices=(0, 1, 2))
+    parser.add_argument(
+        "--repairs",
+        type=int,
+        default=1,
+        choices=(0, 1, 2),
+        help="extra supervisor check repairs per part (default 1)",
+    )
     parser.add_argument("--protect", action="append", default=[], help="extra validation dependency path")
-    parser.add_argument("--check-timeout", type=int, default=120, help="QA deadline in seconds (1-3600)")
+    parser.add_argument(
+        "--check-timeout",
+        type=int,
+        default=120,
+        help="per supervisor check in seconds (1-3600), excludes native developer QA",
+    )
     parser.add_argument("--warn", type=int, default=600, help="quiet warning in seconds")
     parser.add_argument("--idle", type=int, default=1200, help="quiet stop in seconds")
     parser.add_argument("--limit", type=int, help="optional batch deadline in seconds (default unlimited)")

@@ -65,7 +65,8 @@ Qwen runs full QA from the root using its native shell after the last
 edit. If formatting fails, use the project's formatter on the intended
 files and rerun full QA. Mention optional `make qa-fast` in the brief.
 
-Leave the final session check to Codex. Extra commands in `final_checks`
+Use the approved absolute Make command if PATH selects a different executable.
+Leave the optional final session check to Codex. Extra commands in `final_checks`
 run at the end of every invocation, which can mean once per item.
 
 ## Without Make

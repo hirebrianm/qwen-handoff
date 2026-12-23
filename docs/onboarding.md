@@ -97,6 +97,8 @@ qa: qa-fast
 	python3 -B -m unittest discover -s tests
 ```
 
+The [runnable examples](../examples/README.md) add formatting checks
+and separate fix targets. Run tools in an external environment on PATH.
 Use the verified identity and model as in the Python profile below.
 For supervised implementation, require Qwen to run full QA after every
 part, including the last. Substitute the verified absolute Make path.
@@ -138,11 +140,11 @@ Use project guidance for the formatter command and when to run it.
 A Go project is onboarded exactly like any other project. Record the verified
 identity, read the project's own guidance (the `AGENTS.md`, `CLAUDE.md`,
 `GEMINI.md` or `README.md` files the assessment reports) and approve concrete
-argv vectors explicitly. For that Go project a reviewed profile might approve
-`["/example/bin/make", "qa"]` for complete QA and
-`["/example/bin/go", "test", "./..."]` for a focused run, but only after you
+commands explicitly. For example, approve `["/example/bin/make", "qa"]`
+for complete QA and suggest `go test ./...` in the brief for feedback. Listing it
+as an additional profile check schedules a separate supervisor run. Ensure you
 have verified those executables and their transitive dependencies yourself.
-Nothing in the assessment authorizes either vector, and the report never groups
+Nothing in the assessment authorizes either command, and the report never groups
 a checkout by language.
 
 ### Python example (`example-python.json`)

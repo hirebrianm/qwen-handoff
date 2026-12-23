@@ -34,13 +34,17 @@ for any permission change.
 Qwen decides access. The runner reports the first recognized refusal per
 attempt with a `permission` event, also recorded in private status. Codex
 must surface it immediately. The runner stops the batch, preserves edits
-and reports `attention`. A later success cannot override a recognized
+and reports `attention`. The early alert omits change counts and paths
+because the worker may still be exiting. Check the final record for
+`changed_count` and up to 100 paths. If `audit_incomplete` is true, inspect
+the checkout directly. A later success cannot override a recognized
 denial. Wait for the operator to resolve the issue before resuming.
 A failed test or lint error remains ordinary developer feedback.
 
 The runner recognizes common Qwen Code 0.30.6 error messages and checks
 native `permission_denials` at completion. The brief also asks Qwen to
-report permission blockers. These channels may differ across clients and
+use a blocked result starting with `Permission blocked: TOOL`.
+A native denial takes precedence over a subsequent ready summary. These channels may differ across clients and
 languages. A missing event cannot prove the absence of a refusal. The
 client may report a problem only at completion. With no active host,
 consult the private records. The runner cannot open a chat itself.
@@ -65,6 +69,8 @@ example. Host sandbox approvals and client permissions remain separate.
 | --- | --- |
 | Checkout mismatch | Verify the absolute path, branch and profile identity. Reassess the intended checkout. Never create a temporary worktree to bypass a configuration issue. |
 | Existing ancestor environment | Verify which provider and settings Qwen itself loads with a harmless probe. Keep shared files intact. |
+| Private settings import failed | Check the link target, owner, mode and [plain JSON requirements](configuration.md#client-isolation). Keep native access rules intact. |
+| Unexpected QA executable | Compare the approved absolute command with `command -v make` on the launch PATH. Use the command supplied in the brief. |
 | QA command denied | Check the native permission for the exact foreground command. Review the project before granting any additional access. |
 | Missing or stale QA | Check that the command ran alone from the project root after edits. Check the native error flag and any reported exit code. Repeat QA after any correction. |
 | Repeated formatting failure | Inspect the bytes, especially the final newline. Use the project's formatter on affected files, review changes and rerun QA. Stop a repeated loop. |

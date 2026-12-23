@@ -12,15 +12,19 @@ actual branch and stable item numbers even on corrections. For example,
 `9:42 AM CST | feature/demo | #3 | investigating` for an open plan.
 
 A prompt can end with a fixed list of items or a time budget.
-A fixed list suits bounded work with a known finish.
-A time budget suits open-ended work where the supervisor stops at a deadline and records progress.
+A fixed list suits bounded work with a known finish. For either plan, keep
+the current checkout, wait on the existing worker and relay native refusals
+immediately. Never retry a refusal or change client permissions for me.
+For open-ended work let Codex compute the remaining time before each launch
+and keep a private checkpoint. Handoff enforces the batch limit it receives.
 Require Qwen to run full Make QA after edits and Codex to review the diff.
 The supervisor runs non-Make checks.
 
 ## 1. Verify the installed skill
 
 > Verify the $qwen-handoff skill is installed and reachable.
-> Check for duplicate registrations. List effective native permissions and approved commands.
+> Check for duplicate registrations. List configured checks and distinguish
+> known client settings from permissions that still require a trial.
 > Report the version and stop without changes.
 
 ## 2. Passive assessment
@@ -34,8 +38,8 @@ The supervisor runs non-Make checks.
 ## 3. Propose a private checkout-specific profile
 
 > Propose a private profile for this checkout.
-> Use assessed version 2 identity and per-part QA. Review native permissions before approval.
-> Keep the profile local and untracked.
+> Use the assessed identity in a v2 profile with per-part QA. Review native permissions before approval.
+> Keep the profile private and outside the checkout.
 > Ask before writing it.
 
 ## 4. Persistent engineering guidance
@@ -52,7 +56,7 @@ The supervisor runs non-Make checks.
 
 ## 6. Delegate one change
 
-> Delegate only the agreed greeting change to Qwen. Limit reads and edits to greeting.py.
+> Delegate only the agreed greeting change to Qwen. Ask Qwen to edit only greeting.py.
 > Include the target path, the acceptance criteria, and the required QA evidence.
 > Wait for the completion report before the next task.
 
@@ -87,7 +91,8 @@ client or operating system. Relay permission issues immediately.
 > Finish each assignment fully before starting the next.
 > Combine short item outcomes in one update. Let Qwen handle lint and QA.
 > Keep routine logs private. Review the diff and summarize findings briefly.
-> Run one final `make qa` and `make build` after the complete list.
+> If approved, run one final `make qa` and `make build` after the complete list.
+> No per-item Codex reruns.
 
 ## 11. Work to an explicit local deadline
 
@@ -100,7 +105,8 @@ client or operating system. Relay permission issues immediately.
 > Work until 7:00 AM tomorrow in America/Chicago on the approved backlog only.
 > Stay in this checkout. Group routine updates into 15 to 40 minute intervals.
 > Include every item number and outcome. Report blockers immediately.
-> Keep audio silent while I sleep. Use the actual time, zone, branch and stable item number.
+> Keep audio silent while I sleep. Respect my local quiet hours, for example
+> 11:00 PM to 8:00 AM. Continue visible progress. Use the actual time, zone, branch and stable item number.
 > Let Qwen run QA and fix failures. Reserve the final QA and build for the
 > whole session if time permits. Do not repeat them after each assignment.
 > Checkpoint privately after each accepted item and before the deadline.

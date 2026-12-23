@@ -33,9 +33,15 @@ boundaries. Use a separate environment for sensitive work.
 [independent backups](diagnostics.md) before delegating. Read the whole
 diff and inspect new files even after passing QA.
 
-**Who verifies the work?** Qwen runs full project QA and fixes failures.
+**Who verifies the work?** On Make QA plans Qwen runs full QA and fixes failures.
+For non-Make plans the supervisor runs the approved command list.
 Handoff checks the native result. Codex reviews the diff and may run a
 single final QA and build for the session. See [validation](validation.md).
+
+**Will an investigation prevent writes?** No. It asks Qwen for findings
+under its native permissions. Use passive assessment for initial discovery.
+If a tool is refused, review the [operator alert](diagnostics.md#permission-reports)
+before resuming.
 
 **Can I use several projects?** Keep distinct checkout-bound profiles and
 private state. Use one writer per checkout. Coordinate shared model capacity

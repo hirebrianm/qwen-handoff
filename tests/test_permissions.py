@@ -12,7 +12,7 @@ import retry_guard
 import runtime
 
 
-class FileGrants(unittest.TestCase):
+class NativeSettings(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
@@ -20,7 +20,6 @@ class FileGrants(unittest.TestCase):
         self.repo = self.base / "repo"
         self.src = self.repo / "src"
         self.src.mkdir(parents=True)
-        self.log = self.base / "events"
         self.source = self.src / "one.txt"
         self.source.write_text("alpha\nbeta\n")
 
@@ -103,6 +102,81 @@ class FileGrants(unittest.TestCase):
                     data = json.loads(runtime.native_settings(None, self.repo, True))
                     self.assertEqual(data.get("tools", {}), tools)
                     self.assertEqual(settings.read_text(), original)
+
+    def test_private_home_reads_linked_user_settings_without_replacing_them(self):
+        target = self.base / "dotfiles.json"
+        target.write_text('{"tools":{"approvalMode":"plan"},"permissions":{"deny":["edit"]}}')
+        link = self.base / "settings.json"
+        link.symlink_to(target)
+        with patch.dict(os.environ, QWEN_HOME=str(self.base)):
+            self.assertEqual(
+                json.loads(runtime.native_settings(None, self.repo, True)), json.loads(target.read_text())
+            )
+            self.assertTrue(link.is_symlink())
+            target.chmod(0o666)
+            with self.assertRaises(ValueError):
+                runtime.native_settings(None, self.repo, True)
+            target.unlink()
+            with self.assertRaises(FileNotFoundError):
+                runtime.native_settings(None, self.repo, True)
+            link.unlink()
+            link.symlink_to(self.source)
+            with self.assertRaisesRegex(ValueError, "checkout"):
+                runtime.native_settings(None, self.repo, True)
+
+    def test_private_import_rejects_checkout_home_and_aliased_ancestors(self):
+        native = self.src / "settings.json"
+        native.write_text('{"permissions":{"deny":["edit"]}}')
+        linked_home = self.base / "linked-home"
+        linked_home.symlink_to(self.src)
+        parent = self.base / "linked-parent"
+        parent.symlink_to(self.repo)
+        for home in (self.src, linked_home, parent / "src"):
+            with self.subTest(home=home), patch.dict(os.environ, QWEN_HOME=str(home)):
+                self.assertIsNone(runtime.native_settings(None, self.repo))
+                with self.assertRaisesRegex(ValueError, "checkout"):
+                    runtime.native_settings(None, self.repo, True)
+
+    def test_checkout_home_cannot_supply_a_link_to_external_settings(self):
+        target = self.base / "external.json"
+        target.write_text("{}")
+        (self.src / "settings.json").symlink_to(target)
+        with patch.dict(os.environ, QWEN_HOME=str(self.src)):
+            with self.assertRaisesRegex(ValueError, "checkout"):
+                runtime.native_settings(None, self.repo, True)
+
+    def test_private_import_keeps_optional_and_external_settings(self):
+        home = self.base / "dotfiles" / "qwen"
+        alias = self.base / "linked-parent"
+        alias.symlink_to(home.parent)
+        route = self.base / "route.json"
+        route.write_text('{"model":{"name":"fixture"}}')
+        route.chmod(0o600)
+        with patch.dict(os.environ, QWEN_HOME=str(alias / "qwen")):
+            expected = json.loads(route.read_text())
+            self.assertEqual(json.loads(runtime.native_settings(route, self.repo)), expected)
+            home.mkdir(parents=True)
+            self.assertEqual(json.loads(runtime.native_settings(route, self.repo)), expected)
+            rules = {"tools": {"approvalMode": "plan"}, "permissions": {"deny": ["edit"]}}
+            (home / "settings.json").write_text(json.dumps(rules))
+            self.assertEqual(json.loads(runtime.native_settings(route, self.repo)), expected | rules)
+
+    def test_private_import_stops_if_discovered_settings_disappear(self):
+        (self.base / "settings.json").write_text('{"permissions":{"deny":["edit"]}}')
+        with patch.dict(os.environ, QWEN_HOME=str(self.base)):
+            with patch.object(runtime.config, "_read_file", return_value=None) as read:
+                self.assertIsNone(runtime.native_settings(None, self.repo))
+                read.assert_not_called()
+                with self.assertRaisesRegex(ValueError, "disappeared"):
+                    runtime.native_settings(None, self.repo, True)
+
+    def test_private_import_failure_does_not_silently_discard_native_rules(self):
+        with patch.dict(os.environ, QWEN_HOME=str(self.base)):
+            for bad in ("", "{//comment\n}"):
+                (self.base / "settings.json").write_text(bad)
+                self.assertIsNone(runtime.native_settings(None, self.repo))
+                with self.assertRaisesRegex(ValueError, "plain JSON"):
+                    runtime.native_settings(None, self.repo, True)
 
     def test_isolation_preserves_native_sandbox_selection(self):
         args = SimpleNamespace(isolate_client=True, routing=None)

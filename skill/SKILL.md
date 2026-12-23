@@ -59,7 +59,8 @@ regression and affected docs when applicable. Let Qwen use its native tools.
 Keep credentials, private evidence and unrelated history out of the brief.
 
 For Make projects, confirm `make qa` includes project linting and tests. If
-lint is separate, include it in the brief and approved checks. Require Qwen
+lint is separate, ask Qwen to run it before full QA. Only add a separate
+supervisor command if the operator wants another run. Require Qwen
 to fix in-scope failures and run full QA after the last change on every part
 and attempt, including repairs and recoveries. A quick check cannot substitute.
 For other projects agree on equivalent commands and verify them independently.
@@ -84,8 +85,8 @@ a second worker after a host yield.
 
 - On `quiet`, `long_turn` or `long_batch`, inspect private status and the last
   useful event. If the worker repeats the same failure without progress,
-  intervene promptly. For missing file endings, use the project's normal
-  formatter on affected files, inspect the diff and require fresh QA.
+  intervene promptly. For missing file endings, ask Qwen to use the project's
+  formatter on affected files and rerun QA. Inspect the diff.
 - On a stop request create an empty `STOP` in the active batch directory.
   Verify exit, cleanup and retained changes. A user stop overrides all budgets.
 - Relay a `permission` event to the operator immediately, even during quiet

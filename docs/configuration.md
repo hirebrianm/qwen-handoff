@@ -3,7 +3,7 @@
 Configuration lives outside the checkout, under `~/.config/qwen-handoff/`.
 Use a user-owned `.config` without group or other write access. Set the
 tool and projects directories to 0700 and files to 0600. Symlinks below
-home and multiply linked files are rejected. Each UTF-8 JSON object is
+home and multiply linked files are rejected. Each UTF-8 configuration file is
 limited to 64 KiB. Use version 1 for users and 2 for projects. Unknown
 fields, duplicate keys and unsupported versions fail closed. Migrate by
 reviewing a new version explicitly. The reader never rewrites files.
@@ -24,6 +24,12 @@ Optional `user.json` supplies defaults including `model`, `launcher` and
 Names use up to 64 ASCII letters, digits, underscores or hyphens, starting
 with a letter or digit. Use absolute normalized paths. Keep secrets out of
 guidance and command arguments.
+
+User and project `guidance` are both included in each brief, in that order.
+Keep them consistent. Project settings override shared defaults individually.
+Setting `isolate_client` to false cannot cancel an inherited `client_settings`
+file. If home modes differ across projects, keep routing in the projects
+that use it and leave it out of shared defaults.
 
 Only a project profile can define checkout `identity`, extra protection,
 and `checks` or `final_checks` as arrays of argument arrays
@@ -50,7 +56,7 @@ Select a profile with `run.py BRIEF --profile NAME --investigate`. The runner ne
 discovers profiles automatically. An explicit `--model` wins over project
 then user defaults. A model is required. A profile owns the launcher and validation plan, so
 combining it with command or launcher switches is rejected. Inspection
-withholds both kinds of checks. Without a profile, specify `--model` and
+schedules no checks. Native tools remain available. Without a profile, specify `--model` and
 the trusted plan on the CLI. Use `--launcher /absolute/path` for a compatible
 executable. An explicit `--legacy-launcher` selects a reviewed qwen-project
 wrapper with external storage.
@@ -109,6 +115,19 @@ Explicit native sandbox, trust and system settings paths carry over, as do
 or artifacts. The temporary home does not clone the original login, hooks,
 instruction files, trust database or every environment variable. Use the
 normal home for full native discovery. Confirm the effective client setup.
+
+For a private home Handoff reads `settings.json` from `QWEN_HOME` or
+`~/.qwen` when present. Import requires plain UTF-8 JSON up to 64 KiB,
+a single regular file owned by you and no group or other write access.
+Both the client home and the settings file must resolve outside the checkout,
+including through linked parent directories. External dotfile links work
+when both paths meet this requirement. A missing optional file is fine.
+A broken settings link, comments or malformed settings stop the private
+launch. Doctor and the runner report the problem without switching homes.
+Normal launches leave settings discovery to Qwen Code.
+If your setup needs native configuration features such as JSON
+comments, choose the normal home during setup and confirm your model route.
+Keep your permission rules intact.
 
 Qwen Code selects the approval mode for every assignment. A shell alias
 or a choice in another interactive session may have no effect on the

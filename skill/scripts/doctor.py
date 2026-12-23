@@ -103,7 +103,7 @@ def preflight(profile=None, model=None, launcher=None):
         yield "ok", "all configured validation executables resolve"
         try:
             if validation.fast_enabled(commands):
-                yield "ok", "make qa-fast precedes mandatory make qa"
+                yield "ok", "make qa-fast is an extra supervisor check after developer QA on implementation"
         except ValueError as exc:
             yield "fail", str(exc)
 
