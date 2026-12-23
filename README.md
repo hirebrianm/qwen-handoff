@@ -38,9 +38,10 @@ Upgrading from RC5? Review the [approval and investigation changes](docs/release
   controls approvals. An investigation requests findings and can still write.
 - **Your project** defines formatting, lint and tests. With a Make QA plan,
   Qwen runs the approved command after its last edit, fixes failures and
-  reruns QA. See the [example Makefiles](examples/README.md).
+  reruns QA. If lint is separate, Qwen runs it before QA even when you
+  request an extra supervisor lint run. See the [example Makefiles](examples/README.md).
 - **Handoff** observes the native command and result without repeating QA.
-  It reports recognized permission refusals to the active host immediately
+  It reports recognized refusals and unavailable core tools immediately
   and stops. Codex relays them to you. Routine progress can group related
   items, including overnight work. No Handoff tool server or file grants
   are needed.

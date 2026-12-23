@@ -167,6 +167,29 @@ class DeveloperQATest(unittest.TestCase):
         ):
             self.assertFalse(validation.shell_success(dict(content=content, is_error=False)), content)
 
+    def test_project_output_and_interruption_reports(self):
+        for text in (
+            "Cancelled tests: 0\n17 tests passed",
+            "Signal: 0\n17 tests passed",
+            "Cancelled tests: 0\nSignal: 0\n17 tests passed",
+            "Interrupted requests: 3",
+            "Signal: stable",
+        ):
+            self.assertTrue(validation.shell_success(dict(is_error=False, content=text)), text)
+            self.assertFalse(validation.shell_success(dict(is_error=True, content=text)), text)
+        for text in (
+            "Command timed out after 3000ms before it could complete.\npartial output",
+            "Tool execution was interrupted.",
+            "Cancelled by user",
+            "Signal: 15",
+            "Signal: SIGTERM",
+            "Exit Code: 0\nSignal: 9",
+            "Execution Error: command failed",
+            "Execution Error: (none)\nExit Code: 0\nSignal: (none)",
+            "Exit Code: 0\npartial output\nExit Code: 2",
+        ):
+            self.assertFalse(validation.shell_success(dict(is_error=False, content=text)), text)
+
     def test_late_duplicate_and_reused_identifiers(self):
         self.qa.request({"id": "reader", "name": "read_file"})
         with self.assertRaisesRegex(ValueError, "reused"):
@@ -182,11 +205,33 @@ class DeveloperQATest(unittest.TestCase):
             self.request(tid="orphan")
 
     def test_unfinished_child_write_cannot_overlap_qa(self):
-        self.qa.request({"id": "w", "name": "edit"}, child=True)
+        self.qa.request({"id": "w", "name": "edit"}, parent="child")
         self.request()
         self.result()
-        self.result("w")
+        self.qa.result({"tool_use_id": "w"}, parent="child")
         self.assertFalse(self.qa.succeeded)
+        self.request(tid="fresh")
+        self.result("fresh")
+        self.assertTrue(self.qa.succeeded)
+
+    def test_writers_require_matching_session_parent_and_id(self):
+        call = {"id": "a", "name": "edit"}
+        self.qa.request(call, session="s", parent="p")
+        self.qa.request(dict(call, id="b"), session="s", parent="p")
+        with self.assertRaisesRegex(ValueError, "reused"):
+            self.qa.request(call, session="other", parent="p")
+        for session, parent in (("s", None), ("other", "p"), ("s", "other"), (None, "p")):
+            with self.assertRaisesRegex(ValueError, "origin"):
+                self.qa.result({"tool_use_id": "a"}, session=session, parent=parent)
+        with self.assertRaisesRegex(ValueError, "missing"):
+            self.qa.result({}, session="s", parent="p")
+        self.qa.result({"tool_use_id": "b"}, session="s", parent="p")
+        self.request(tid="overlap")
+        self.qa.result({"tool_use_id": "a"}, session="s", parent="p")
+        self.result("overlap")
+        self.assertFalse(self.qa.succeeded)
+        with self.assertRaisesRegex(ValueError, "duplicate"):
+            self.qa.result({"tool_use_id": "a"}, session="s", parent="p")
         self.request(tid="fresh")
         self.result("fresh")
         self.assertTrue(self.qa.succeeded)

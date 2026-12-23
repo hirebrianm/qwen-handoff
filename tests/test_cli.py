@@ -108,6 +108,41 @@ else:
     print(event_line(dict(type="system",subtype="init",tools=names+["structured_output"],
                           cwd="/" if status=="bad-root" else str(Path.cwd()),
                           permission_mode="default")),flush=True)
+if status=="unavailable":
+    use=dict(type="tool_use",id="e",name="edit",input={"file_path":"private-argument"})
+    error='Tool "edit" not found in registry. Tools must use the exact names that are registered. Did you mean one of: "private-suggestion"?'
+    answer=dict(type="tool_result",tool_use_id="e",is_error=True,content=error)
+    print(event_line(dict(type="assistant",message=dict(content=[use]))))
+    print(event_line(dict(type="user",message=dict(content=[answer]))))
+    # Queue a subsequent QA success and ready report in the same stream.
+    qa=dict(type="tool_use",id="q",name="run_shell_command",input={"command":"make qa"})
+    print(event_line(dict(type="assistant",message=dict(content=[qa]))))
+    print(event_line(dict(type="user",message=dict(content=[dict(answer,tool_use_id="q",is_error=False,content="ok")]))))
+if status.startswith("buffer-"):
+    import contextlib
+    import io
+    # Hold the entire sequence until the edit lands. The supervisor's first
+    # post-QA scan will see the delivered bytes regardless of scheduling.
+    use=dict(type="tool_use",id="w",name="edit",input={"file_path":"example.py"})
+    answer=dict(type="tool_result",tool_use_id="w",is_error=False,content="done")
+    buffer=io.StringIO()
+    with contextlib.redirect_stdout(buffer):
+        if status in ("buffer-foreign","buffer-pending","buffer-fresh"):
+            print(event_line(dict(type="assistant",message=dict(content=[use]))))
+        if status=="buffer-foreign":
+            print(json.dumps(dict(type="user",session_id="other",parent_tool_use_id="p",
+                                  message=dict(content=[answer]))))
+        run_qa()
+        if status=="buffer-malformed":
+            del use["type"]
+            print(event_line(dict(type="assistant",message=dict(content=[use]))))
+        if status!="buffer-normal":
+            Path("example.py").write_text("delivered\\n")
+        if status in ("buffer-pending","buffer-fresh","buffer-malformed"):
+            print(event_line(dict(type="user",message=dict(content=[answer]))))
+        if status=="buffer-fresh":
+            run_qa()
+    print(buffer.getvalue(),end="")
 if status == "native":
     def event(name):
         import uuid
@@ -138,6 +173,9 @@ if status in ("edit-late","write-late"):
     print(event_line(dict(type="assistant",message=dict(content=[dict(type="tool_use",name=name,id=__import__("uuid").uuid4().hex)]))),flush=True)
 if status in ("fast","both"):
     run_qa("qa-fast")
+if status=="separate-lint":
+    run_qa("lint")
+    run_qa()
 if status in ("qa","both","missing-inventory","late-result","conflicting-results"):
     run_qa()
 if status in ("child-buffered","delayed"):
@@ -375,6 +413,36 @@ class RunnerTest(unittest.TestCase):
             self.assertIn("stale", event["reason"])
             self.assertIn("stray", event["changed_paths"])
             (self.repo / "stray").unlink()
+
+    def test_buffered_writer_requires_fresh_qa_on_delivered_bytes(self):
+        (self.repo / "Makefile").write_text(
+            "qa:\n\t@while read line; do echo $$line; done < example.py >> ../reads\n"
+        )
+        reads = self.repo.parent / "reads"
+        for case in ("foreign", "malformed", "pending", "fresh", "normal"):
+            with self.subTest(case=case):
+                reads.write_bytes(b"")
+                accepted = case in ("fresh", "normal")
+                event = self.invoke(
+                    *self.model, "--check", "make qa", scenario="buffer-" + case, code=0 if accepted else 1
+                )
+                folder = Path(event["dir"])
+                status = json.loads((folder / "status.json").read_text())
+                attempt = json.loads((folder / "pass-1-1.json").read_text())
+                self.assertEqual(event, dict(status, event="review" if accepted else "attention"))
+                expected = b"value = 2\n" + (b"delivered\n" if case == "fresh" else b"")
+                self.assertEqual(reads.read_bytes(), expected)
+                self.assertEqual(
+                    self.edit.read_bytes(), b"value = 2\n" if case == "normal" else b"delivered\n"
+                )
+                if accepted:
+                    self.assertEqual(event["qa_evidence"], "command_only")
+                    self.assertEqual(attempt["outcome"], "developer_command_succeeded")
+                    self.assertTrue(expected.endswith(self.edit.read_bytes()))
+                else:
+                    self.assertNotIn("qa_evidence", status)
+                    self.assertEqual(attempt["outcome"], "interrupted")
+                    self.assertNotIn("review", [row["event"] for row in self.events])
 
     def test_offline_environment(self):
         self.assertIsNone(shutil.which("qwen"))
@@ -637,6 +705,47 @@ class RunnerTest(unittest.TestCase):
             self.assertEqual(detail["checks_s"], 0)
         self.assertEqual(event["qa_evidence"], "command_only")
 
+    def test_rendered_lint_duties_and_extra_invocations(self):
+        order = self.repo.parent / "order"
+        make = str(self.tools / "make")
+        for integrated, extra in ((True, False), (False, False), (False, True)):
+            with self.subTest(integrated=integrated, extra=extra):
+                order.write_text("")
+                (self.repo / "Makefile").write_text(
+                    ("qa: lint" if integrated else "qa:")
+                    + "\n\t@echo qa >> ../order\nlint:\n\t@echo lint >> ../order\n"
+                )
+                guidance = "Lint is included." if integrated else "Lint is separate."
+                checks = [[make, "qa"]] + ([[make, "lint"]] if extra else [])
+                self.profile(model="test", checks=checks, guidance=guidance)
+                event = self.invoke(
+                    "--profile",
+                    "demo",
+                    "--kind",
+                    "recovery",
+                    scenario="qa" if integrated else "separate-lint",
+                    legacy=False,
+                )
+                prompt = (self.repo / "prompt").read_text()
+                self.assertIn(guidance, prompt)
+                self.assertIn("If full QA includes lint", prompt)
+                self.assertIn("run required separate lint before full QA", prompt)
+                self.assertNotIn("Do not duplicate", prompt)
+                self.assertEqual("additional lint run" in prompt, extra)
+                self.assertEqual(order.read_text().splitlines(), ["lint", "qa"] + ["lint"] * extra)
+                self.assertEqual((event["developer_qa_runs"], event["checks_passed"]), (1, int(extra)))
+
+        order.write_text("")
+        event = self.invoke(*self.model, *self.check)
+        self.assertEqual((event["checks_passed"], event["qa_evidence"]), (1, "checks_only"))
+        self.assertNotIn("before full QA", (self.repo / "prompt").read_text())
+        event = self.invoke(*self.model, "--investigate", scenario="analysis")
+        self.assertEqual((event["checks_passed"], event["qa_evidence"]), (0, "none"))
+        prompt = (Path(event["dir"]) / "assignment-1-1.md").read_text()
+        self.assertIn("without scheduled validation", prompt)
+        self.assertNotIn("before full QA", prompt)
+        self.assertEqual(order.read_text(), "")
+
     def test_separate_launches_never_trigger_session_end_qa_or_build(self):
         (self.repo / "Makefile").write_text(
             "qa: lint\n\t@echo qa >> ../order\nlint:\n\t@echo lint >> ../order\nbuild:\n\t@echo build >> ../order\n"
@@ -662,6 +771,10 @@ class RunnerTest(unittest.TestCase):
         self.assertEqual(result["repairs"], 1)
         self.assertEqual(result["qa_evidence"], "command_only")
         self.assertEqual((self.repo.parent / "order").read_text().splitlines(), ["qa", "probe"] * 2)
+        for attempt in (1, 2):
+            prompt = (Path(result["dir"]) / f"assignment-1-{attempt}.md").read_text()
+            self.assertIn("run required separate lint before full QA", prompt)
+            self.assertNotIn("Do not duplicate", prompt)
 
     def test_explicit_analysis_validation_still_works_without_worker_qa(self):
         (self.repo / "Makefile").write_text("qa:\n\t@echo requested >> ../order\n")
@@ -758,6 +871,20 @@ class RunnerTest(unittest.TestCase):
         self.assertFalse(event.get("qa_passed"))
         self.assertNotRegex(json.dumps(self.events), "private-rule|private-command")
         self.assertIn("Permission blocked", (self.repo / "prompt").read_text())
+
+    def test_unavailable_edit_stops_before_later_qa(self):
+        (self.repo / "Makefile").write_text("qa:\n\t@echo ok >> ../marker\n")
+        args = [*self.model, "--check", "make qa"]
+        event = self.invoke(*args, "--next", self.brief, scenario="unavailable", code=1)
+        self.assertEqual([e["event"] for e in self.events], ["permission", "attention"])
+        self.assertEqual(event["permission_issue"], {"tool": "edit", "reason": "tool unavailable"})
+        self.assertNotRegex(json.dumps(self.events), "private-argument|private-suggestion|access denied")
+        self.assertEqual((event["developer_qa_runs"], event["parts_completed"], event["repairs"]), (0, 0, 0))
+        self.assertIn("example.py", event["changed_paths"])
+        self.assertEqual(self.edit.read_text(), "value = 2\n")
+        self.assertFalse((self.repo.parent / "marker").exists())
+        self.assertEqual(self.invoke(*args, scenario="qa")["event"], "review")
+        self.assertEqual((self.repo.parent / "marker").read_text(), "ok\n")
 
     def test_denied_format_is_not_qa_and_stops_remaining_parts(self):
         (self.repo / "Makefile").write_text("qa:\n\t@exit 0\n")

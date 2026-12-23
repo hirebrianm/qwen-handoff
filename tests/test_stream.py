@@ -340,6 +340,30 @@ class MalformedEventTest(TelemetryFixture):
 
 
 class NativePermissionsTest(TelemetryFixture):
+    def test_registry_failure_needs_matching_native_request(self):
+        template = 'Tool "{}" not found in registry. Tools must use the exact names that are registered.'
+        message = template.format("edit")
+        for name, tid, failed, text, alert in (
+            ("edit", "e", True, message, True),
+            ("run_shell_command", "e", True, template.format("run_shell_command"), True),
+            ("run_shell_command", "e", True, message, False),
+            ("edit", "other", True, message, False),
+            ("edit", "e", False, message, False),
+            ("edit", "e", True, "HTTP 404: " + message, False),
+            ("edit", "e", True, "no matching text", False),
+            ("edit", "e", True, "quoted: " + message, False),
+            ("typo", "e", True, template.format("typo"), False),
+        ):
+            with self.subTest(name=name, tid=tid, text=text):
+                use = edit_request(name)
+                use["message"]["content"][0]["id"] = "e"
+                block = dict(type="tool_result", tool_use_id=tid, is_error=failed, content=text)
+                answer = dict(type="user", message=dict(content=[block]))
+                lines = list(map(self.line, [use, answer, completion()]))
+                batch, error, _ = self.run_batch(self.worker(lines), self.batch_args())
+                self.assertEqual(error is not None, alert)
+                self.assertEqual("permission_issue" in batch.state, alert)
+
     def test_permission_notice_without_qa_or_item(self):
         for text in (
             """Tool "edit" was not run: it needs the user's confirmation""",
@@ -478,6 +502,26 @@ class CompletionDefectTest(TelemetryFixture):
         batch, error, _ = self.run_batch(self.worker(lines), self.batch_args())
         self.assertIsNone(error)
         self.assertEqual(batch.state["tool_requests"], {"prune_tool_result": 1})
+
+    def test_incomplete_tool_blocks_are_not_noise(self):
+        for block in (
+            {"id": "e", "name": "edit", "input": {}},
+            {"type": "", "id": "e", "name": "write_file"},
+            {"type": "unknown", "id": "e", "name": "edit", "input": {}},
+            {"tool_use_id": "e", "is_error": False, "content": "ok"},
+        ):
+            kind = "user" if "tool_use_id" in block else "assistant"
+            line = self.line(dict(type=kind, message=dict(content=[block])))
+            self.refuse([line, self.line(completion())], "ambiguous")
+        valid = [
+            {"type": "text", "text": "edit tool_use_id input"},
+            {"type": "thinking", "thinking": "inspect edits"},
+            {"type": "metadata", "name": "trace", "id": "m"},
+            {"type": "metadata", "tool_use_id": "w", "elapsed": 3},
+        ]
+        lines = [self.line(dict(type="assistant", message=dict(content=valid))), self.line(completion())]
+        _, error, _ = self.run_batch(self.worker(lines), self.batch_args())
+        self.assertIsNone(error)
 
     def test_ambiguous_completion_records(self):
         first = self.line(init("local"))

@@ -75,6 +75,8 @@ See [host guidance](../skill/references/codex-waiting.md) for resolving a cutoff
   The explicit plan governs. A detected target is advice only.
   Both lists can name the same full QA without adding another run.
   Extra final checks follow the last part and may repeat on repair.
+  If lint is outside full QA, Qwen runs it first. Listing lint explicitly
+  adds a supervisor run after QA.
   Codex may run a final QA and build separately at the end of a session.
   See [validation](validation.md) for developer QA and fast feedback.
 - `--inspect-first` is a single unverified pass. `--investigate` requests
@@ -99,7 +101,9 @@ See [host guidance](../skill/references/codex-waiting.md) for resolving a cutoff
   `checks_passed` counts supervisor commands on that attempt only.
   `developer_qa_runs` counts matched requests, including failed ones.
   A request does not establish recipe execution.
-- A `permission` event signals a native refusal or need for confirmation.
+- A `permission` event signals a native refusal, need for confirmation or
+  recognized tool unavailability. A `tool unavailable` reason does not
+  establish which setting or policy caused it.
   Relay it promptly, even without `--item`. The event includes `permission_issue`
   and may include `client_mode` and `permission_during_qa`. The batch stops
   without retry. Check the final `attention` record for retained changes.

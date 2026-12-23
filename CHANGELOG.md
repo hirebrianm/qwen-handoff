@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Check directory access before removing an installation or staging tree
+  and before renaming managed entry points during upgrade and rollback.
+- Reject ambiguous registry responses before routing protected image builds.
+- Match outstanding writes to their session and parent. Stop on incomplete
+  tool records and recognized unavailable core tools. Distinguish test
+  statistics from interruption reports. Clarify separate lint duties.
 - Correct the unpublished RC6 candidate. Identify the revision by commit
   and archive digest. Retire private client homes and settings imports.
   Reject `--client-settings`, `client_settings` and enabled `isolate_client`

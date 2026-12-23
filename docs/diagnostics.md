@@ -53,6 +53,12 @@ languages. A missing event cannot prove the absence of a refusal. The
 client may report a problem only at completion. With no active host,
 consult the private records. The runner cannot open a chat itself.
 
+The same alert channel reports `tool unavailable` when a failed core
+tool request matches the client's registry lookup error. A missing tool
+and an explicit denial can produce different messages. Report the tool
+and impact without inferring the cause. Preserve edits, stop and review
+the native setup with the operator. Do not substitute another tool.
+
 For example, a useful operator message is
 `2:15 PM CST | feature/example | #4 | Qwen needs confirmation for make qa. Edits retained. QA pending.`
 Include the tool, reported mode, known safe target and effect on QA.

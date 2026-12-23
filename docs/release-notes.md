@@ -17,7 +17,7 @@ writes and commands without prompting, including during investigations.
   launch. Use `--investigate` for a request for findings under normal
   native permissions. Add `--validate-investigation` for approved checks.
   If access must be limited, configure Qwen or the operating system.
-- A recognized [native refusal](diagnostics.md#permission-reports)
+- A recognized [native refusal or unavailable core tool](diagnostics.md#permission-reports)
   stops the batch without retry. Codex relays it immediately. The final
   record reports retained work. Routine updates can group related items.
   A running host is required to post chat messages.

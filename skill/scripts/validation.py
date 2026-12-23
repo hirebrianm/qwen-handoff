@@ -63,7 +63,7 @@ def is_make_qa(argv):
     return len(argv) == 2 and Path(argv[0]).name in ("make", "gmake") and argv[1] == "qa"
 
 
-def permission_issue(block):
+def permission_issue(block, requested=None):
     """Recognize native refusal messages only on failed tool results, never ordinary output."""
     if block.get("is_error") is not True:
         return None
@@ -73,6 +73,24 @@ def permission_issue(block):
     if not isinstance(text, str):
         return None
     text = text.lstrip().removeprefix("[tool_call bridge refused] ")
+    # A missing registry entry does not say why a tool is unavailable.
+    # Match the failed request, never an arbitrary tool named in shell output.
+    if requested in (
+        "edit",
+        "write_file",
+        "notebook_edit",
+        "read_file",
+        "run_shell_command",
+        "glob",
+        "grep_search",
+        "list_directory",
+        "structured_output",
+    ) and re.fullmatch(
+        rf'Tool "{requested}" not found in registry\. Tools must use the exact names that are registered\.'
+        r"(?: Did you mean one of: [^\n]+\?)?",
+        text.rstrip(),
+    ):
+        return requested, "tool unavailable"
     for pattern, reason in (
         (r'Qwen Code could not ask the user to confirm "([^"]+)"', "needs confirmation"),
         (r'"([^"]+)" is not listed in the active core tools allowlist', "tool unavailable"),
@@ -127,12 +145,7 @@ def shell_success(block):
             return False
         content = "\n".join(b["text"] for b in content)
     text = content.strip() if isinstance(content, str) else ""
-    if not text or re.fullmatch(
-        r"(?i)(?:failed|failure|error|exit code:|(?:tool |command )?(?:execution )?(?:was )?"
-        r"(?:cancelled|canceled|interrupted|aborted|timed out)\b.*)",
-        text,
-        re.DOTALL,
-    ):
+    if not text:
         return False
     if text.startswith("Directory: ") and "\nOutput (stdout and stderr combined):" in text:
         # The client can append an artifact reminder after the status footer.
@@ -145,8 +158,20 @@ def shell_success(block):
                 re.DOTALL,
             )
         )
-    # A single status-like line is also ordinary successful project stdout.
-    return not re.search(r"(?m)^(?:Signal|Execution Error):|^Exit Code:.*\nExit Code:", text)
+    # Plain stdout can start with a test statistic or include a single exit
+    # code. Match interruption reports and terminating signals in context.
+    first = text.partition("\n")[0].strip()
+    if re.fullmatch(
+        r"(?:failed|failure|error|exit code:|(?:tool |command )?(?:execution )?(?:was )?"
+        r"(?:(?:cancelled|canceled|interrupted|aborted)(?: by (?:the )?user)?|timed out(?: after \d+.*)?)"
+        r"(?:[.!]|: .*)?)",
+        first,
+        re.IGNORECASE,
+    ):
+        return False
+    if re.search(r"(?m)^Signal:[ \t]*(?:SIG[A-Z0-9]+|-?[1-9]\d*)\b|^Execution Error:", text):
+        return False
+    return len(re.findall(r"(?m)^Exit Code:", text)) < 2
 
 
 class NativeQA:
@@ -162,7 +187,7 @@ class NativeQA:
         self.state = state
         self.pending = None
         self.success_id: str | None = None
-        self.seen: set[str] = set()
+        self.seen: dict[str, tuple[str | None, str | None]] = {}
         self.results: set[str] = set()
         self.writers: set[str] = set()
         self.last_qa_id: str | None = None
@@ -172,7 +197,7 @@ class NativeQA:
     def succeeded(self):
         return self.success_id is not None
 
-    def request(self, block, *, child=False):
+    def request(self, block, *, session=None, parent=None):
         name = block.get("name")
         tool_id = block.get("id")
         if (
@@ -182,14 +207,14 @@ class NativeQA:
             or tool_id in self.results
         ):
             raise ValueError("ambiguous developer QA: missing or reused tool ID")
-        self.seen.add(tool_id)
+        self.seen[tool_id] = (session, parent)
         if name not in ("edit", "write_file", "notebook_edit", "run_shell_command"):
             return False
         self.success_id = self.pending = None
         overlapping = bool(self.writers)
         self.writers.add(tool_id)
         args = block.get("input")
-        if overlapping or child or name != "run_shell_command" or not isinstance(args, dict):
+        if overlapping or parent is not None or name != "run_shell_command" or not isinstance(args, dict):
             return False
         command = args.get("command")
         if not isinstance(command, str) or args.get("is_background", False) is not False:
@@ -203,16 +228,18 @@ class NativeQA:
         self.state["developer_qa_runs"] += 1
         return True
 
-    def result(self, block, *, child=False):
+    def result(self, block, *, session=None, parent=None):
         tool_id = block.get("tool_use_id")
         if not isinstance(tool_id, str) or not tool_id.strip() or tool_id in self.results:
             raise ValueError("ambiguous developer QA: missing or duplicate tool result")
+        # A foreign result must never release an outstanding edit, even
+        # when no QA command is pending yet.
+        if tool_id in self.seen and self.seen[tool_id] != (session, parent):
+            raise ValueError("ambiguous developer QA: conflicting tool result origin")
         self.results.add(tool_id)
         self.writers.discard(tool_id)
         if not self.pending or tool_id != self.pending[0]:
             return False
-        if child:
-            raise ValueError("ambiguous developer QA: child result for main call")
         self.state["developer_qa_s"] = round(
             self.state["developer_qa_s"] + time.monotonic() - self.pending[1], 3
         )

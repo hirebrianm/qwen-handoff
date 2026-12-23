@@ -61,8 +61,8 @@ regression and affected docs when applicable. Let Qwen use its native tools.
 Keep credentials, private evidence and unrelated history out of the brief.
 
 For Make projects, confirm `make qa` includes project linting and tests. If
-lint is separate, ask Qwen to run it before full QA. Only add a separate
-supervisor command if the operator wants another run. Require Qwen
+lint is separate, ask Qwen to run it before full QA. An extra supervisor
+lint run requires operator approval and leaves that duty in place. Require Qwen
 to fix in-scope failures and run full QA after the last change on every part
 and attempt, including repairs and recoveries. A quick check cannot substitute.
 For test-only work, report blocked if passing requires an unapproved change.
@@ -96,7 +96,8 @@ a second worker after a host yield.
   Verify exit, cleanup and retained changes. A user stop overrides all budgets.
 - Relay a `permission` event to the operator immediately, even during quiet
   hours. Include time, branch, item, tool, reported mode, impact on QA and
-  any safe target known from the brief. Distinguish confirmation from denial.
+  any safe target known from the brief. Distinguish confirmation, denial
+  and tool unavailability. Never infer why a tool is missing or substitute another.
   Omit private arguments and settings. Follow up on a blocked result with
   preserved work and the decision needed. Stop the assignment. Never grant access,
   retry a refusal or suggest a bypass. Verify cleanup and wait for the

@@ -223,6 +223,7 @@ class Batch:
         self.baseline = identity(self.deadline)
         self.developer_tree = None
         self.qa: validation.NativeQA | None = None
+        self.active_tools: dict[tuple[str, str | None, str], str] = {}
         self.progress = self.start
         self.last_save = 0.0
         self.result_defect = False
@@ -270,7 +271,7 @@ class Batch:
             permission_issue={"tool": tool, "reason": reason},
             phase=f"{target} {reason}",
         )
-        raise Stop("handoff stopped. Review native permissions with the operator before resuming")
+        raise Stop("handoff stopped. Review native access with the operator before resuming")
 
     def publish(self, event=None, **fields):
         now = time.monotonic()
@@ -315,6 +316,12 @@ class Batch:
                 self.permission_stop(match[1], "worker reported a permission blocker")
 
     def observe_tools(self, msg, main, child, completed):
+        session, parent = msg.get("session_id"), msg.get("parent_tool_use_id")
+        valid_origin = (
+            isinstance(session, str)
+            and session.strip()
+            and (main or (child and isinstance(parent, str) and parent.strip()))
+        )
         message = msg.get("message")
         blocks = message.get("content") if isinstance(message, dict) else None
         if not isinstance(blocks, list):
@@ -326,11 +333,24 @@ class Batch:
                 continue
             kind = block.get("type")
             if kind not in ("tool_use", "tool_result"):
+                # Incomplete calls can otherwise hide a buffered edit after QA.
+                if (
+                    ("tool_use_id" in block and (not kind or "content" in block or "is_error" in block))
+                    or ("name" in block and "input" in block and ("id" in block or not kind))
+                    or (not kind and "id" in block and ("name" in block or "input" in block))
+                ):
+                    self.result_defect = True
                 continue
             request = kind == "tool_use"
-            if not request and (issue := validation.permission_issue(block)):
-                self.permission_stop(issue[0], issue[1], block.get("tool_use_id") if main else None)
-            if completed or (not main and not child) or request != (msg["type"] == "assistant"):
+            tool_id = block.get("id" if request else "tool_use_id")
+            key = None
+            if valid_origin and isinstance(tool_id, str) and tool_id.strip():
+                key = (session, parent, tool_id)
+            if not request:
+                requested = self.active_tools.pop(key, None) if key else None
+                if issue := validation.permission_issue(block, requested):
+                    self.permission_stop(issue[0], issue[1], tool_id if main else None)
+            if completed or not valid_origin or request != (msg["type"] == "assistant"):
                 self.result_defect = True
                 continue
             if request:
@@ -338,15 +358,17 @@ class Batch:
                 if not isinstance(name, str) or not name:
                     self.result_defect = True
                     continue
+                if key:
+                    self.active_tools[key] = name
                 if main:
                     calls = self.state.setdefault("tool_requests", {})
                     calls[name] = calls.get(name, 0) + 1
             if not self.qa:
                 continue
             if request:
-                if self.qa.request(block, child=child):
+                if self.qa.request(block, session=session, parent=parent):
                     self.publish(phase="developer QA")
-            elif self.qa.result(block, child=child):
+            elif self.qa.result(block, session=session, parent=parent):
                 if self.qa.succeeded:
                     observed = self.audit()
                     if observed is not None:
@@ -582,6 +604,7 @@ class Batch:
         file = self.folder / f"assignment-{label}.md"
         analysis = getattr(self.args, "investigate", False)
         self.state.update(tool_requests={}, investigate=analysis)
+        self.active_tools.clear()
         self.developer_tree = None
         self.qa = None
         prompt_text = (
@@ -595,7 +618,7 @@ class Batch:
         command = getattr(self.args, "qa", None)
         if command:
             self.qa = validation.NativeQA(command, self.state)
-            scope += f"""Run separate project lint first when it is outside QA.
+            scope += f"""If full QA includes lint, run it through QA. Otherwise run required separate lint before full QA.
 After the last change use run_shell_command
 in the checkout root to run exactly {self.qa.display} in the foreground as its own command.
 Review diagnostics. Fix only in-scope failures. Rerun full QA after every change.
@@ -718,10 +741,10 @@ Report command results and warnings. Do not infer checks ran from exit status al
         elif self.args.inspect_first:
             plan = "Inspection required before running checks. QA remains outstanding."
         elif checks:
-            plan = (
-                "The supervisor handles these separate checks after handoff. Do not duplicate them:\n"
-                + "\n".join("- " + c for c in checks)
-            )
+            plan = "Leave the following approved checks for the supervisor to run after handoff.\n"
+            if getattr(self.args, "qa", None):
+                plan += "An additional lint run here does not replace your required lint or full QA.\n"
+            plan += "\n".join("- " + c for c in checks)
         else:
             plan = ""
         if plan:

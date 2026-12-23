@@ -84,11 +84,16 @@ events and completion must match it. Native QA needs a unique call ID
 and matching result with `is_error=false`. Child work cannot certify the
 parent. Child refusals still stop work. Observed edits, file or notebook
 writes and shell requests invalidate pending and completed evidence.
-Reused IDs, duplicate results, incomplete records and ambiguous completion
+Only a result matching the writer's call ID, session and parent context
+can close that write. If QA overlaps an outstanding write, run it again
+after the write finishes. Reused IDs, duplicate results, incomplete
+tool records (including a missing block type) and ambiguous completion
 require attention. Non-JSON log noise can be ignored.
 
 The client can project success as plain stdout, including a literal
-`Exit Code: 2`. The observer supports text and text-block lists. A verbose
+`Exit Code: 2`. Test counts such as `Cancelled tests: 0` and a zero signal
+can be ordinary stdout. A native error flag still means failure.
+The observer supports text and text-block lists. A verbose
 shell envelope needs a complete successful footer with no execution
 error or signal. Empty, malformed and apparent interruption reports
 are unsafe to rely on. Output resembling a report can remain ambiguous.
@@ -132,8 +137,9 @@ Ask Qwen to run separate project lint first when outside full QA. It can
 use `make qa-fast` while developing. If you explicitly list that fast
 target, it needs full QA with the same executable anywhere in the
 implementation plan and becomes an extra check **after** developer QA.
-Omit it for the usual workflow. A separate lint entry likewise adds a
-supervisor command. Keep supervisor checks free of development writes.
+Omit it for the usual workflow. A separate lint entry adds a supervisor
+command after QA. Qwen still runs any required separate lint before QA.
+Keep supervisor checks free of development writes.
 
 The supervisor compares tracked files, new files visible under project
 ignore rules and declared inputs. The snapshot disables the global Git
