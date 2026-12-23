@@ -2,28 +2,24 @@
 
 ## Unreleased
 
-- Match tool identities from preview through completion, including reads.
-  Withhold QA credit for cancellations before launch and incomplete status
-  reports. Accept numeric project summaries with units and multiple counts.
+- Add optional `verification` instructions in private user and project
+  profiles. Allow development with the approved plan in the assignment.
+  Preserve legacy full Make ownership and separate supervisor checks.
+- Deliver Qwen's report without certifying developer commands or parsing
+  shell output. Retire native QA counters, command credit, inherited Make
+  flag checks and the fast-target ordering restriction. Keep optional
+  safeguards in the example Makefiles.
+- Require a separate completion turn. Stop before extra checks or further
+  parts if Qwen combines a tool action with `structured_output`.
 - Report disabled built-ins and refusals after leading blank text blocks.
   Require consecutive, well-formed retry evidence before stopping a worker.
-- Track streamed write starts through complete requests and matching
-  terminal results. Reject malformed tool envelopes and incomplete writer
-  results. Allow ordinary test counters in successful native QA output.
 - Check directory access before removing an installation or staging tree
   and before renaming managed entry points during upgrade and rollback.
 - Reject ambiguous registry responses before routing protected image builds.
-- Match outstanding writes to their session and parent. Stop on incomplete
-  tool records and recognized unavailable core tools. Distinguish test
-  statistics from interruption reports. Clarify separate lint duties.
 - Correct the unpublished RC6 candidate. Identify the revision by commit
   and archive digest. Retire private client homes and settings imports.
   Reject `--client-settings`, `client_settings` and enabled `isolate_client`
   before launch. Review native routing and permissions before migration.
-- Require main-session command evidence for approved Make plans. Retire
-  `qa_passed` and `passed`. Report `qa_evidence` and `parts_completed`.
-  Reject known inherited Make suppression modes and ambiguous records.
-  Add GNU Make example guards. Let the explicit plan govern QA.
 - Preserve the project umask, skip nonexecutables in PATH lookup, bound
   preflight reads and scans, observe protected investigation inputs and
   distinguish blocked reports from descriptions of permission tests.

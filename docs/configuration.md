@@ -56,7 +56,7 @@ discovers profiles automatically. An explicit `--model` wins over project
 then user defaults. A model is required. A profile owns the launcher and validation plan, so
 combining it with command or launcher switches is rejected. Inspection
 schedules no checks. Native tools remain available. Without a profile, specify `--model` and
-the trusted plan on the CLI. Use `--launcher /absolute/path` for a compatible
+the approved verification plan in the assignment. Use `--launcher /absolute/path` for a compatible
 executable. An explicit `--legacy-launcher` selects a reviewed qwen-project
 wrapper with external storage.
 
@@ -67,14 +67,52 @@ Older supervisors cannot observe this lock. Never mix active versions.
 
 ## Validation compatibility
 
-Use the [consumer Make workflow](onboarding.md#consumer-make-workflow)
-or [non-Make example](../examples/README.md#without-make).
-Put `["/usr/bin/make", "qa"]` in `checks` after verifying the executable.
-This requires Qwen to run full QA. The supervisor observes the result.
-Leave `final_checks` empty unless you require extra commands on each
-invocation. Keep the final session QA and build in the Codex brief.
-Use `protect` for additional files that determine whether QA passes.
-See [validation](validation.md) for the exact semantics.
+Both private files accept an optional nonblank `verification` string with
+the same validation and file limits as guidance. The runner reads it
+at the next profile launch and includes one selected block per development
+attempt, including each part, repair, correction and recovery. Editing
+the text requires no reinstall. It is trusted input to an agent with
+native tool access. Handoff never interpolates, parses or executes the
+text. Keep secrets out. Doctor identifies the source without printing it.
+
+For example, merge this into an existing `user.json` if Make is your usual plan.
+
+```json
+{
+  "version": 1,
+  "verification": "Use the approved formatter on affected files. If lint is separate from QA, run the project's lint command first. Run make qa from the checkout root."
+}
+```
+
+For a different project, add this fragment to its existing
+`projects/NAME.json`, keeping version 2 and the assessed identity.
+
+```json
+{
+  "verification": "Run npm run lint, then npm test. Report the outcome of each."
+}
+```
+
+The first applicable row governs development.
+
+| Configuration | Qwen's instructions |
+| --- | --- |
+| Exact Make or GNU Make executable named `make` or `gmake` with sole argument `qa` in either command list | Run that command on every attempt. It takes priority over both text fields |
+| Project verification | Use the project block, even with separately approved supervisor extras |
+| Other command entries only | Preserve the supervisor plan and suppress inherited verification |
+| User verification with empty or omitted lists | Use the common block |
+| No applicable block, including standalone use | Follow the approved assignment plan. Report a gap if no plan exists |
+
+The supervisor runs other listed commands separately. Review them for
+duplicates yourself. To switch from legacy Make, move required steps into
+`verification`, add e.g. `"protect": ["Makefile", "rules.mk", "ci/check"]`
+for actual dependencies and remove **all** full Make entries from both
+`checks` and `final_checks`. Text alone triggers no Make input discovery.
+Review investigation checks separately. Run doctor again before delegation.
+Move unconditional QA instructions out of both guidance fields because
+they remain additive in all modes. Investigation and inspection omit
+verification even with approved investigation checks.
+See [validation](validation.md) for ownership and review.
 
 ## Native permissions and migration
 
@@ -103,8 +141,8 @@ select a different account, model or provider.
    instructions, environment files and headless approvals.
 4. Prepare separate reviewed v1 user and v2 project copies without retired
    routes. Remove obsolete language, grant, formatter and QA server fields.
-   Replace shell bans or receipt instructions with project formatting,
-   lint and QA guidance. Reassess the actual checkout identity if it moved.
+   Move formatting, lint and QA from general guidance to
+   [verification](#validation-compatibility). Reassess the actual checkout identity if it moved.
    A prior temporary checkout needs its own identity.
 5. In a disposable account run doctor and compare direct and supervised
    behavior with the same root and native configuration. Check allowed
@@ -161,6 +199,6 @@ adds rules to make a command succeed.
 ## Where to put recurring decisions
 
 Use user guidance for recurring engineering habits, project guidance for
-tool commands and conventions, and the brief for the current behavior and
+conventions, verification for development checks and the brief for the current behavior and
 acceptance cases. Reference exact facts in a correction. Keep operator
 progress preferences in Codex instructions. See the [prompt cookbook](prompts.md).

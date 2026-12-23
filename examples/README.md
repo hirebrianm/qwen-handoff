@@ -54,13 +54,15 @@ start with these validation fields.
 
 ```json
 {
-  "checks": [["/usr/bin/make", "qa"]],
+  "verification": "Use the approved formatter on affected files. Run /usr/bin/make qa after the last edit.",
+  "protect": ["Makefile"],
+  "checks": [],
   "final_checks": []
 }
 ```
 
-If your Makefile invokes a separate script, add its exact path to
-`protect`, for example `"protect": ["ci/check"]`. Include ignored validation
+Text alone does not trigger Make input discovery. If your Makefile invokes a separate script, add its exact path to
+`protect`, for example `"protect": ["Makefile", "ci/check"]`. Include ignored validation
 inputs. Leave ordinary development files and disposable caches out of
 this list. See [validation integrity](../docs/validation.md).
 
@@ -79,7 +81,11 @@ follow the last part per invocation. A repair repeats them and an earlier failur
 ## Without Make
 
 For a separate copy of just the two Python files, omit the Makefile
-before the initial commit. Assess again and use the following fields
+before the initial commit. Assess again. To have Qwen run the checks, add
+`"verification": "Run ruff check . and python3 -B -m unittest discover. Report both outcomes."`
+to that private profile after verifying both tools.
+
+For a supervisor-only alternative, omit the text and use these fields
 with the verified version and identity. Substitute real, reviewed
 absolute programs. Test these vectors yourself. No shell expansion occurs.
 
@@ -95,5 +101,5 @@ absolute programs. Test these vectors yourself. No shell expansion occurs.
 
 This plan checks style on every part and runs tests at the end. Move tests
 to `checks` for every part. The supervisor runs these commands directly.
-Generic plans do not match developer Make events. Review the code and
+This suppresses inherited verification. Review the code and
 diagnostics independently.

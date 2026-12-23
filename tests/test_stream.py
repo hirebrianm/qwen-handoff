@@ -491,7 +491,7 @@ class CompletionDefectTest(TelemetryFixture):
         self.assertEqual(batch.state["checks_passed"], 0)
         self.assertFalse(batch.state.get("qa_passed"))
 
-    def test_only_main_session_can_supply_the_command_and_completion(self):
+    def test_only_main_session_can_supply_completion(self):
         use = dict(
             type="assistant",
             message={
@@ -513,11 +513,12 @@ class CompletionDefectTest(TelemetryFixture):
                 {"session_id": "other"},
                 {"parent_tool_use_id": "child", "session_id": "other"},
             ):
+                if index in (1, 2) and "parent_tool_use_id" in change:
+                    # Valid child tool activity is separate from main-session completion.
+                    continue
                 lines = list(map(self.line, complete))
                 lines[index] = json.dumps(dict(complete[index], **change))
-                _, exc, out = self.run_batch(
-                    self.worker(lines), self.batch_args(investigate=False, qa=["make", "qa"])
-                )
+                _, exc, out = self.run_batch(self.worker(lines), self.batch_args(investigate=False))
                 self.assertIsNotNone(exc)
                 self.assertNotIn('"event": "review"', out.getvalue())
         self.refuse(
@@ -552,7 +553,7 @@ class CompletionDefectTest(TelemetryFixture):
         _, error, _ = self.run_batch(self.worker(lines), self.batch_args())
         self.assertIsNone(error)
 
-    def test_tool_slots_and_partial_starts_across_qa(self):
+    def test_tool_slots_and_partial_starts(self):
         # Native partial starts precede the complete message. Only the
         # latter supplies arguments. Forwarded text and tool data are opaque.
         edit = dict(type="tool_use", id="w", name="edit", input=dict(file_path="x"))
@@ -573,14 +574,11 @@ class CompletionDefectTest(TelemetryFixture):
 
         def check(records, accepted=False):
             lines = [json.dumps({"session_id": self.session, **m}) + "\n" for m in [*records, completion()]]
-            batch, exc, out = self.run_batch(
-                self.worker(lines), self.batch_args(investigate=False, qa=["make", "qa"])
-            )
+            batch, exc, out = self.run_batch(self.worker(lines), self.batch_args(investigate=False))
             self.assertNotIn("permission_issue", batch.state)
             if accepted:
                 self.assertIsNone(exc)
-                self.assertEqual(batch.state["developer_qa_runs"], 1)
-                self.assertEqual(batch.state["qa_evidence"], "command_only")
+                self.assertEqual(batch.state["qa_evidence"], "none")
             else:
                 self.assertIsNotNone(exc)
                 self.assertNotIn('"event": "review"', out.getvalue())
@@ -612,21 +610,14 @@ class CompletionDefectTest(TelemetryFixture):
             dict(start(edit), type="other"),
             dict(start(edit), event=dict(content_block=edit)),
             dict(start(edit), event=dict(type="content_block_start", content_block=[edit])),
-            start(edit),
             dict(type="assistant", message=dict(content=[dict(edit, id="")])),
         ):
             with self.subTest(record=record):
                 check([*qa, record])
-        check([start(edit), *qa, use(edit), close("w")])
-        check([use(edit), start(shell), close("w"), *qa])
-        check([use(shell), start(edit), close("q"), use(edit), close("w")])
-        check([start(edit), use(edit, parent_tool_use_id="p"), close("w", parent_tool_use_id="p"), *qa])
-        check([start(edit), use(dict(edit, name="read_file")), close("w"), *qa])
-        reader = dict(shell, name="read_file", input={})
-        check([start(reader), *qa])
-        check([dict(start(reader), parent_tool_use_id="child"), *qa])
-        check([*qa, start(edit), use(dict(edit, name="read_file")), close("w")])
-        check([start(reader), close("q"), *qa])
+        # Neither partial starts nor overlapping calls certify or invalidate a report.
+        check([start(edit), *qa, use(edit), close("w")], accepted=True)
+        check([use(edit), start(shell), close("w"), *qa], accepted=True)
+        check([use(shell), start(edit), close("q"), use(edit), close("w")], accepted=True)
         check([use(shell), close("q", session_id="foreign")])
         for records, index, slot in (
             ([start(shell), *qa], 0, "event"),
@@ -635,10 +626,6 @@ class CompletionDefectTest(TelemetryFixture):
         ):
             records[index][slot]["session_id"] = "other"
             check(records)
-        check([start(edit), close("w"), *qa])
-        check([start(edit), start(edit), use(edit), close("w"), *qa])
-        check([use(edit), close("w"), use(edit), close("w"), *qa])
-        check([use(edit), use(dict(edit, id="b")), close("b"), *qa, close("w")])
         check([use(edit), use(dict(edit, id="b")), close("b"), close("w"), *qa], accepted=True)
         check([start(edit), use(edit), close("w"), start(shell), *qa], accepted=True)
         check(
@@ -651,6 +638,33 @@ class CompletionDefectTest(TelemetryFixture):
                 dict(type="stream_event", event=dict(type="tool_progress", content=edit)),
             ],
             accepted=True,
+        )
+
+    def test_structured_output_must_be_alone_in_a_complete_main_tool_turn(self):
+        report = dict(type="tool_use", id="r", name="structured_output", input={})
+        edit = dict(type="tool_use", id="e", name="edit", input={"text": "structured_output"})
+        shell = dict(type="tool_use", id="s", name="run_shell_command", input={"command": "echo Skipped"})
+        text = dict(type="text", text=json.dumps([report, edit]))
+
+        def turn(*blocks, **fields):
+            return self.line(dict(type="assistant", message=dict(content=blocks), **fields))
+
+        for actions in ([edit, report], [report, shell], [edit, text, report, shell]):
+            # Even an invalid first report followed by a separate retry cannot undo a skipped call.
+            self.refuse([turn(*actions), turn(report), self.line(completion())], "separate turn")
+        lines = [
+            self.line(
+                dict(type="stream_event", event=dict(type="content_block_start", content_block=report))
+            ),
+            turn(edit, text, shell),
+            turn(edit, report, parent_tool_use_id="child"),
+            turn(text, report),
+            self.line(completion()),
+        ]
+        batch, exc, _ = self.run_batch(self.worker(lines), self.batch_args())
+        self.assertIsNone(exc)
+        self.assertEqual(
+            batch.state["tool_requests"], {"edit": 1, "structured_output": 1, "run_shell_command": 1}
         )
 
     def test_ambiguous_completion_records(self):

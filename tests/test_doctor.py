@@ -96,12 +96,24 @@ class DoctorTest(unittest.TestCase):
         self.assertIn("warn: review guidance", output)
         self.assertNotIn("Keep this private", output)
 
-    def test_profile_fast_requires_full(self):
+    def test_verification_source_and_legacy_migration(self):
         make = str(self.write_launcher(self.tools / "make"))
-        self.profile(checks=[[make, "qa-fast"]])
-        self.assertIn("needs make qa", self.invoke("--profile", "demo", code=1))
-        self.profile(checks=[[make, "qa-fast"]], final_checks=[[make, "qa"]])
-        self.assertIn("make qa-fast", self.invoke("--profile", "demo", code=0))
+        user = self.config / "user.json"
+        user.write_text(json.dumps(dict(version=1, verification=GUIDANCE)))
+        user.chmod(0o600)
+        for fields, expected in (
+            (dict(checks=[], final_checks=[]), "Qwen uses user verification"),
+            (dict(checks=[[make, "qa-fast"]]), "supervisor-only"),
+            (dict(verification=GUIDANCE), "Qwen uses project verification"),
+            (dict(verification=GUIDANCE, final_checks=[[make, "qa"]]), "remove full Make QA"),
+        ):
+            self.profile(**fields)
+            output = self.invoke("--profile", "demo", code=0)
+            self.assertIn(expected, output)
+            self.assertNotIn(GUIDANCE, output)
+            if "remove" in expected:
+                self.assertIn("Qwen owns the legacy", output)
+                self.assertIn("protect", output)
         self.assertFalse((self.repo / "unexpected-launch").exists())
 
     def test_profile_success_is_readonly_and_secret_free(self):
@@ -137,7 +149,7 @@ class DoctorTest(unittest.TestCase):
         output = self.invoke("--model", "synthetic", code=0)
         self.assertIn("ok: model supplied", output.splitlines())
         self.assertIn("ok: launcher resolves", output.splitlines())
-        self.assertIn("warn: no validation commands configured", output.splitlines())
+        self.assertIn("approved plan in the assignment", output)
 
     # -- refusals -------------------------------------------------------------
 

@@ -57,30 +57,3 @@ class EnvironmentTest(unittest.TestCase):
             )
             result["HOME"] = "mutated"
             self.assertEqual(validation.environment()["HOME"], "/h")
-
-    def test_known_make_flags_and_safe_assignments(self):
-        for key in ("MAKEFLAGS", "GNUMAKEFLAGS"):
-            for value in (
-                "-n",
-                "-sn",
-                "-nj2",
-                "-i",
-                "ki",
-                "-q",
-                "-t",
-                "--touch",
-                "--ignore-errors",
-                "--just-print",
-                "--recon",
-                "--dry-run",
-                "--question",
-                "-j2 -n",
-            ):
-                with (
-                    mock.patch.dict(os.environ, {key: value}, clear=True),
-                    self.assertRaisesRegex(ValueError, key),
-                ):
-                    validation.check_make_flags()
-            for value in ("-j2", "-k", "--no-print-directory", "MODE=nitq", "-- NAME=-n"):
-                with mock.patch.dict(os.environ, {key: value}, clear=True):
-                    validation.check_make_flags()

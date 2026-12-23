@@ -133,13 +133,14 @@ no extra final command. Do not reuse it after moving or replacing the checkout.
 ```sh
 command -v make
 python3 -I -B - <<'PY'
-import json, pathlib, shutil
+import json, pathlib, shlex, shutil
 cfg = pathlib.Path.home() / ".config/qwen-handoff"
 profile = json.loads((cfg / "lab-report.json").read_text())["profile"]
 make = shutil.which("make")
 if not make or not pathlib.Path(make).is_absolute():
     raise SystemExit("Review the absolute path to make first")
-profile.update(checks=[[make, "qa"]], final_checks=[],
+profile.update(verification=f"Run {shlex.quote(make)} qa at the checkout root.",
+               protect=["Makefile"], checks=[], final_checks=[],
                guidance="Keep greet public and preserve punctuation.")
 with (cfg / "projects/lab.json").open("x") as f:
     json.dump(profile, f, indent=2)
@@ -149,6 +150,9 @@ python3 -I -B "$S/doctor.py" --profile lab
 make qa
 ```
 
+Doctor should identify project verification. To change checks later,
+edit only that private string. Review `protect` if dependencies change.
+The next invocation reads the updated text without a rebuild.
 Doctor checks prerequisites without launching the model. Confirm the
 [native permissions](configuration.md#client-environment) for editing and
 the exact QA command before delegation. Stop on a permission refusal.
@@ -191,7 +195,7 @@ the failing exercise and bound each launch in seconds. A new
 overall deadline.
 
 ```sh
-printf '%s\n' 'Edit only test_greeting.py. Change only Hello to Welcome. Run full QA. Leave the test failing and report blocked if a source edit would be required.' > "$CFG/test.md"
+printf '%s\n' 'Edit only test_greeting.py. Change only Hello to Welcome. Leave the test failing and report blocked if a source edit would be required.' > "$CFG/test.md"
 rc=0
 python3 -I -B "$S/run.py" "$CFG/test.md" --profile lab --unit greeting --item 2 --total 2 \
   --repairs 0 --limit 240 || rc=$?
@@ -209,15 +213,16 @@ test and unchanged implementation. Investigate any unrelated failure.
 
 ```sh
 printf '%s\n' 'Test now expects Welcome, Sam! Actual result is Hello, Sam! Preserve the test.' > "$CFG/facts.md"
-printf '%s\n' 'In greeting.py change only Hello to Welcome with native edit. Do not add lines. Run full QA.' > "$CFG/fix.md"
+printf '%s\n' 'In greeting.py change only Hello to Welcome with native edit. Do not add lines.' > "$CFG/fix.md"
 python3 -I -B "$S/run.py" "$CFG/fix.md" --profile lab --unit greeting --item 2 --total 2 \
   --kind correction --context-file "$CFG/facts.md" --limit 240
 ```
 
 ## 12. Check the evidence
 
-Expect `review` with `qa_evidence=command_only`. The private pass record
-should say `developer_command_succeeded` with no supervisor rerun.
+Expect `review` with `summary_source=qwen`, `qa_evidence=none` and a
+`worker_reported_ready` pass. No supervisor rerun is scheduled.
+Qwen can report success inaccurately.
 Check the actual lint and test output and [Make safeguards](validation.md)
 before accepting the result. A command report alone cannot prove execution.
 If a worker damages unrelated work, stop and [review the original](diagnostics.md)

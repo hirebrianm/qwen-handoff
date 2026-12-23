@@ -70,10 +70,11 @@ dependency yourself before authorizing anything.
 5. Review [native permissions](configuration.md#native-permissions-and-migration). The
    runner never discovers profiles automatically and a model is required.
 
-In a project profile, `checks` and `final_checks` are arrays of argv arrays
-whose first element must be an absolute normalized path. Placeholders below
-stand in for values you must read from your own assessment report and
-verified tool locations. Keep secrets out of profiles and guidance.
+Put recurring developer commands in [verification](configuration.md#validation-compatibility).
+Move unconditional QA out of guidance, which reaches investigations.
+Use `checks` and `final_checks` for separate supervisor commands with
+absolute normalized executables. Existing full Make entries retain
+developer ownership and take priority over the text. Keep secrets out.
 
 ### Consumer Make workflow
 
@@ -98,7 +99,7 @@ qa: qa-fast
 	python3 -B -m unittest discover -s tests
 ```
 
-For GNU Make, add the [parse-time guard](validation.md) to reject unsafe modes for explicit QA.
+For GNU Make, you can add the [parse-time guard](validation.md) to reject unsafe modes for explicit QA.
 The [runnable examples](../examples/README.md) add formatting checks
 and separate fix targets. Run tools in an external environment on PATH.
 Use the verified identity and model as in the Python profile below.
@@ -107,14 +108,15 @@ part, including the last. Substitute the verified absolute Make path.
 
 ```json
 {
-  "checks": [["/usr/bin/make", "qa"]],
+  "verification": "Run /usr/bin/make qa at the checkout root after your last change.",
+  "protect": ["Makefile"],
+  "checks": [],
   "final_checks": []
 }
 ```
 
-The Makefile and literal includes are covered. If QA delegates to a
-script such as `ci/check`, add `"protect": ["ci/check"]` to the project
-object. Include any ignored inputs that determine acceptance.
+Text alone cannot discover Make inputs. Protect literal includes too. If QA delegates to a
+script such as `ci/check`, add that path to the same `protect` array. Include any ignored inputs that determine acceptance.
 See [validation integrity](validation.md).
 
 Use `final_checks` only for extra commands that should run at the end
@@ -123,7 +125,8 @@ For a multi-item session ask Codex to run final
 QA and build once after the last item. Put optional fast feedback in the
 brief. See [validation alternatives](validation.md#fast-feedback-and-write-boundaries).
 
-Without Make, approve equivalent argument lists for the supervisor to run.
+Without Make, use equivalent developer instructions. For a supervisor-only
+plan instead, approve argument lists such as these.
 Replace the examples with actual project commands. Protect additional
 scripts and configuration explicitly.
 
@@ -139,7 +142,7 @@ scripts and configuration explicitly.
 
 ### Project guidance and commands
 
-Use project guidance for the formatter command and when to run it.
+Use verification for the formatter command and when to run it.
 A Go project is onboarded exactly like any other project. Record the verified
 identity, read the project's own guidance (the `AGENTS.md`, `CLAUDE.md`,
 `GEMINI.md` or `README.md` files the assessment reports) and approve concrete
@@ -168,7 +171,7 @@ the interpreter, arguments and tests before creating a private profile.
     "git_ino": 123
   },
   "model": "<APPROVED_MODEL_NAME>",
-  "final_checks": [["/example/bin/python3", "-B", "-m", "unittest", "discover", "-s", "tests"]]
+  "verification": "Run /example/bin/python3 -B -m unittest discover -s tests and review failures."
 }
 ```
 

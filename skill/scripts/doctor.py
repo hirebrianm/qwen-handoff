@@ -1,6 +1,6 @@
 """Read-only preflight for a handoff checkout: python3 -I -B skill/scripts/doctor.py
 [--profile NAME] [--model ID] [--launcher PATH] inside a trusted checkout. Exits nonzero
-on missing requirements or a bad profile; absent validation commands are warnings only.
+on missing requirements or a bad profile. Verification instructions are never executed.
 """
 
 import argparse
@@ -89,8 +89,27 @@ def preflight(profile=None, model=None, launcher=None):
         "Qwen resolves native settings from the checkout root. Verify account, endpoint, hooks and access",
     )
     commands = [*loaded.get("checks", []), *loaded.get("final_checks", [])]
+    try:
+        legacy, text = validation.developer_plan(commands, loaded)
+    except ValueError as exc:
+        yield "fail", str(exc)
+        return
+    if legacy:
+        yield "ok", "Qwen owns the legacy full Make command on every development attempt"
+        if loaded.get("verification_source") == "project":
+            yield (
+                "warn",
+                "project verification is inactive. To use it, remove full Make QA from checks and final_checks and review protect",
+            )
+    elif text:
+        yield "ok", f"Qwen uses {loaded['verification_source']} verification for development"
+    elif commands:
+        yield "ok", "supervisor-only plan. No inherited worker verification"
+    else:
+        yield "warn", "no configured verification. Give Qwen an approved plan in the assignment"
+    if any(command != legacy for command in commands):
+        yield "ok", "the supervisor runs remaining commands after a ready report"
     if not commands:
-        yield "warn", "no validation commands configured"
         return
     for number, command in enumerate(commands, 1):
         try:
@@ -100,12 +119,6 @@ def preflight(profile=None, model=None, launcher=None):
             break
     else:
         yield "ok", "all configured validation executables resolve"
-        try:
-            _, fast = validation.developer_plan(commands)
-            if fast:
-                yield "ok", "make qa-fast is an extra supervisor check after developer QA on implementation"
-        except ValueError as exc:
-            yield "fail", str(exc)
 
 
 def main(argv=None):

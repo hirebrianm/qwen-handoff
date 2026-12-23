@@ -10,7 +10,7 @@ development cycle while using as little of my Codex allowance as possible.
 
 In my setup, Codex breaks the plan into small, testable assignments. Qwen Code
 uses a local model to write the code, run the project's checks and fix issues.
-Handoff records what the client reports about the command. Codex then reviews the
+Handoff delivers Qwen's report. Codex then reviews the
 diff against the design and decides whether to accept the change or send it
 back for another pass.
 
@@ -36,30 +36,42 @@ Upgrading from RC5? Review the [approval and investigation changes](docs/release
   a coherent change, waits for the result and reviews the diff.
 - **Qwen Code** uses its native search, edit and shell tools. Its configuration
   controls approvals. An investigation requests findings and can still write.
-- **Your project** defines formatting, lint and tests. With a Make QA plan,
-  Qwen runs the approved command after its last edit, fixes failures and
-  reruns QA. If lint is separate, Qwen runs it before QA even when you
-  request an extra supervisor lint run. See the [example Makefiles](examples/README.md).
-- **Handoff** observes the native command and result without repeating QA.
-  It reports recognized refusals and unavailable core tools immediately
-  and stops. Codex relays them to you. Routine progress can group related
-  items, including overnight work. No Handoff tool server or file grants
-  are needed.
+- **Your project** defines formatting, lint and tests. Qwen runs the
+  approved checks, reads the results, fixes in-scope failures and repeats
+  verification after its last change.
+- **Handoff** delivers the brief and Qwen's report, tracks changes and
+  runs only separately approved supervisor checks. It stops on recognized
+  refusals or unavailable tools. Codex relays these promptly.
 
-Stay in the selected checkout. Review [permissions and migration](docs/configuration.md#native-permissions-and-migration)
-and back up valuable work first. If several Make programs are installed,
-check the [command Qwen should use](docs/validation.md#running-an-approved-plan).
+## Change verification without reinstalling
 
-Handoff monitors tracked and nonignored files. For Make plans it checks
-entry points and simple literal includes for changes. Add other [validation inputs](docs/validation.md)
-to `protect`, including ignored files that determine whether QA passes.
-Ordinary ignored build output can stay in the project.
+When using a profile, put recurring development instructions in
+`~/.config/qwen-handoff/user.json`. For example, a Make user could add
+this field while preserving other settings.
 
-A fresh native Make QA success can yield `qa_evidence=command_only` at
-review. Wait for edits to finish before QA. Conflicting tool identities
-and recognizable cancellations prevent credit. A dry run can look identical.
-Check the project's execution safeguards and actual
-test evidence before acceptance. See [what the result means](docs/validation.md).
+```json
+{
+  "version": 1,
+  "verification": "Use the approved formatter on affected files. If lint is separate from QA, run the project's lint command first. Run make qa from the checkout root."
+}
+```
+
+Override the whole block for another project by adding
+`"verification": "Run npm run lint, then npm test. Report the outcome of each."`
+to its existing private v2 profile. The next launch reads the edit.
+Handoff passes this trusted text to Qwen without executing it. Keep
+unconditional QA out of general guidance, which also reaches investigations.
+
+Existing full Make entries take priority. Supervisor-only lists suppress
+the common default. Check the [selection rules and migration](docs/configuration.md#validation-compatibility)
+before switching. Text alone cannot identify Make inputs, so preserve
+relevant files with `protect`. Without a profile, state the approved
+plan in the assignment. See [examples](examples/README.md).
+
+A worker can report success inaccurately. Review the diff and actual
+project evidence before acceptance. Send the completion report in its
+own turn because the client can skip other calls alongside it.
+See [what review means](docs/validation.md).
 
 Keep your working local or hosted Qwen setup only after reviewing its
 endpoint, data handling, hooks and instructions. Private Handoff routing
@@ -73,10 +85,10 @@ flowchart TD
   S --> Q[Qwen Code]
   Q <--> M[Local or hosted model]
   Q -->|Native tools| P[Consumer project]
-  Q -->|Native make qa| V[Project QA]
+  Q -->|Approved checks| V[Project QA]
   P --> V
   V -->|Diagnostics| Q
-  Q -->|Command evidence| S
+  Q -->|Worker report| S
   S -->|Review or blocker| C
   C -->|Acceptance decision| H
 ```
@@ -97,11 +109,9 @@ flowchart TD
    Name an existing profile when applicable. Review the proposed scope
    and commands. Start with a passive assessment, then authorize
    one small implementation. [Copy a prompt](docs/prompts.md).
-4. Require fresh full developer QA for approved Make QA plans. Put full QA
-   in [per-part checks](docs/validation.md#running-an-approved-plan) so the
-   worker runs it after every part. Codex can run one final QA and build
-   at the end of the session. With other build systems
-   the supervisor runs the approved command list. Inspect the entire diff and
+4. Confirm the [verification plan](docs/validation.md#running-an-approved-plan)
+   for each development attempt. Codex can run one final QA and build
+   at the end of the session. Inspect the entire diff and
    warnings. Passing checks alone cannot establish correctness or
    preservation. Request a focused correction or [review recovery options](docs/diagnostics.md).
 

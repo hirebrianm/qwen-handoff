@@ -20,8 +20,7 @@ Local routing for Qwen does not control Codex, client telemetry or network
 access by trusted project programs. Review each separately.
 
 **Do I need a particular language, Make or new tooling?** No consumer
-language is required. Keep your existing checks. Use approved command
-vectors for [non-Make projects](../examples/README.md#without-make).
+language is required. Keep your existing checks. Use approved verification instructions for [non-Make projects](../examples/README.md#without-make).
 A repeatable Make interface gives developers, workers and CI the same
 entry points and supports native developer QA.
 
@@ -33,9 +32,10 @@ boundaries. Use a separate environment for sensitive work.
 [independent backups](diagnostics.md) before delegating. Read the whole
 diff and inspect new files even after passing QA.
 
-**Who verifies the work?** On Make QA plans Qwen runs full QA and fixes failures.
-For non-Make plans the supervisor runs the approved command list.
-Handoff reports command evidence only. Review project evidence that tests ran. Codex reviews the diff and may run a
+**Who verifies the work?** Qwen runs the approved verification plan and fixes
+in-scope failures. Handoff delivers the worker's report and runs only
+explicit supervisor checks. Review actual project evidence independently.
+Codex reviews the diff and may run a
 single final QA and build for the session. See [validation](validation.md).
 
 **Will an investigation prevent writes?** No. It asks Qwen for findings

@@ -30,7 +30,9 @@ Copyright 2026 Brian McGowan
    acceptance. Record which evidence carries over and why. If behavior or
    the client environment changed, obtain separate authorization for
    affected live trials. Check [client compatibility](diagnostics.md), native
-   edits, Make and non-Make QA, cancellation and cleanup.
+   edits, Make and non-Make QA, cancellation and cleanup. Verify profile
+   edits on relaunch, separate completion turns and accurate attribution
+   even when a scripted worker reports success without executing checks.
 5. Generate and compare the archives below. Check the tracked inventory,
    extract to an empty directory and run `make build` and
    `python3 -I -B install.py --version`. Install from the extracted copy.
@@ -40,8 +42,10 @@ Copyright 2026 Brian McGowan
    disposable home. Check the expected failure, correction and review.
    Exercise native permission refusal and distinguish it from a failed
    test. Compare real recipe counts with dry-run and ignored-error
-   controls, including project environment overrides. Confirm the client
-   result stays command-only. Check for duplicate full Make QA. Review external provider links
+   controls, including project environment overrides. Confirm an inaccurate
+   ready report stays attributed to Qwen. Test combined action and report
+   interruption and separate turns. Check for duplicate full Make QA.
+   Review external provider links
    and avoid claims of untested hosted compatibility.
 7. Before tagging, verify the authoritative pipeline and public mirror
    checks for the exact candidate commit. Push only to GitLab and allow

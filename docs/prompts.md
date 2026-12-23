@@ -2,7 +2,7 @@
 
 Use these prompts in Codex after selecting $qwen-handoff. Supply the specific task and paths first.
 Codex plans and reviews while Qwen implements.
-The supervisor observes native Make QA results, runs any extra checks and tracks deadlines.
+The supervisor delivers Qwen's report, runs approved extras and tracks deadlines.
 Only Codex or the operator can coordinate sessions, check available allowance
 and arrange optional notifications. The supervisor enforces a supplied
 batch limit. It has no subscription monitor, scheduler or notification service.
@@ -17,8 +17,8 @@ the current checkout, wait on the existing worker and relay native refusals
 immediately. Never retry a refusal or change client permissions for me.
 For open-ended work let Codex compute the remaining time before each launch
 and keep a private checkpoint. Handoff enforces the batch limit it receives.
-Require Qwen to run full Make QA after edits and Codex to review the diff.
-The supervisor runs non-Make checks.
+Require Qwen to follow the approved verification plan after edits and
+Codex to review the diff. Reserve separate supervisor checks for extras.
 
 ## 1. Verify the installed skill
 
@@ -37,7 +37,8 @@ The supervisor runs non-Make checks.
 ## 3. Propose a private checkout-specific profile
 
 > Propose a private profile for this checkout.
-> Use the assessed identity in a v2 profile with per-part QA. Review native permissions before approval.
+> Use the assessed identity in a v2 profile with development `verification` instructions.
+> Review native permissions before approval.
 > Keep the profile private and outside the checkout.
 > Ask before writing it.
 
@@ -73,7 +74,7 @@ The supervisor runs non-Make checks.
 
 > A prior change was rejected.
 > Use --kind correction with the same item. Supply the failing case, verified facts and exact missing fix.
-> Include fresh full Make QA evidence.
+> Report what ran, outcomes, warnings and unfinished work. Send the report alone.
 
 ## 9. Investigate a question
 
@@ -122,7 +123,7 @@ client or operating system. Relay permission issues immediately.
 
 > Review the completed change independently.
 > Verify the diff, the test coverage and the QA evidence. Distinguish
-> successful command observation from actual project check execution.
+> worker claims from actual project check execution.
 > Report pass or fail with specifics.
 > Do not fix issues yourself unless asked.
 

@@ -79,6 +79,22 @@ class ProfileTest(unittest.TestCase):
         data.update(overrides)
         return data
 
+    def test_verification_is_plain_text_and_project_replaces_common(self):
+        common = "verify ${TOOL}  {files}\\n次"
+        self.write_user({"version": 1, "verification": common})
+        self.assertEqual(config.load_profile("demo")["verification"], common)
+        self.write_project("demo", self.project(verification="local"))
+        profile = config.load_profile("demo")
+        self.assertEqual((profile["verification"], profile["verification_source"]), ("local", "project"))
+
+    def test_invalid_verification_at_either_layer_is_rejected_before_merge(self):
+        for value in (None, 0, [], {}, False, "  ", "x\x00y", "\ud800", "x" * 65536):
+            for user in (True, False):
+                self.write_user(dict(version=1, verification=value if user else "valid"))
+                self.write_project("demo", self.project(verification="override" if user else value))
+                with self.subTest(user=user, kind=type(value)), self.assertRaises(ValueError):
+                    config.load_profile("demo")
+
     def test_valid_merge(self):
         self.write_user(
             {

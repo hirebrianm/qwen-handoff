@@ -56,19 +56,26 @@ Do not add project hooks or schedule reminders.
 ## Delegate one behavior
 
 Give Qwen a short private brief with the goal, relevant paths and facts,
-acceptance cases, exclusions, formatting command and checks. Include a
+acceptance cases and exclusions. Include a
 regression and affected docs when applicable. Let Qwen use its native tools.
 Keep credentials, private evidence and unrelated history out of the brief.
 
-For Make projects, confirm `make qa` includes project linting and tests. If
-lint is separate, ask Qwen to run it before full QA. An extra supervisor
-lint run requires operator approval and leaves that duty in place. Require Qwen
-to fix in-scope failures and wait for all writes to finish before full QA
-on every part and attempt, including repairs and recoveries. Repeat full QA
-after any further change. A quick check cannot substitute. A counted
-request can be cancelled before execution. Check the terminal outcome.
-For test-only work, report blocked if passing requires an unapproved change.
-For other projects agree on equivalent commands for the supervisor.
+Review the effective verification plan in doctor. With a named profile,
+use private `verification` instructions for recurring formatting, lint and
+full QA. Project text replaces user text. Existing exact Make QA entries
+win and belong to Qwen. Supervisor-only plans suppress inherited verification.
+Keep unconditional checks out of additive guidance. Without a profile put
+the approved plan in the assignment. Avoid duplicating configured instructions.
+Protect relied-on validation files explicitly when using text alone.
+
+Require Qwen to finish edits, run the approved checks in the foreground,
+read results and repeat verification after in-scope fixes on every part
+and attempt. Quick checks cannot replace full QA. Respect test-only scope.
+Require a blocked report for missing plans or skipped, unavailable,
+cancelled or failing checks. Wait for the last tool result and send
+`structured_output` alone in a separate turn. A combined handoff requires
+attention because Qwen Code can skip a sibling action.
+
 Extra checks follow each ready part, with final extras on the last part.
 Failure skips later commands. Repairs repeat the applicable list.
 
@@ -110,10 +117,10 @@ a second worker after a host yield.
   with the same item and verified facts via a private `--context-file`.
   Do not repeat a failing strategy or replay transcripts.
 - On `review`, inspect the complete diff, new files, warnings, test quality,
-  behavior and unrelated work. Read `qa_evidence`. Treat `command_only`
-  as a native command report, `checks_only` as supervisor exits and `none`
-  as no scheduled validation. Verify project safeguards and actual test
-  evidence before acceptance. Dry runs can look identical. Avoid
+  behavior and unrelated work. Treat the summary as Qwen's claim. It can
+  be inaccurate. Read actual test evidence before acceptance. In
+  `qa_evidence`, `checks_only` covers only supervisor exits and `none` means
+  no supervisor checks. Neither verifies what Qwen ran. Avoid
   replaying logs or running another QA or build for each item or commit.
   Return defects to Qwen with a focused correction and fresh developer QA.
   Commit only with authorization. Never publish automatically.

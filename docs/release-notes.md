@@ -10,9 +10,12 @@ writes and commands without prompting, including during investigations.
   homes. Back up RC5 and [review the migration](configuration.md#native-permissions-and-migration)
   before changing a selected profile or launcher. Verify the native account,
   endpoint, global instructions, hooks and permission decisions explicitly.
-- A native Make result is now `qa_evidence=command_only`. Retire readers
-  of `qa_passed` and `passed`. See [CLI outcomes](cli.md#outcomes).
-  Keep project execution evidence separate from acceptance.
+- Edit [verification](configuration.md#validation-compatibility) in the
+  existing private files. Project text replaces the user default. Keep
+  unconditional checks out of guidance. Standalone briefs can supply a plan.
+- Handoff delivers Qwen's report without certifying worker QA. Retire
+  readers of native command credit and counters. See [CLI outcomes](cli.md#outcomes).
+  Combining an action with a report interrupts the handoff.
 - Retired `--read-only` and `--validate-read-only` commands fail before
   launch. Use `--investigate` for a request for findings under normal
   native permissions. Add `--validate-investigation` for approved checks.
@@ -21,10 +24,11 @@ writes and commands without prompting, including during investigations.
   stops the batch without retry. Codex relays it immediately. The final
   record reports retained work. Routine updates can group related items.
   A running host is required to post chat messages.
-- With a Make QA plan Qwen runs full QA after the last edit on each
-  implementation attempt. A bare Make command must resolve to the configured
-  program on the launch PATH. Handoff runs non-Make plans and explicit extra
-  checks. Codex reviews changes and may run one final QA and build.
+- Legacy full Make entries still go to Qwen before any text default.
+  Supervisor-only plans suppress inherited verification. Other entries
+  remain separate checks. No fast-target ordering rule or ambient Make
+  flag policing remains. Preserve validation inputs with `protect` when
+  moving to text. Codex may run one final QA and build per session.
 
 ## Install or upgrade
 
@@ -37,7 +41,7 @@ running any project code.
 
 Keep your RC5 backup. Review existing guidance for the old QA server,
 shell bans and signed receipts. Move retired formatter settings into project
-guidance. The default client can load credentials, hooks and ancestor
+verification. The default client can load credentials, hooks and ancestor
 settings. Review [the client environment](configuration.md#client-environment)
 before the first assignment. A profile alone cannot grant shell access.
 
@@ -49,7 +53,7 @@ A real run and a dry run could return identical tool results. The
 Verify your own setup before unattended work. No live provider or model
 compatibility is certified.
 
-QA evidence depends on a trusted client and is unsigned. Handoff
+A worker can make an inaccurate claim. Handoff
 does not sandbox shell commands or restore overwritten files. Review
 the full diff, preserve existing work and verify any ignored inputs that
 affect validation. Test your provider and permissions in a disposable

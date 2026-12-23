@@ -25,7 +25,7 @@ MAX_FILE_BYTES = 64 * 1024
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
 IDENTITY_PATHS = ("root", "git_dir", "common_dir")
 IDENTITY_NUMBERS = ("dev", "ino", "git_dev", "git_ino")
-SHARED_FIELDS = ("model", "launcher", "artifact_root")
+SHARED_FIELDS = ("model", "launcher", "artifact_root", "verification")
 PROJECT_FIELDS = (
     "identity",
     "guidance",
@@ -234,6 +234,7 @@ def _identity(node, label):
 def _optional(value, label, where):
     return {
         "model": _string,
+        "verification": _string,
         "launcher": _abs_path,
         "artifact_root": _abs_path,
     }[where](value, label, where)
@@ -278,9 +279,7 @@ def _validate_user(node, label):
 def _validate_project(node, label):
     fields = _native_fields(node, label)
     if "formatter" in fields:
-        raise ValueError(
-            "retired formatter field: describe the project formatter in guidance and run it before QA"
-        )
+        raise ValueError("retired formatter field: describe the approved formatter in verification")
     if fields.keys() & {"read_files", "search_dirs"}:
         raise ValueError(
             "retired read_files/search_dirs limits: retain RC3 or review native permissions in a new profile"
@@ -341,7 +340,10 @@ def load_profile(name):
         raise _error(
             label, "file", "project profile is missing; create it with version 2 and an identity object"
         )
-    profile.update(_validate_project(_parse(project_data, label), label))
+    project = _validate_project(_parse(project_data, label), label)
+    profile.update(project)
+    if "verification" in profile:
+        profile["verification_source"] = "project" if "verification" in project else "user"
     return profile
 
 

@@ -5,7 +5,7 @@ governs delegated work in a consuming checkout and [docs/cli.md](docs/cli.md)
 is the operator-facing reference. Developing this project does not authorize
 delegation or live inference.
 
-- Keep the foreground supervisor, client retry evidence and native QA observation
+- Keep the foreground supervisor, client retry evidence and verification instructions
   small and distinct. Keep runtime files under `skill/`, the opt-in installer
   at the repository root, project guidance in private profiles and
   development tests outside it. Use Python 3.10+ and the standard library.
@@ -22,7 +22,7 @@ delegation or live inference.
   consistent.
 - Preserve authorization and pause boundaries, single-writer locking, Git
   identity checks, STOP, process cleanup, warning and guard thresholds,
-  native client decisions, full project QA, bounded corrections and independent acceptance. Check
+  native client decisions, developer-owned full QA, bounded corrections and independent acceptance. Check
   [safeguards](docs/safeguards.md) before changing policy. Never weaken tests
   or controls to get a pass.
 - Leave installed skills, launchers, clients, settings, permissions, inference

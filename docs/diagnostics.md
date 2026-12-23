@@ -9,7 +9,8 @@ python3 -I -B /path/to/skill/scripts/doctor.py --model MODEL_ID --launcher /abso
 
 The doctor uses read-only Git queries. It checks the checkout identity,
 HEAD, retired routing fields, model selection, launcher and any configured
-validation executables.
+validation executables. It identifies the active source of verification
+without checking programs mentioned only in text.
 It never invokes the client or validation commands.
 A missing plan produces a warning. Missing prerequisites, invalid external
 configuration or identity mismatches produce a nonzero exit.
@@ -82,10 +83,12 @@ example. Host sandbox approvals and client permissions remain separate.
 | Checkout mismatch | Verify the absolute path, branch and profile identity. Reassess the intended checkout. Never create a temporary worktree to bypass a configuration issue. |
 | Existing ancestor environment | Verify which provider and settings Qwen itself loads with a harmless probe. Keep shared files intact. |
 | Private routing retired | Stop and review [migration](configuration.md#native-permissions-and-migration) before selecting a native configuration. |
-| Command-only evidence | Check project safeguards, actual test output and effective Make flags. Never treat an exit code as proof. |
+| Combined completion and action | Qwen can skip the action. Inspect retained edits before an authorized recovery. Require the report in its own turn. |
+| Unexpected verification plan | Check doctor, remove redundant legacy entries when migrating and review instructions in both guidance fields. |
+| Worker claims success | Inspect actual evidence and project safeguards. A report alone cannot prove execution. |
 | Unexpected QA executable | Compare the approved absolute command with `command -v make` on the launch PATH. Use the command supplied in the brief. |
 | QA command denied | Check the native permission for the exact foreground command. Review the project before granting any additional access. |
-| Missing or stale QA | Check that the command ran alone from the project root after edits. Check the native error flag and any reported exit code. Repeat QA after any correction. |
+| Missing or stale QA | Check actual execution after edits against the approved plan. Repeat QA after any correction. |
 | Repeated formatting failure | Inspect the bytes, especially the final newline. Use the project's formatter on affected files, review changes and rerun QA. Stop a repeated loop. |
 | Successful QA but no structured completion | Preserve the changes. Verify client support for streamed JSON, partial messages and structured output. Request a focused recovery. |
 | Missing or frequent updates | Use `--item` and [group related events](../skill/SKILL.md#report-useful-progress). Keep routine phases private. |
