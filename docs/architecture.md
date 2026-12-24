@@ -111,6 +111,13 @@ notice, even with no output. A replayed disconnect suppresses that
 restart. Collapsing adjacent notices before this distinction is known
 shifts every later match. A numbered backoff may instead follow silent
 internal failures. It cannot cancel a subsequent ordinary disconnect.
+An exhausted transport retry can also emit one plain replay. Counting
+every pre-stream failure or skipping all of them shifts later matches
+in opposite directions. Track possible positions in the existing scan,
+merging equal positions after each request. Only a unique position can
+supply evidence. This avoids depending on a private retry budget or
+retaining output. With ambiguous failures the work per request can grow
+to the number of notices in the turn. No additional polling is needed.
 Exclude preserved work and earlier attempts even if their records arrive
 late. [Ambiguous evidence](safeguards.md) cannot confirm a stop.
 

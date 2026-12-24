@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Account for ordinary replays after pre-stream transport exhaustion
+  alongside silent retries. Keep duplicate telemetry from displacing
+  a pending completion and reject child API evidence.
+
 - Match retry notices in execution order for both two-attempt guards.
   A disconnect followed by an empty response and backoff no longer
   hides a later qualifying pair. A restart alone cannot borrow an early

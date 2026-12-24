@@ -89,13 +89,37 @@ The guards wait for further evidence. Two isolated single notices can
 therefore go undetected. A completely absent execution leaves no way
 to reconstruct its position from the other channel.
 
-Failed requests break the streak. Qwen Code 0.30.6 logs an API error
-before the failed request ending for pre-stream failures and after it
-for stream failures. The guards pair these records by execution ID.
-Silent retries occupy no position. A numbered backoff can follow
-exhausted internal retries or a rate-limited stream. Its plain restart
-adds no position. An ordinary stream interruption still has its own
-retry, even immediately after backoff.
+Failed requests break the streak. The following are the observable
+patterns for Qwen Code 0.30.6 when another attempt follows. The API and
+lifecycle records share an execution ID. A successful transport can
+still be abandoned by the client.
+
+| Path | Telemetry order | Retry notices |
+| --- | --- | --- |
+| Internal retry before opening a stream | API error, error ending | None |
+| Exhausted connection reset replay | Same as internal retry | One plain |
+| Rate limit before or during streaming | API error before or after error ending | Numbered, then plain restart |
+| Stream cut, server replay or stalled tool arguments | Error ending then API error, or interrupted ending alone | One, possibly preserving partial output |
+| Media reduction or reactive compaction | Failed request, possibly additional client work | One, sometimes after compression |
+| Invalid or empty response in the outer loop | Success ending, API response | Abandonment, then plain restart |
+| Output escalation and its nested invalid responses | Success ending, API response | One per retry |
+| Output continuation and its nested retries | Success ending, API response | One preserving output |
+
+Fallback, compression and preserved output interrupt qualifying evidence.
+A cancellation or terminal error alone supplies no abandonment. Auxiliary
+requests and incomplete records can prevent alignment.
+
+Error order alone cannot tell whether internal retries ran out. A
+pre-stream replay can own a bare notice but cannot own fresh output.
+The guards keep possible notice positions and use numbered backoff,
+stream failures and abandonment/restart pairs to narrow them. An ordinary
+stream interruption still has its own retry immediately after backoff.
+Ordinary notices omit both the internal retry budget and the escalation
+flag. Several bare replays can look exactly like silent failures followed
+by an empty abandonment and restart. A single escalation can also look
+like a replay. The guards prefer a complete pair to isolated notices
+within it. Competing positions can suppress detection even for a later
+pair until a tool turn restores alignment. This is best-effort evidence.
 
 For stream errors the guards use the client's default rate-limit codes
 429, 503, 1302 and 1305 before considering a statusless rate-limit,

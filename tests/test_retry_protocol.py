@@ -38,6 +38,12 @@ def attempt(action, number, reasoning):
         data = dict(reason="retry", preserveText=False, discardedToolCalls=0) | extra
         emit("system", subtype="retry", uuid=str(uuid.UUID(int=number * 10 + len(messages))), data=data)
 
+    if action in ("internal", "replay"):
+        error = {"event.name": "qwen-code.api_error", **api, "failure_reason": "network_error"}
+        if action == "replay":
+            retry()
+        return [start, error, end], messages
+
     if action == "partial":
         emit(
             "stream_event",
@@ -136,6 +142,79 @@ class RetryProtocolTest(unittest.TestCase):
             self.file.write_text(log)
         with patch("retry_guard.time.monotonic", return_value=time.monotonic() + 1):
             self.assertEqual(guard.confirmed(), expected is not None)
+
+    @staticmethod
+    def steps(actions, reasoning):
+        result = []
+        for i, action in enumerate(actions, 1):
+            records, messages = attempt(action, i, reasoning)
+            result.append((encode(records), messages))
+        return result
+
+    def check_prefix(self, prefix):
+        for reasoning, mode in product((False, True), ("ordered", "ahead", "buffered", "late")):
+            steps = self.steps((*prefix, "hit", "hit"), reasoning)
+            records, messages = steps.pop()
+            with self.subTest(prefix=prefix, reasoning=reasoning, mode=mode):
+                # Both hits on disk, only one abandoned. Then announce the
+                # second abandonment without waiting for another restart.
+                self.exercise([*steps, (records, [])], reasoning, mode, None)
+                self.exercise([*steps, (records, messages[:-1])], reasoning, mode, len(steps))
+
+    def test_exhausted_connection_reset(self):
+        # The last connection error escapes the inner loop. It has the same
+        # telemetry order as the silent errors but one ordinary replay notice.
+        for exhausted, first in product((True, False), ("text", "short")):
+            prefix = ["internal"] * 6 + (["replay"] if exhausted else [])
+            self.check_prefix([*prefix, first])
+
+    def test_mixed_failures(self):
+        for prefix in (
+            ("internal", "cut"),
+            ("internal", "replay", "partial"),
+            ("internal", "replay", "cut", "limited"),
+            ("silent", "replay", "backoff", "overload"),
+            ("backoff", "internal", "replay", "short"),
+            ("internal", "limited", "replay", "text"),
+            ("tool", "internal", "replay", "short"),
+            ("tool", "replay", "text"),
+            ("replay", "interrupted", "short"),
+        ):
+            self.check_prefix(prefix)
+
+    def test_single_retries_and_unresolved_replays(self):
+        for reasoning, mode in product((False, True), ("ordered", "ahead", "late", "buffered")):
+            # Escalation and its nested invalid response have no restart.
+            for first in ("short", "hit"):
+                steps = self.steps((first, "hit"), reasoning)
+                singles = [(records, messages[:-1]) for records, messages in steps]
+                self.exercise(singles, reasoning, mode, 1 if first == "hit" else None)
+
+            # Two replays or two silent errors and an empty abandonment?
+            # Early records cannot settle ownership of the two bare notices.
+            steps = self.steps(("internal", "internal", "empty", "hit", "hit"), reasoning)
+            self.exercise([*steps[:-1], (steps[-1][0], [])], reasoning, mode, None)
+
+    def test_duplicate_while_next_completion_is_pending(self):
+        for reasoning, mode in product((False, True), ("ordered", "ahead", "late", "buffered")):
+            first, messages = attempt("hit", 1, reasoning)
+            second, more = attempt("hit", 2, reasoning)
+            for duplicate in (first, first[-1:], first[1:2]):
+                for index in (1, 2):
+                    repeated = second[:index] + duplicate + second[index:]
+                    with self.subTest(reasoning=reasoning, mode=mode, index=index, duplicate=duplicate):
+                        self.exercise(
+                            [(encode(first), messages), (encode(repeated), more)], reasoning, mode, 1
+                        )
+
+    def test_incomplete_or_child_evidence(self):
+        for reasoning in (False, True):
+            first, messages = attempt("hit", 1, reasoning)
+            second, more = attempt("hit", 2, reasoning)
+            child = [*second[:-1], dict(second[-1], subagent_id="child")]
+            orphan, _ = attempt("internal", 3, reasoning)
+            for records in (first + child, orphan[::2] + first + second):
+                self.exercise([(encode(records), messages + more)], reasoning, "ahead", None)
 
     def test_interleavings(self):
         # The oracle uses the worker's actions alone. No notice counts, file

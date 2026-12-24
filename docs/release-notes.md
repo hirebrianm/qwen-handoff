@@ -17,8 +17,9 @@ writes and commands without prompting, including during investigations.
   readers of native command credit and counters. See [CLI outcomes](cli.md#outcomes).
   Combining an action with a report interrupts the handoff.
 - Both [retry guards](safeguards.md) match notices in request order across
-  empty responses, disconnects and backoff. Two qualifying abandonments
-  are still required. Ambiguous restart notices can delay detection.
+  silent transport retries, exhausted replays, empty responses and backoff.
+  Two qualifying abandonments are still required. Indistinguishable
+  replay, escalation and restart notices can prevent detection.
 - Retired `--read-only` and `--validate-read-only` commands fail before
   launch. Use `--investigate` for a request for findings under normal
   native permissions. Add `--validate-investigation` for approved checks.

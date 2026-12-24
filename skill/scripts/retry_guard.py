@@ -64,6 +64,8 @@ def _consistent_lifecycle(start, end, session):
 
 
 _UNALIGNED = object()
+_PRE_STREAM = object()
+_PRE_BACKOFF = object()
 
 
 def responses(session, model, path=None, *, strict=False):
@@ -73,7 +75,7 @@ def responses(session, model, path=None, *, strict=False):
     without consuming a notice. _UNALIGNED invalidates the current tool turn.
     """
     started = ended = None
-    seen: dict[str, str] = {}
+    seen: set[str] = set()
     with metadata(path or session_file(session, "telemetry.json")) as events:
         for line in events:
             record = json.loads(line, object_pairs_hook=_unique)
@@ -86,14 +88,9 @@ def responses(session, model, path=None, *, strict=False):
             event = record["systemPayload"]["uiEvent"]
             name = event.get("event.name")
             key = event.get("executionId" if name == "request_lifecycle" else "execution_id")
-            failed_end = (
-                name == "request_lifecycle"
-                and event.get("phase") == "ended"
-                and event.get("outcome") in ("error", "interrupted")
-            )
-            if failed_end and _identifier(key) and seen.get(key) == "failure":
-                if started and started.get("executionId") == key:
-                    started = None
+            # Duplicates of a settled request cannot clear the next start
+            # or ending. A stream error can still be awaiting its API error.
+            if name in ("request_lifecycle", "qwen-code.api_response") and _identifier(key) and key in seen:
                 continue
             if name == "request_lifecycle":
                 if strict and ended is not None:
@@ -113,21 +110,21 @@ def responses(session, model, path=None, *, strict=False):
                         yield _UNALIGNED if started else None
                     elif event.get("outcome") == "success":
                         ended = event
+                    elif event.get("outcome") not in ("error", "interrupted"):
+                        yield _UNALIGNED if strict else None
                     elif (
                         strict
-                        and failed_end
                         and _identifier(key)
-                        and key not in seen
                         and _identifier(event.get("promptId"))
                         and event.get("model") == model
                     ):
-                        seen[key] = "failure"
+                        seen.add(key)
                         if event["outcome"] == "interrupted":
                             yield event
                         else:
                             ended = event
                     else:
-                        yield _UNALIGNED if strict and not failed_end else None
+                        yield None
                 elif strict:
                     ended = None
                     yield _UNALIGNED
@@ -138,13 +135,9 @@ def responses(session, model, path=None, *, strict=False):
                     yield ended or _UNALIGNED
                     ended = None
                     continue
-                if not key or key in seen:
-                    if strict and ended:
-                        if ended.get("executionId") != key or ended["outcome"] != "success":
-                            yield None
-                        ended = None
+                if not key:
                     continue
-                seen[key] = "response"
+                seen.add(key)
                 if (
                     ended
                     and ended.get("outcome") == "success"
@@ -152,6 +145,7 @@ def responses(session, model, path=None, *, strict=False):
                     and ended.get("executionId") == key
                     and ended.get("model") == model
                     and event.get("model") == model
+                    and event.get("subagent_id") is None
                     and type(event.get("status_code")) is int
                     and event["status_code"] == 200
                     and _identifier(event.get("prompt_id"))
@@ -162,8 +156,8 @@ def responses(session, model, path=None, *, strict=False):
                     yield (ended or _UNALIGNED) if strict else None
                 ended = None
             elif name == "qwen-code.api_error":
-                # Only a stream error follows its failed ending. Pre-stream
-                # backoff breaks the streak but never occupies a retry position.
+                # Before a stream opens the client logs the error first.
+                # Only the outer retry loop emits a notice in this case.
                 paired = ended and ended["outcome"] == "error" and ended["executionId"] == key
                 if _identifier(key) and key in seen and not paired:
                     continue  # A late duplicate must not clear a newer request.
@@ -179,8 +173,11 @@ def responses(session, model, path=None, *, strict=False):
                         yield _UNALIGNED
                 else:
                     if strict and _identifier(key):
-                        seen[key] = "failure"
-                    yield None
+                        seen.add(key)
+                    if strict and event.get("subagent_id") is None:
+                        yield _PRE_BACKOFF if _rate_limited(event) else _PRE_STREAM
+                    else:
+                        yield None
                 started = ended = None
             elif name == "qwen-code.tool_call":
                 started = ended = None
@@ -283,7 +280,7 @@ class _RetryWindow:
     def activity(self, msg):
         """A restart has no intervening main-worker output."""
         kind = msg.get("type")
-        if kind in ("assistant", "user", "tool_result"):
+        if kind == "assistant":
             self.framed = True
         elif kind == "stream_event":
             event = msg.get("event")
@@ -298,6 +295,7 @@ class _RetryWindow:
         # output after a result belongs to the next tool turn.
         if self.pending_tools and kind in ("assistant", "stream_event"):
             self.deliver()
+            self.framed = True
             return True
         return False
 
@@ -306,6 +304,7 @@ class _RetryWindow:
         self.tool_ids.update(tid for tid, _ in self.pending_tools if tid is not None)
         self.notices.clear()
         self.pending_tools.clear()
+        self.framed = False
 
     def begin(self, msg, retry):
         uid = msg.get("uuid")
@@ -399,52 +398,71 @@ class _RetryWindow:
         notices = self.notices
         floor = len(notices) - len(signals)
         events: deque[tuple] = deque(maxlen=2)
-        cursor = 0
-        silent = False
+        positions = {0}
+        end = len(notices)
 
-        def consume(restart):
-            nonlocal cursor
-            cursor += 1
-            if restart and cursor < len(notices) and notices[cursor] == "plain":
-                cursor += 1
+        def advance(i, restart=False):
+            i += 1
+            return i + 1 if restart and i < end and notices[i] == "plain" else i
 
         for item in self.turn(path):
-            if cursor == len(notices):
-                continue  # A later request cannot supply or replace announced evidence.
-            if item is None:
-                # Silent transport failures break consecutive evidence without a notice.
-                events.clear()
-                silent = True
-                continue
-            success = item["event.name"] == "qwen-code.api_response"
+            if not positions:
+                return ()
+            if end in positions:
+                # Telemetry can lead stdout. Nothing after the last notice
+                # can resolve a choice between different announced tails.
+                if len(positions) > 1:
+                    return ()
+                continue  # Still check for tool boundaries and lost alignment.
+            success = isinstance(item, dict) and item["event.name"] == "qwen-code.api_response"
             if not success:
                 events.clear()
-            # Exhausted pre-stream retries have no stream ending to consume.
-            # A numbered notice can own only a compatible failure at this boundary.
-            while cursor < len(notices) and notices[cursor] == "backoff":
-                if silent and item.get("outcome") == "error":
-                    return ()  # Either failure could own this backoff.
-                consume(restart=True)
-                if item.get("outcome") == "error" or (
-                    item["event.name"] == "qwen-code.api_error" and _rate_limited(item)
-                ):
-                    break
+            if item is None:
+                continue
+            if item is _PRE_STREAM or item is _PRE_BACKOFF:
+                # A pre-stream failure may be silent. If it reaches the outer
+                # loop it cannot own a notice carrying new output.
+                positions |= {
+                    advance(i, notices[i] == "backoff")
+                    for i in positions
+                    if notices[i] == "backoff" or (item is _PRE_STREAM and notices[i] == "plain")
+                }
+                continue
+            if not success and item.get("outcome") != "success":
+                # Replayed stream failures always announce. Only numbered
+                # backoff also announces a restart.
+                numbered = {i for i in positions if notices[i] == "backoff"}
+                if item.get("outcome") == "error":
+                    # Without the API error the failure could also be
+                    # silent. Only an unambiguous backoff identifies it.
+                    if positions != numbered:
+                        return ()
+                elif numbered and _rate_limited(item):
+                    positions = numbered
+                else:
+                    positions -= numbered
+                positions = {advance(i, i in numbered) for i in positions}
+                continue
+
+            positions = {i for i in positions if notices[i] != "backoff"}
+            if len(positions) > 1:
+                # Prefer a complete abandonment/restart over isolated
+                # notices within that prefix. A continuation or a notice
+                # beyond the pair is independent and cannot be folded in.
+                paired = {i for i in positions if notices[i] != "boundary" and advance(i, True) == i + 2}
+                if paired:
+                    after = max(paired) + 2
+                    positions = paired | {i for i in positions if notices[i] == "boundary" or i >= after}
+            if success and len(positions) == 1:
+                cursor = next(iter(positions))
+                evidence = qualify(item, signals[cursor - floor]) if cursor >= floor else None
+                if not evidence or (events and item["prompt_id"] != events[-1][0]["prompt_id"]):
+                    events.clear()
+                if evidence:
+                    events.append((item, evidence))
             else:
-                if cursor == len(notices):
-                    continue  # Future execution. Its notification has not arrived.
-                if success and cursor >= floor:
-                    evidence = qualify(item, signals[cursor - floor])
-                    if not evidence or (events and item["prompt_id"] != events[-1][0]["prompt_id"]):
-                        events.clear()
-                    if evidence:
-                        events.append((item, evidence))
-                # Ordinary disconnects and continuations suppress the restart.
-                # A successful abandoned response can emit it even when empty.
-                completed = success or item.get("outcome") == "success"
-                consume(restart=completed and notices[cursor] != "boundary")
-                # Until an ordinary notice is consumed, a silent failure may
-                # own any of the adjacent numbered notifications.
-                silent = False
+                events.clear()
+            positions = {advance(i, notices[i] != "boundary") for i in positions}
         return events
 
 
