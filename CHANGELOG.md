@@ -2,11 +2,9 @@
 
 ## Unreleased
 
-- Keep both retry guards aligned across silent pre-stream retries,
-  interrupted streams, rate limits and preserved continuations. Match
-  API errors to failed request endings by execution ID.
-- Keep rate-limit restarts out of successful response counts. Match both
-  retry guards to announced attempts when telemetry arrives early.
+- Match API errors to failed requests by execution ID. Both retry guards
+  now distinguish silent rate limits, numbered backoff and ordinary stream
+  interruptions, even when telemetry leads or trails the retry notices.
 - Count a repeated native restart notice with its abandoned attempt so a
   second output-limit completion can stop the worker on time.
 

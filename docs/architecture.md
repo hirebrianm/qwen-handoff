@@ -99,6 +99,10 @@ descendant could write during the next assignment. Retry notifications
 and API completions use different identifiers. At a break in a retry
 sequence, exclude completed and still-flushing attempts by order so
 an earlier continuation cannot supply evidence for a later stop.
+Match API errors to request endings by execution ID. A numbered backoff
+can follow either a failed stream or exhausted internal retries. Keep
+it separate from plain restart notices so a later disconnect keeps its
+own position. Only the client decides when to retry.
 Use tool call IDs to match delivered results across the two streams.
 Wait for the retry notification to identify calls discarded before
 execution. Their synthetic error results have no corresponding tool log.

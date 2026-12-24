@@ -83,17 +83,13 @@ def responses(session, model, path=None, *, strict=False):
                 and event.get("phase") == "ended"
                 and event.get("outcome") in ("error", "interrupted")
             )
-            # Deduplicate before a late second report can clear a newer request.
-            if (
-                (failed_end or name == "qwen-code.api_error")
-                and _identifier(key)
-                and seen.get(key) == "failure"
-            ):
+            if failed_end and _identifier(key) and seen.get(key) == "failure":
                 continue
             if name == "request_lifecycle":
                 if strict and ended is not None:
-                    # A successful lifecycle without its API record is a gap.
-                    yield None
+                    # A missing API record can never prove success. Keep a
+                    # confirmed failure even if the client omitted its cause.
+                    yield ended if ended["outcome"] == "error" else None
                 phase = event.get("phase")
                 if phase == "started":
                     if strict and started is not None:
@@ -115,9 +111,11 @@ def responses(session, model, path=None, *, strict=False):
                         and _identifier(event.get("promptId"))
                         and event.get("model") == model
                     ):
-                        # Report the failed position once, never as a response or metric.
                         seen[key] = "failure"
-                        yield event
+                        if event["outcome"] == "interrupted":
+                            yield event
+                        else:
+                            ended = event
                     else:
                         yield None
                 elif strict:
@@ -132,7 +130,7 @@ def responses(session, model, path=None, *, strict=False):
                     continue
                 if not key or key in seen:
                     if strict and ended:
-                        if ended.get("executionId") != key:
+                        if ended.get("executionId") != key or ended["outcome"] != "success":
                             yield None
                         ended = None
                     continue
@@ -152,24 +150,28 @@ def responses(session, model, path=None, *, strict=False):
                 else:
                     yield None
                 ended = None
-            elif name in ("qwen-code.tool_call", "qwen-code.api_error"):
-                started = ended = None
-                # Qwen logs a pre-stream error before the failed ending.
-                # Internal backoff breaks the streak but has no stdout slot.
-                # Stream failures arrive end-first and were counted above.
+            elif name == "qwen-code.api_error":
+                # Only a stream error follows its failed ending. Pre-stream
+                # backoff breaks the streak but never occupies a retry position.
+                failure = None
                 if (
                     strict
-                    and name == "qwen-code.api_error"
+                    and _identifier(key)
                     and event.get("subagent_id") is None
                     and event.get("model", model) == model
-                    and (key is None or (_identifier(key) and key not in seen))
                 ):
-                    if key is not None:
-                        seen[key] = "failure"
-                    # Even a sparse 429 can match a numbered restart.
-                    yield event if event.get("status_code") == 429 else None
-                else:
-                    yield event if strict and name == "qwen-code.tool_call" else None
+                    if seen.get(key) == "failure":
+                        if not ended or ended.get("outcome") != "error" or ended["executionId"] != key:
+                            continue  # A late duplicate must not clear a newer request.
+                        if event.get("prompt_id", ended["promptId"]) == ended["promptId"]:
+                            failure = event
+                    else:
+                        seen.setdefault(key, "failure")
+                started = ended = None
+                yield failure
+            elif name == "qwen-code.tool_call":
+                started = ended = None
+                yield event if strict else None
     if strict and ended is not None:
         yield None
 
@@ -251,7 +253,8 @@ class _RetryWindow:
         self.retry_ids = set()
         self.announced = self.framed = False
         self.floor = self.observed = self.expected = 0
-        self.folded: Counter[int] = Counter()
+        self.backoffs: Counter[int] = Counter()
+        self.restarts: set[int] = set()
         self.tools = 0
         self.tool_ids: set[str] = set()
         self.pending_tools: list[tuple[str | None, bool]] = []
@@ -291,10 +294,10 @@ class _RetryWindow:
         repeated = (
             self.announced and retry is not None and not retry["discardedToolCalls"] and not _reasons(retry)
         )
-        if repeated and not self.folded[self.expected]:
+        if repeated and not self.backoffs[self.expected]:
             # Two adjacent plain notices normally share a slot. If the first
             # request failed in transit, the second can be a separate attempt.
-            self.folded[self.expected - 1] += 1
+            self.restarts.add(self.expected - 1)
         if repeated and self.framed:
             self.announced = self.framed = False
             return False
@@ -312,7 +315,8 @@ class _RetryWindow:
                 self.tools += len(self.pending_tools)
                 self.tool_ids.update(tid for tid, _ in self.pending_tools if tid is not None)
                 self.floor = self.expected = self.observed = 0
-                self.folded.clear()
+                self.backoffs.clear()
+                self.restarts.clear()
                 self.pending_tools.clear()
         if isinstance(data, dict) and data.get("reason") == "retry":
             if "attempt" in data:
@@ -320,7 +324,7 @@ class _RetryWindow:
                 # one boundary. Neither produced a successful API response.
                 self.announced = self.framed = type(data["attempt"]) is int and data["attempt"] > 0
                 if self.announced:
-                    self.folded[self.expected] += 1
+                    self.backoffs[self.expected] += 1
                 return True
             # Empty attempts have no message boundary. Keep their signals
             # for distinct API records without demanding a record per notice.
@@ -374,7 +378,8 @@ class _RetryWindow:
         if signals == 2 and upper == self.floor + 1 and self.observed == upper:
             upper += 1
         events: deque[dict] = deque(maxlen=2)
-        folded = self.folded.copy()
+        backoffs = self.backoffs.copy()
+        restarts = self.restarts.copy()
         count = anonymous = 0
         tool_ids: set[str] = set()
 
@@ -389,13 +394,18 @@ class _RetryWindow:
             if item["event.name"] in ("request_lifecycle", "qwen-code.api_error"):
                 if not aligned():
                     continue
-                # Match failures to folded notices first. Only confirmed
-                # failures with their own slot advance the attempt position.
-                # Never let one supply evidence for either guard.
                 events.clear()
-                if folded[count]:
-                    folded[count] -= 1
-                elif item["event.name"] == "request_lifecycle":
+                # A numbered backoff can also follow exhausted internal retries.
+                # Match by position alone only if the API error is missing.
+                if backoffs[count] and (
+                    item.get("outcome") == "error"
+                    or item.get("status_code") == 429
+                    or item.get("failure_reason") in ("rate_limited", "overloaded", "service_unavailable")
+                ):
+                    backoffs[count] -= 1
+                elif count in restarts:
+                    restarts.remove(count)
+                else:
                     count += 1
                 continue
             if item["event.name"] == "qwen-code.tool_call":

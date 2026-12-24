@@ -81,14 +81,20 @@ a pair of notices can represent one or two attempts, and the output-limit
 guard still requires two distinct qualifying completions. If both records
 are already present when a bare pair is first observed, the guard waits
 for another retry signal.
+
 Failed requests break the streak. Qwen Code 0.30.6 logs an API error
-before the matching failed request ending when it retries internally
-before streaming. This adds no position to the worker stream. A failure
-during streaming logs the ending first and can have its own unnumbered
-retry. The guards match these records by execution ID. A rate-limit
-error and its failed ending count once in either order. A numbered
-transport retry and its plain restart add no successful completion.
-Missing or ambiguous lifecycle records can prevent a reliable match.
+before the failed request ending for pre-stream failures and after it
+for stream failures. The guards pair these records by execution ID.
+Silent retries occupy no position. A numbered backoff can follow
+exhausted internal retries or a rate-limited stream. Its plain restart
+adds no position. An ordinary stream interruption still has its own
+retry, even immediately after backoff.
+
+For stream errors the guards match numbered backoff using HTTP 429 or
+the client's rate-limit, overload or service-unavailable classification.
+If the API error is missing, only the position of the failed ending is
+available. Missing or ambiguous records can prevent a reliable match.
+
 Preserved continuations break the streak. Both guards match
 completions by position between the last break and the latest announced
 attempt. Later completions cannot displace that evidence even when the

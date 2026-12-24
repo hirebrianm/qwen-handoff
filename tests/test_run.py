@@ -143,7 +143,7 @@ class GuardTest(GuardFixture):
                 self.assertFalse(self.attempt("one"))
                 self.assertTrue(self.attempt("two"))
 
-    def failed_request(self, key, outcome="error", status=None, *, internal=False):
+    def failed_request(self, key, outcome="error", status=None, *, internal=False, reason=None):
         base = {"event.name": "request_lifecycle", "executionId": key, "model": "local", "promptId": "p"}
         self.write(dict(base, phase="started"))
         end = dict(base, phase="ended", outcome=outcome)
@@ -158,6 +158,8 @@ class GuardTest(GuardFixture):
         }
         if status is not None:
             error["status_code"] = status
+        if reason is not None:
+            error["failure_reason"] = reason
         if internal:
             self.write(error, end)
         else:
@@ -180,6 +182,56 @@ class GuardTest(GuardFixture):
                 else:
                     self.record("two")
                     self.assertTrue(self.send(retry()))
+
+    def test_silent_and_announced_rate_limits_before_fresh_pair(self):
+        for guard, internal, late in product(
+            (RetryGuard, run.OutputLimitGuard), (False, True), (False, True)
+        ):
+            with self.subTest(guard=guard, internal=internal, late=late):
+                self.native_guard(guard)
+                for key in ("silent1", "silent2"):
+                    self.failed_request(key, status=429, internal=True)
+                # Either a stream was rate limited or internal backoff ran out.
+                self.failed_request("limited", status=429, internal=internal)
+                self.send(retry(attempt=1))
+                self.send(retry())
+                if internal:
+                    self.failed_request("reset", reason="network_error")
+                    self.assertFalse(self.send(retry()))
+                if not late:
+                    self.record("one")
+                    self.record("two")
+                for i in range(2):
+                    self.assertFalse(self.send(thinking()))
+                    self.assertEqual(self.send(retry()), i == 1 and not late)
+                if late:
+                    self.record("one")
+                    self.record("two")
+                    with patch("retry_guard.time.monotonic", return_value=time.monotonic() + 1):
+                        self.assertTrue(self.guard.confirmed())
+
+    def test_backoff_cannot_hide_an_interruption_or_borrow_future_output(self):
+        for guard, outcome in product((RetryGuard, run.OutputLimitGuard), ("error", "interrupted")):
+            with self.subTest(guard=guard, outcome=outcome):
+                self.native_guard(guard)
+                self.failed_request("exhausted", status=429, internal=True)
+                self.send(retry(attempt=1))
+                self.send(retry())
+                self.failed_request("busy", status=503, reason="service_unavailable")
+                self.send(retry(attempt=2))
+                self.send(retry())
+                self.failed_request("cut", outcome, reason="network_error")
+                self.assertFalse(self.send(retry()))
+                self.record("small", output_token_count=1)
+                self.record("one")
+                self.record("preserved")
+                for _ in range(2):
+                    self.send(thinking())
+                    self.assertFalse(self.send(retry()))
+                self.send(thinking())
+                self.assertFalse(self.send(retry(preserveText=True, isContinuation=True)))
+                self.assertFalse(self.attempt("fresh"))
+                self.assertTrue(self.attempt("last"))
 
     def test_internal_failure_does_not_displace_announced_stream_failures(self):
         for guard in (RetryGuard, run.OutputLimitGuard):
