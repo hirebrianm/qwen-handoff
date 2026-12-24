@@ -54,6 +54,13 @@ semantic correctness or substitute for backups.
 
 ## Cost and speed
 
+**How do I read the Codex allowance report?** The [skill](../skill/SKILL.md#codex-allowance-reporting)
+compares each window separately. For example, a drop from 82% to 75%
+remaining in the same five-hour window is 7 percentage points. Concurrent
+account activity may contribute. If the weekly window reset or a reading
+was unavailable, Codex can still report the five-hour change. It shows
+the available weekly readings and explains why weekly consumption is unknown.
+
 **How much will I save?** There is no guaranteed saving. Delegating
 implementation can reduce premium-model work while increasing total time.
 Measure a comparable task including planning, review, hardware or service

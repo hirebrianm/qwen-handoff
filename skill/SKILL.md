@@ -18,11 +18,33 @@ inference, publishing, changing client permissions or resuming stopped work.
 
 Report scope, progress, material changes and unfinished work. Follow the
 operator's communication preferences. Respond promptly to blockers,
-status requests and STOP. Keep routine logs private. Do not add project
-hooks or schedule reminders.
+status requests and STOP. Quiet hours suppress audio only. Never delay
+or suppress a report. Keep routine logs private. Do not add project hooks
+or schedule reminders.
 
 Use the verified branch and stable `--item` and `--unit` values across
 corrections and recovery. Supply `--total` only when known. Count acceptance after review.
+
+## Codex allowance reporting
+
+At the start of each supervised session and again just before the final
+report, note the **five-hour** and **weekly** percentages remaining and
+any reset times already available from the Codex host. Keep the same
+starting readings across assignments, corrections and host yields.
+Never poll, wait for readings or let reporting delay, interrupt or block work.
+
+In the final report, including when work stops early, give the start,
+end and observed consumption for each window separately. Explain that
+concurrent activity on the same account may contribute.
+
+- For comparable readings, report the starting balance minus the ending
+  balance in percentage points.
+- Use available reset times to check whether a window reset during the
+  session. If it did, label the reset and report consumption as unavailable,
+  even if the ending balance is lower. If the balance rose without a
+  confirmed reset, flag a possible reset and leave consumption unavailable.
+- Mark missing readings and any comparison they prevent as unavailable.
+  Keep the readings you have. Never invent values or estimate from tokens.
 
 ## Start in the selected checkout
 
@@ -132,6 +154,7 @@ part, correction or individual commit does not end the session.
 Keep the final pair out of recurring profile checks. If final QA fails,
 report it and resolve it within the approved scope before claiming success.
 Report the actual checks, branch, HEAD and any unfinished work concisely.
+Include the [Codex allowance comparison](#codex-allowance-reporting).
 
 ## License
 

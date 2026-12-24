@@ -3,8 +3,8 @@
 Use these prompts in Codex after selecting $qwen-handoff. Supply the specific task and paths first.
 Codex plans and reviews while Qwen implements.
 The supervisor delivers Qwen's report, runs approved extras and tracks deadlines.
-Only Codex or the operator can coordinate sessions and check available
-allowance. Use private checkpoints and require explicit resumption.
+Codex handles [session allowance reporting](../skill/SKILL.md#codex-allowance-reporting).
+Use private checkpoints and require explicit resumption.
 Keep the verified branch and stable item number on corrections.
 
 A prompt can end with a fixed list of items or a time budget.
@@ -110,11 +110,12 @@ client or operating system. Relay permission issues immediately.
 > Record branch, commit, edits, evidence, remaining work and any blockers.
 > Stop on interruption. Do not resume without my explicit instruction.
 
-## 13. Usage threshold and stopping policy
+## 13. Session allowance report
 
-> Track allowance use if the host exposes it.
-> At the agreed threshold, stop, save the checkpoint, and report remaining work.
-> Pause conservatively before the boundary or when required readings are unavailable.
+> In the final report, show the starting and ending Codex allowances and
+> observed percentage points used for the five-hour and weekly windows.
+> Flag resets, missing readings and possible contributions from other account activity.
+> Never poll or pause work for readings. Report promptly even during quiet hours.
 
 ## 14. Independent review and report
 

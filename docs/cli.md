@@ -142,6 +142,9 @@ The runner appends the phase. Hosts can [group events for chat](../skill/SKILL.m
 A finished worker still requires independent
 acceptance. A stopped worker needs review of its reason and retained edits.
 
+The Codex host includes [allowance readings](../skill/SKILL.md#codex-allowance-reporting)
+in its final session report. The CLI neither collects nor logs them.
+
 Live punctuation repetition reports `repetitive_generation`. Preserve edits
 and reassess. Remove the retired `--verified-output-limit` from old commands.
 Qwen Code manages retries. The runner no longer reports retry stops or reads

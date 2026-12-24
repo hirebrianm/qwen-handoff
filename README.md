@@ -33,7 +33,9 @@ Upgrading from RC5? Review the [approval and investigation changes](docs/release
 ## Who does what?
 
 - **You and Codex** agree on the design and acceptance cases. Codex delegates
-  a coherent change, waits for the result and reviews the diff.
+  a coherent change, waits for the result and reviews the diff. The final
+  session report includes [five-hour and weekly Codex allowances](docs/faq.md#cost-and-speed)
+  when available.
 - **Qwen Code** uses its native search, edit and shell tools. Its configuration
   controls approvals. An investigation requests findings and can still write.
 - **Your project** defines formatting, lint and tests. Qwen runs the

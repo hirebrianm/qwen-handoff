@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Include starting and ending Codex allowances and observed percentage-point
+  changes for the five-hour and weekly windows in the final session report.
+  Flag resets and unavailable readings. Quiet hours suppress audio only.
 - Retire predictive retry supervision. Leave reasoning-only and output-limit
   retries to Qwen Code. Remove `--verified-output-limit` and session-file
   metrics. Default `--limit` to 14,400 seconds across the whole batch and
