@@ -48,7 +48,8 @@ Portable runtime helpers select an explicit absolute launcher or look for
 The default artifact base is `~/.local/state/qwen-handoff/`. Each checkout
 gets a directory named by a SHA-256 digest of its identity. Use a private
 artifact base outside the project and Git metadata. Symlinked components
-and writable non-sticky ancestor directories are refused.
+and writable non-sticky ancestor directories are refused. Doctor checks
+the same path restrictions without creating missing directories.
 See [client environment](#client-environment) for differences between processes.
 
 Select a profile with `run.py BRIEF --profile NAME --investigate`. The runner never
@@ -109,7 +110,8 @@ duplicates yourself. To switch from legacy Make, move required steps into
 for actual dependencies and remove **all** full Make entries from both
 `checks` and `final_checks`. Text alone triggers no Make input discovery.
 Each `protect` entry must be a normalized checkout-relative path with
-forward slashes and no `.git` component. Doctor and launch apply the same rule.
+forward slashes and no `.git` component, including case variants such as
+`.GIT`. Doctor and launch use the same case folding as input protection.
 Review investigation checks separately. Run doctor again before delegation.
 Move unconditional checks from user and project `guidance` to the
 appropriate `verification` block. Leave conventions in guidance because

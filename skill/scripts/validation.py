@@ -114,6 +114,11 @@ def permission_issue(block, requested=None):
         (r'Qwen Code could not ask the user to confirm "([^"]+)"', "needs confirmation"),
         (r'"([^"]+)" is not listed in the active core tools allowlist', "tool unavailable"),
         (r"""Tool "([^"]+)" is not allowed by this agent's execution allowlist""", "tool unavailable"),
+        (
+            r"""Tool "([^"]+)" is not permitted by this agent's tool policy \(execution allowlist or disallowedTools blocklist\)\.""",
+            "access denied",
+        ),
+        (r'Tool "([^"]+)" is unavailable on this CodeModeOnly call surface\.', "tool unavailable"),
         (r'Tool "([^"]+)" is denied by a Mod', "access denied"),
         (r"""Tool "([^"]+)" was not run: it needs the user's confirmation""", "needs confirmation"),
         (

@@ -55,7 +55,10 @@ The brief also asks Qwen to
 use a blocked result starting with `Permission blocked: TOOL`.
 A ready summary describing a permission test is insufficient. Structured
 denials and failed native refusal messages take precedence, including
-from children. The default permission hook denial and the explicit
+from children. An explicit agent tool policy refusal or a tool unavailable
+on the CodeModeOnly surface triggers an alert. A wrapper and a different
+resolved tool can leave the affected tool unknown.
+The default permission hook denial and the explicit
 notice that a newly registered PreToolUse hook prevented execution
 trigger an immediate alert. A hook can also return custom text. The
 client may make another request before it reports the denial at completion.

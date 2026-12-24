@@ -64,7 +64,7 @@ def _verify_private(path):
         raise ValueError(f"must be a directory owned 0700 by the current user: {path}")
 
 
-def _private_dir(path):
+def _private_dir(path, *, create=True):
     """Create missing components 0700; existing directories are verified, never chmodded."""
     path = Path(path)
     _safe_components(path)
@@ -73,6 +73,10 @@ def _private_dir(path):
     while _lstat(current) is None:
         missing.append(current)
         current = current.parent
+    if not current.is_dir():
+        raise ValueError("work directory requires directory ancestors")
+    if not create and missing:
+        return path
     for part in reversed(missing):
         try:
             os.mkdir(part, 0o700)
@@ -133,9 +137,10 @@ def executable(configured=None, *, root):
     return path
 
 
-def work_directory(identity, artifact_root=None):
+def work_directory(identity, artifact_root=None, *, create=True):
     """Return the prepared private work directory for one checkout identity.
 
+    With create=False, validate the same paths without creating any directories.
     The per-checkout directory is named by the sha256 of the sorted canonical
     identity JSON under the base, isolating checkouts without name routing.
     """
@@ -156,10 +161,10 @@ def work_directory(identity, artifact_root=None):
     for value in protected:
         if checkout.touches_tree(base, value) or checkout.touches_tree(value, base):
             raise ValueError("artifact root overlaps the checkout or its Git directories")
-    _private_dir(base)
+    _private_dir(base, create=create)
     digest = hashlib.sha256(json.dumps(identity, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
-    work = _private_dir(base / digest)
-    _private_dir(work / "assignments")
+    work = _private_dir(base / digest, create=create)
+    _private_dir(work / "assignments", create=create)
     return work
 
 

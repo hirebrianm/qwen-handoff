@@ -76,6 +76,10 @@ def preflight(profile=None, model=None, launcher=None):
             text = loaded.get(key, "").lower()
             if "mcp__scoped__" in text or "no shell" in text or "shell access is disabled" in text:
                 yield "warn", f"review {key} for obsolete shell or QA server instructions"
+    try:
+        runtime.work_directory(identity, loaded.get("artifact_root"), create=False)
+    except (ValueError, OSError, RuntimeError):
+        yield "fail", "artifact root must be private, outside checkout and Git directories, without symlinks"
     effective = model if model is not None else loaded.get("model")
     yield (
         ("ok", "model supplied")

@@ -18,10 +18,10 @@ writes and commands without prompting, including during investigations.
   Combining an action with a report interrupts the handoff even when
   the client splits the turn across assistant messages.
 - Both [retry guards](safeguards.md) match notices in request order across
-  silent transport retries (including HTTP 408 and 409), exhausted replays,
-  empty responses and backoff. A possible nested retry can invalidate a
-  match that assumes an ordinary restart.
-  Auxiliary compression responses are excluded. Two qualifying
+  silent transport retries, exhausted replays, empty responses and backoff.
+  A provider can override retry behavior without leaving a recorded directive.
+  Fresh output rules out a plain restart. Identified child and auxiliary
+  requests are excluded even when interleaved with main requests. Two qualifying
   abandonments are still required. Indistinguishable
   replay, escalation and restart notices can prevent detection.
 - Retired `--read-only` and `--validate-read-only` commands fail before

@@ -9,9 +9,11 @@ installer tests must create their own byte-identical source.
 
 For full QA use Python 3.11+ on Linux or 3.13+ on macOS with venv and pip.
 PyMarkdown and coverage require at least 3.11. Check the
-[runtime bindings](installation.md) as well. Run `make install-tools`
-with a trusted python3 or select one explicitly, for example
-`make install-tools PYTHON=python3.13`. The default
+[runtime bindings](installation.md) as well. Before the first Make command
+export `PYTHON` in your shell. Use a trusted executable available on PATH,
+for example `export PYTHON=python3.13` on macOS or `export PYTHON=python3.11`
+on Linux. Repeat the export when opening a new shell. An override on
+`make install-tools` alone expires before the next command. The default
 environment is `~/.cache/qwen-handoff/qa-v1`. Set `QA_ENV` consistently
 to choose an unused absolute path under a private external directory.
 Keep Git, Make, ripgrep, OpenSSL and timezone data available.
@@ -74,9 +76,11 @@ a new private location and run the following from the clone root.
 
 ```sh
 umask 077
+export PYTHON=python3.13  # Substitute the supported interpreter on your PATH.
+"$PYTHON" --version
 scratch=$(mktemp -d)
 export QA_ENV="$(cd "$scratch" && pwd -P)/tools"
-make install-tools PYTHON=python3
+make install-tools
 make help
 make check
 make

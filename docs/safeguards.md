@@ -112,37 +112,25 @@ Fallback, an explicit compression notice and preserved output interrupt qualifyi
 A cancellation or terminal error alone supplies no abandonment. Auxiliary
 responses marked `timing_excluded` consume no notice and contribute no
 API timing or retry evidence, even with the same model and prompt.
+The same exclusion applies to requests marked `permission_classifier`.
 Unmarked auxiliary errors and incomplete records can prevent alignment.
 
-When the start and API error identify the same main request, the guards
-use Qwen Code 0.30.6's seven-attempt inner loop. Ordinary pre-stream
-transport failures, including HTTP 408 and 409, are silent before
-exhaustion. Persistent capacity
-waits on 429 or 529 can reuse the last attempt. Payload recovery can
-bypass this loop. A replay can own a bare notice but cannot own fresh output.
-The guards keep possible notice positions and use numbered backoff,
-stream failures and abandonment/restart pairs to narrow them. An ordinary
-stream interruption still has its own retry immediately after backoff.
-Ordinary notices omit both the internal retry budget and the escalation
-flag. With sparse records several bare replays can look like silent failures followed
-by an empty abandonment and restart. A single escalation can also look
-like a replay. The guards prefer a complete abandonment and restart
-within a sparse prefix. A plain restart can also represent a separate
-nested response without streamed output. If another observed completion
-fits that history and contradicts the qualifying streak, the guards
-withhold the stop. An early completion alone cannot establish a pair.
-A fresh frame where a restart would be required identifies single notices
-for the rest of that run. Ambiguity can delay or suppress detection.
-With missing or delayed telemetry a nested sequence can still look
-identical to two ordinary abandonments. This is best-effort evidence.
+A provider may direct a retry without exposing that decision in telemetry.
+No HTTP status establishes whether the client retried silently. The guards
+allow an ordinary identified connection failure to exhaust the seven-attempt
+inner loop in Qwen Code 0.30.6. Repeated waits can remain silent. Sparse
+records or payload recovery can also explain a plain replay. Neither a
+connection failure nor a restart can own a notice with fresh output.
+A numbered wait and an ordinary stream interruption each have their
+own notice. Sparse throttling records can identify a numbered wait.
 
-For stream errors the guards use the client's default rate-limit codes
-429, 503, 1302 and 1305 before considering a statusless rate-limit,
-overload or service-unavailable classification. For example, a 529 can
-be labelled overloaded and still trigger an ordinary replay. Private
-extra codes and provider error details can be invisible to the runner.
-If the cause is missing and a silent failure could also explain the
-numbered backoff, the guards cannot confirm a match.
+The guards keep competing interpretations of plain notices, including
+a nested retry with no streamed output. For example a recovery followed
+by a partial stream can resemble a silent failure followed by a disconnect.
+A later record can invalidate a pair but never establish an earlier
+abandonment. If the interpretations disagree on whether two attempts
+qualify, the guard waits. Ambiguity or missing records can prevent detection.
+See [execution order](architecture.md#correlate-retries-by-execution-order).
 
 Preserved continuations break the streak. Both guards match
 completions by position between the last break and the latest announced
@@ -160,7 +148,8 @@ New model output after a result starts a fresh turn. A tool-only message can car
 results to the discard count before carrying a streak forward. Explicit
 conflicting provider finish reasons still veto the stop.
 
-Request lifecycles marked as subagent work cannot confirm a stop.
+Identified child executions and child tool calls are excluded before
+matching, including when they overlap a main request.
 One new response cannot confirm two new retries. The runner pairs
 successful lifecycle endings with API responses by execution, model
 and prompt. When a request start is available, its identity must agree

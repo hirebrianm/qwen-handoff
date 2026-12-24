@@ -7,10 +7,9 @@ import stat
 import string
 import time
 import uuid
-from collections import deque
 from datetime import datetime
 from pathlib import Path
-from typing import TypeGuard
+from typing import NamedTuple, TypeGuard
 
 
 def session_file(session, extension):
@@ -52,8 +51,6 @@ def _unique(pairs):
 def _consistent_lifecycle(start, end, session):
     # Starts are optional. A new in-flight start can follow a confirmed
     # pair, but an observed start must agree with its own ending.
-    if end.get("subagentId") is not None or (start and start.get("subagentId") is not None):
-        return False
     return end.get("sessionId", session) == session and (
         start is None
         or (
@@ -65,11 +62,78 @@ def _consistent_lifecycle(start, end, session):
 
 
 _UNALIGNED = object()
-_PRE_STREAM = object()
-_PRE_BACKOFF = object()
-_REPLAY = object()
-# Qwen Code 0.30.6 retryWithBackoff, as called by makeApiCallAndProcessStream.
-_TRANSPORT_ATTEMPTS = 7
+
+
+class _Failure(NamedTuple):
+    pre_stream: bool
+    plain: bool
+    numbered: bool
+
+
+def _failure(event, identified=False, *, stream=False):
+    """Classify possible observations. No provider directive is recorded."""
+    reason = event.get("failure_reason")
+    # Sparse events can expose throttling only as a status. This identifies
+    # numbered notifications, never whether the provider retried internally.
+    throttled = reason == "rate_limited" or (reason is None and event.get("status_code") == 429)
+    capacity = reason in ("service_unavailable", "overloaded")
+    numbered = throttled or capacity or reason is None
+    transport = (
+        not stream
+        and identified
+        and reason in ("network_error", "timeout", "server_error", "invalid_request")
+    )
+    plain = not throttled and (stream or not (transport or capacity))
+    return _Failure(not stream, plain, numbered)
+
+
+# Project before buffering. In particular, never retain tool arguments,
+# output, prompts or error messages. An auxiliary response can identify
+# a whole interleaved lifecycle only when its final record arrives.
+_FIELDS = frozenset(
+    """
+    event.name event.timestamp executionId execution_id phase outcome sessionId
+    promptId prompt_id model failure_reason status_code call_id duration_ms
+    input_token_count output_token_count thoughts_token_count max_tokens
+    max_output_tokens finish_reason stop_reason finishReason stopReason
+""".split()
+)
+
+
+def _main_records(events, session):
+    records: list[tuple[object, dict]] = []
+    excluded = set()
+    for line in events:
+        record = json.loads(line, object_pairs_hook=_unique)
+        if not _identifier(record.get("sessionId")):
+            records.append((None, {}))
+            continue
+        if record["sessionId"] != session:
+            continue
+        event = record["systemPayload"]["uiEvent"]
+        name = event.get("event.name")
+        if name not in (
+            "request_lifecycle",
+            "qwen-code.api_error",
+            "qwen-code.api_response",
+            "qwen-code.tool_call",
+        ):
+            continue
+        key = event.get("executionId" if name == "request_lifecycle" else "execution_id")
+        if (
+            event.get("parent_call_id") is not None
+            or event.get("subagentId") is not None
+            or event.get("subagent_id") is not None
+            or event.get("permission_classifier") is True
+            or event.get("timing_excluded") is True
+        ):
+            if _identifier(key) and name != "qwen-code.tool_call":
+                excluded.add(key)
+            continue
+        records.append((key, {k: v for k, v in event.items() if k in _FIELDS}))
+    for key, event in records:
+        if not _identifier(key) or key not in excluded:
+            yield key, event
 
 
 def responses(session, model, path=None, *, strict=False):
@@ -81,17 +145,13 @@ def responses(session, model, path=None, *, strict=False):
     started = ended = None
     seen: set[str] = set()
     with metadata(path or session_file(session, "telemetry.json")) as events:
-        for line in events:
-            record = json.loads(line, object_pairs_hook=_unique)
-            if strict and not _identifier(record.get("sessionId")):
-                started = ended = None
-                yield _UNALIGNED
-                continue
-            if record.get("sessionId") != session:
-                continue
-            event = record["systemPayload"]["uiEvent"]
+        for key, event in _main_records(events, session):
             name = event.get("event.name")
-            key = event.get("executionId" if name == "request_lifecycle" else "execution_id")
+            if not name:
+                if strict:
+                    started = ended = None
+                    yield _UNALIGNED
+                continue
             # Duplicates of a settled request cannot clear the next start
             # or ending. A stream error can still be awaiting its API error.
             if name in ("request_lifecycle", "qwen-code.api_response") and _identifier(key) and key in seen:
@@ -134,16 +194,6 @@ def responses(session, model, path=None, *, strict=False):
                     yield _UNALIGNED
                 started = None
             elif name == "qwen-code.api_response":
-                if event.get("timing_excluded") is True:
-                    # Auxiliary compression can reuse the main prompt and model.
-                    # Retire only its own lifecycle, never a pending main one.
-                    if _identifier(key):
-                        seen.add(key)
-                        if started and started.get("executionId") == key:
-                            started = None
-                        if ended and ended.get("executionId") == key:
-                            ended = None
-                    continue
                 started = None
                 if strict and not _identifier(key):
                     yield ended or _UNALIGNED
@@ -159,7 +209,6 @@ def responses(session, model, path=None, *, strict=False):
                     and ended.get("executionId") == key
                     and ended.get("model") == model
                     and event.get("model") == model
-                    and event.get("subagent_id") is None
                     and type(event.get("status_code")) is int
                     and event["status_code"] == 200
                     and _identifier(event.get("prompt_id"))
@@ -178,21 +227,24 @@ def responses(session, model, path=None, *, strict=False):
                 if strict and ended:
                     if (
                         paired
-                        and event.get("subagent_id") is None
                         and event.get("model", model) == model
                         and event.get("prompt_id", ended["promptId"]) == ended["promptId"]
                     ):
-                        yield event
+                        yield _failure(event, stream=True)
                     else:
                         yield _UNALIGNED
                 else:
                     if strict and _identifier(key):
                         seen.add(key)
-                    if strict and event.get("subagent_id") is None:
-                        if _native_request(started, event, session, model):
-                            yield (_PRE_STREAM, event)
-                        else:
-                            yield _PRE_BACKOFF if _rate_limited(event) else _PRE_STREAM
+                    if strict:
+                        identified = (
+                            started
+                            and started.get("sessionId") == session
+                            and started.get("executionId") == key
+                            and started.get("promptId") == event.get("prompt_id")
+                            and started.get("model") == event.get("model") == model
+                        )
+                        yield _failure(event, identified)
                     else:
                         yield None
                 started = ended = None
@@ -272,50 +324,85 @@ def _stream_block(event):
     return event.get("content_block" if event.get("type") == "content_block_start" else "delta")
 
 
-def _rate_limited(error):
-    # Qwen Code 0.30.6 tests a numeric code before statusless throttling.
-    # For example, HTTP 529 can be labelled overloaded but replayed as a cut.
-    code = error.get("status_code")
-    if code is not None:
-        return type(code) is int and code in (429, 503, 1302, 1305)
-    return error.get("failure_reason") in ("rate_limited", "overloaded", "service_unavailable")
+# Qwen Code 0.30.6 can exhaust its inner connection loop on attempt seven.
+# This only enables a possible replay. No number of errors proves one.
+_INNER_LIMIT = 7
 
 
-def _native_request(start, error, session, model):
-    """Require an identified main request before applying native retry bounds."""
-    return (
-        start
-        and start.get("sessionId") == session
-        and start.get("subagentId") is None
-        and _identifier(error.get("execution_id"))
-        and start.get("executionId") == error["execution_id"]
-        and start.get("model") == error.get("model") == model
-        and _identifier(error.get("prompt_id"))
-        and start.get("promptId") == error["prompt_id"]
-    )
+def _align(items, notices, signals, qualify):
+    """Keep the weakest qualifying suffix at each reachable notice position.
 
+    Once all notices have been consumed, later executions can only veto
+    the result via another alignment. Never use them to complete that path.
+    """
+    end = len(notices)
+    floor = end - len(signals)
+    paths: dict[tuple[int, bool, int], tuple] = {(0, False, 0): ()}
+    answer = None
 
-def _pre_stream(error, attempt, numbered):
-    """Return the possible notice and the count still inside retryWithBackoff."""
-    code = error.get("status_code")
-    reason = error.get("failure_reason")
-    # Persistent capacity waits reuse the last inner attempt. A numbered
-    # backoff, in contrast, starts a fresh outer request.
-    if code in (429, 529) and attempt >= _TRANSPORT_ATTEMPTS and not numbered:
-        return None, _TRANSPORT_ATTEMPTS - 1
-    if _rate_limited(error):
-        return _PRE_BACKOFF, attempt % _TRANSPORT_ATTEMPTS
-    # ResponsesHttpError.shouldRetry includes request timeout and conflict.
-    if (type(code) is int and (code in (408, 409) or 500 <= code < 600)) or (
-        code is None and reason in ("network_error", "timeout")
-    ):
-        # Ordinary inner failures are silent. Only exhaustion can reach
-        # the outer replay loop and consume a plain notice.
-        return (None, attempt) if attempt < _TRANSPORT_ATTEMPTS else (_REPLAY, 0)
-    if reason == "context_length_exceeded" or (code in (400, 413) and reason != "network_error"):
-        # Payload recovery and reactive compaction bypass transport backoff.
-        return _REPLAY, 0
-    return _PRE_STREAM, 0
+    def advance(cursor, nested=False, tail=(), silent=0):
+        nonlocal answer
+        key = (cursor, nested, silent)
+        if cursor == end:
+            if answer is None or len(tail) < len(answer):
+                answer = tail
+        elif key not in following or len(tail) < len(following[key]):
+            following[key] = tail
+
+    for item in items:
+        if not paths:
+            break
+        following: dict[tuple[int, bool, int], tuple] = {}
+        for (i, nested, pre), prior in paths.items():
+            notice = notices[i]
+            numbered = notice in ("backoff", "stream_backoff")
+            restart = i + 1 < end and notices[i + 1] == "plain"
+            if item is None:
+                advance(i, nested)
+                continue
+            if isinstance(item, _Failure):
+                if item.pre_stream:
+                    advance(i, nested, silent=min(_INNER_LIMIT - 1, pre + 1))
+                    # Neither recovery nor exhaustion can account for fresh frames.
+                    exhausted = not item.numbered and pre + 1 >= _INNER_LIMIT
+                    if notice == "plain" and (item.plain or exhausted) and not nested:
+                        advance(i + 1)
+                elif not numbered and item.plain:
+                    advance(i + 1)
+                if numbered and item.numbered and (not item.pre_stream or notice == "backoff"):
+                    advance(i + 1 + int(restart))
+                continue
+            if item.get("outcome") == "error":
+                if not numbered:
+                    return ()  # Missing cause. Even the order of the error is uncertain.
+                advance(i + 1 + int(restart))
+                continue
+            if item.get("outcome") == "interrupted":
+                if not numbered:
+                    advance(i + 1)
+                continue
+            if numbered:
+                continue
+            if notice == "boundary":
+                advance(i + 1)
+                continue
+            tail: tuple = ()
+            if i >= floor and item.get("outcome") != "success":
+                evidence = qualify(item, signals[i - floor])
+                if evidence:
+                    if prior and prior[-1][0]["prompt_id"] == item["prompt_id"]:
+                        tail = prior[-1:]
+                    tail += ((item, evidence),)
+            # The outer loop announces a restart. Escalation and its
+            # nested retries announce only once, even for empty responses.
+            if restart and not nested:
+                advance(i + 2, False, tail)
+            advance(i + 1, True, tail)
+        paths = following
+    if answer is not None:
+        return answer
+    # The sidecar can lag stdout. Expose at most one provisional observation.
+    return min(paths.values(), key=len, default=())[-1:]
 
 
 class _RetryWindow:
@@ -329,7 +416,9 @@ class _RetryWindow:
         self.tools = 0
         self.tool_ids: set[str] = set()
         self.pending_tools: list[tuple[str | None, bool]] = []
-        self.last_read = None
+        self.version = None
+        self.items: tuple = ()
+        self.checked: set[str] = set()
 
     def activity(self, msg):
         """A restart has no intervening main-worker output."""
@@ -342,6 +431,8 @@ class _RetryWindow:
                 "message_start",
                 "content_block_start",
                 "content_block_delta",
+                "content_block_stop",
+                "message_delta",
                 "message_stop",
             ):
                 self.framed = True
@@ -384,12 +475,12 @@ class _RetryWindow:
         if retry is not None:
             kind = "attempt" if self.framed or retry["discardedToolCalls"] or _reasons(retry) else "plain"
         elif isinstance(data, dict) and type(data.get("attempt")) is int and data["attempt"] > 0:
-            kind = "backoff"
+            kind = "stream_backoff" if self.framed else "backoff"
         else:
             kind = "boundary"
         self.notices.append(kind)
         self.framed = False
-        self.last_read = None
+        self.checked.clear()
         return True
 
     def queue_results(self, msg):
@@ -423,8 +514,6 @@ class _RetryWindow:
         aligned = self.tools == 0
         for item in responses(self.state["session"], self.state["model"], path, strict=True):
             if isinstance(item, dict) and item["event.name"] == "qwen-code.tool_call":
-                if item.get("parent_call_id") is not None:
-                    continue
                 if aligned:
                     raise ValueError("tool result not yet delivered")
                 tid = item.get("call_id")
@@ -440,153 +529,41 @@ class _RetryWindow:
                     raise ValueError("ambiguous request order")
                 yield item
 
-    def tail(self, signals, qualify):
-        """Consume notices in execution order. Signals are the eligible suffix of those notices."""
-        session = self.state["session"]
-        path = session_file(session, "telemetry.json")
+    def tail(self, kind, signals, qualify):
+        path = session_file(self.state["session"], "telemetry.json")
         stat = path.stat()
-        version = stat.st_ino, stat.st_size, stat.st_mtime_ns
-        if version == self.last_read:
+        version = stat.st_ino, stat.st_size, stat.st_mtime_ns, self.tools
+        if version != self.version:
+            # Share one validated turn across both guards. Never cache the
+            # raw session or use a partial read as evidence.
+            self.items = tuple(self.turn(path))
+            self.version = version
+            self.checked.clear()
+        if kind in self.checked:
             return None
-        self.last_read = version
-        notices = self.notices
-        floor = len(notices) - len(signals)
-        events: deque[tuple] = deque(maxlen=2)
-        positions = {0}
-        end = len(notices)
-        attempts = 0
-        prompt = None
-        restarts = 0
-        nested = False
-        previous = None
-
-        def advance(i, restart=False):
-            i += 1
-            return i + 1 if restart and i < end and notices[i] == "plain" else i
-
-        for item in self.turn(path):
-            if not positions:
-                return ()
-            success = isinstance(item, dict) and item["event.name"] == "qwen-code.api_response"
-            if end in positions:
-                if len(positions) > 1:
-                    return ()
-                # Escalation and all its nested retries announce only once.
-                # Each folded restart in this run could instead belong to a
-                # separate completion. Check those possible tails in order.
-                # Early telemetry can veto a match, never supply a new one.
-                if restarts and events:
-                    if not success or previous is None or previous["prompt_id"] != item["prompt_id"]:
-                        return ()
-                    if not qualify(item, signals[-1]):
-                        return ()
-                    if len(events) == 2 and not qualify(previous, signals[-2]):
-                        return ()
-                    restarts -= 1
-                    previous = item
-                continue  # Still check for tool boundaries and lost alignment.
-            if not success:
-                events.clear()
-            if isinstance(item, tuple):
-                _, error = item
-                if prompt != error["prompt_id"]:
-                    prompt = error["prompt_id"]
-                    attempts = 0
-                item, attempts = _pre_stream(
-                    error, attempts + 1, any(notices[i] == "backoff" for i in positions)
-                )
-            else:
-                attempts = 0
-            if item is None:
-                # A silent transport retry breaks the streak without
-                # changing which loop owns the surrounding notices.
-                continue
-            if not success and item is not _PRE_STREAM and item is not _PRE_BACKOFF:
-                restarts = 0
-                nested = False
-            if item is _REPLAY:
-                positions = {i + 1 for i in positions if notices[i] == "plain"}
-                continue
-            if item is _PRE_STREAM or item is _PRE_BACKOFF:
-                # Sparse records may describe an internal failure or an
-                # outer retry. Neither can own a notice carrying new output.
-                advanced = {
-                    advance(i, notices[i] == "backoff")
-                    for i in positions
-                    if notices[i] == "backoff" or (item is _PRE_STREAM and notices[i] == "plain")
-                }
-                if advanced:
-                    restarts = 0
-                    nested = False
-                    positions |= advanced
-                continue
-            if not success and item.get("outcome") != "success":
-                # Replayed stream failures always announce. Only numbered
-                # backoff also announces a restart.
-                numbered = {i for i in positions if notices[i] == "backoff"}
-                if item.get("outcome") == "error":
-                    # Without the API error the failure could also be
-                    # silent. Only an unambiguous backoff identifies it.
-                    if positions != numbered:
-                        return ()
-                elif numbered and _rate_limited(item):
-                    positions = numbered
-                else:
-                    positions -= numbered
-                positions = {advance(i, i in numbered) for i in positions}
-                continue
-
-            positions = {i for i in positions if notices[i] != "backoff"}
-            if len(positions) > 1:
-                # Prefer a complete abandonment/restart over isolated
-                # notices within that prefix. A continuation or a notice
-                # beyond the pair is independent and cannot be folded in.
-                paired = {i for i in positions if notices[i] != "boundary" and advance(i, True) == i + 2}
-                if paired:
-                    after = max(paired) + 2
-                    positions = paired | {i for i in positions if notices[i] == "boundary" or i >= after}
-            if success and len(positions) == 1:
-                cursor = next(iter(positions))
-                if notices[cursor] == "boundary":
-                    restarts = 0
-                    nested = False
-                elif cursor + 1 < end and not nested:
-                    if notices[cursor + 1] == "plain":
-                        restarts += 1
-                    elif notices[cursor + 1] == "attempt":
-                        # A fresh frame instead of an outer restart identifies
-                        # the single-notice loop for subsequent successes.
-                        nested = True
-                previous = item
-                evidence = qualify(item, signals[cursor - floor]) if cursor >= floor else None
-                if not evidence or (events and item["prompt_id"] != events[-1][0]["prompt_id"]):
-                    events.clear()
-                if evidence:
-                    events.append((item, evidence))
-            else:
-                events.clear()
-            positions = {advance(i, not nested and notices[i] != "boundary") for i in positions}
-        return events
+        self.checked.add(kind)
+        return _align(self.items, self.notices, signals, qualify)
 
 
 class RetryGuard:
     """Count failed provider attempts, never thoughts, deltas or stderr lines."""
 
-    def __init__(self, state):
+    def __init__(self, state, limits=None):
         self.state = state
         self.thinking = self.visible = self.pending = False
         self.retries: list[bool] = []
         self.counted = set()
-        self.window = _RetryWindow(state)
+        self.limits = limits or OutputLimitGuard(state)
+        self.window = self.limits.window
 
     def observe(self, msg):
         if not _main_event(msg, self.state.get("session")):
             return
-        self.window.activity(msg)
+        # Observe main output, tool results and notice IDs exactly once.
+        data = self.limits.observe_main(msg)
         kind = msg.get("type")
         if kind == "system" and msg.get("subtype") == "retry":
-            data = _retry_data(msg)
-            if not self.window.begin(msg, data):
+            if data is False:  # Duplicate notice.
                 return
             if data is None or data["discardedToolCalls"] or self.visible:
                 self.reset()
@@ -600,7 +577,7 @@ class RetryGuard:
         if kind in ("user", "result", "tool_result") or (
             kind == "system" and msg.get("subtype") in ("init", "model_fallback", "chat_compressed")
         ):
-            self.reset(msg)
+            self.reset()
             return
         thinking_type = "thinking"
         if kind == "assistant":
@@ -637,14 +614,12 @@ class RetryGuard:
         if self.visible and self.retries:
             self.break_streak()
 
-    def break_streak(self, msg=None):
+    def break_streak(self):
         self.retries.clear()
         self.pending = False
-        if msg:
-            self.window.queue_results(msg)
 
-    def reset(self, msg=None):
-        self.break_streak(msg)
+    def reset(self):
+        self.break_streak()
         self.thinking = self.visible = False
 
     def confirmed(self):
@@ -652,7 +627,9 @@ class RetryGuard:
         if not self.pending:
             return False
         try:
-            events = self.window.tail(self.retries, lambda item, thinking: thinking and thoughts_only(item))
+            events = self.window.tail(
+                "reasoning", self.retries, lambda item, thinking: thinking and thoughts_only(item)
+            )
             if not events:
                 return False
             for item, _ in events:
@@ -740,6 +717,9 @@ class OutputLimitGuard:
     def observe(self, msg):
         if not _main_event(msg, self.state.get("session")):
             return
+        self.observe_main(msg)
+
+    def observe_main(self, msg):
         if self.window.activity(msg):
             self.reset()
         kind = msg.get("type")
@@ -752,8 +732,19 @@ class OutputLimitGuard:
             self.reset()
         elif kind == "system":
             if msg.get("subtype") == "retry":
-                self.retry(msg)
-            elif msg.get("subtype") in ("init", "model_fallback", "chat_compressed"):
+                delivered = self.window.tools
+                count = len(self.calls)
+                matched = len(set(self.calls)) == count and self.window.pending_tools[-count:] == [
+                    (tid, True) for tid in self.calls
+                ]
+                data = _retry_data(msg)
+                if not self.window.begin(msg, data):
+                    return False
+                if self.window.tools != delivered:
+                    self.reset()
+                self.retry(data, count, matched)
+                return data
+            if msg.get("subtype") in ("init", "model_fallback", "chat_compressed"):
                 self.reset()
         elif kind == "assistant":
             payload = msg.get("message") or {}
@@ -772,7 +763,7 @@ class OutputLimitGuard:
                     if not all(map(_identifier, calls)):
                         self.reset()
                         self.finish = False
-                        return
+                        return None
                     self.tool = True
                     self.calls.extend(calls)
                     # The adapter labels all tool-only messages this way, even
@@ -784,9 +775,9 @@ class OutputLimitGuard:
             event = msg.get("event")
             if not isinstance(event, dict):
                 self.reset()
-                return
+                return None
             if event.get("type") not in ("message_delta", "content_block_start", "content_block_delta"):
-                return
+                return None
             block = _stream_block(event)
             if not isinstance(block, dict):
                 self.reset()
@@ -796,6 +787,8 @@ class OutputLimitGuard:
             else:
                 self.remember(block)
 
+        return None
+
     def remember(self, event):
         for reason in _reasons(event):
             if not isinstance(reason, str) or reason.lower() not in LIMIT_REASONS:
@@ -803,18 +796,7 @@ class OutputLimitGuard:
             elif self.finish is None:
                 self.finish = reason
 
-    def retry(self, msg):
-        delivered = self.window.tools
-        count = len(self.calls)
-        matched = len(set(self.calls)) == count and self.window.pending_tools[-count:] == [
-            (tid, True) for tid in self.calls
-        ]
-        data = _retry_data(msg)
-        if not self.window.begin(msg, data):
-            return
-        if self.window.tools != delivered:
-            # A real tool (even a failed one) separates the two attempts.
-            self.reset()
+    def retry(self, data, count, matched):
         self.calls.clear()
         if data is None or (self.tool and not data["discardedToolCalls"]):
             self.reset()
@@ -845,7 +827,7 @@ class OutputLimitGuard:
                 return False
             fallback = self.verified_limit if self.verified_model == model else None
             events = self.window.tail(
-                self.retries, lambda item, reason: output_limit_evidence(item, reason, fallback)
+                "limit", self.retries, lambda item, reason: output_limit_evidence(item, reason, fallback)
             )
             if events is None:
                 return False

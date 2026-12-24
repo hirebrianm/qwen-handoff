@@ -118,6 +118,38 @@ class DoctorTest(unittest.TestCase):
         self.profile(protect=[".github/workflows/build.yml", "nested/.gitignore"])
         self.invoke("--profile", "demo", code=0)
 
+    def test_artifact_preflight_never_creates_directories(self):
+        target = self.home / "new" / "state"
+        self.profile(artifact_root=str(target))
+        self.invoke("--profile", "demo", code=0)
+        self.assertFalse(target.parent.exists())
+        link = self.home / "link"
+        link.symlink_to(self.home)
+        public = self.home / "public"
+        public.mkdir()
+        public.chmod(0o755)
+        for root in (
+            self.repo,
+            self.repo.parent,
+            self.repo / ".git",
+            public,
+            link / "state",
+            self.launcher / "state",
+        ):
+            with self.subTest(root=root):
+                self.profile(artifact_root=str(root))
+                self.assertIn("artifact root", self.invoke("--profile", "demo", code=1))
+                with self.assertRaises((ValueError, OSError)):
+                    doctor.runtime.work_directory(checkout.identify(self.repo), root)
+        self.assertFalse((self.home / "state").exists())
+
+    def test_metadata_alias_never_becomes_an_empty_protection(self):
+        for path in (".GIT/config", "other/.Git/HEAD"):
+            self.profile(protect=[path])
+            self.assertIn("protect", self.invoke("--profile", "demo", code=1))
+            with self.assertRaisesRegex(ValueError, "outside .git"):
+                doctor.config.workspace.policy({}, [path])
+
     def test_legacy_guidance_warning_does_not_block_or_disclose(self):
         self.profile(guidance="Keep this private. Run mcp__scoped__make_qa.")
         output = self.invoke("--profile", "demo", code=0)

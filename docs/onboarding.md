@@ -45,7 +45,8 @@ assessed directory.
 
 A `Makefile` is parsed only when it is a regular file within the 64 KiB
 limit. Symlinks, FIFOs and oversized files are refused and reported as
-risks, never followed or executed. CI inspection refuses symlinked `.github`
+risks, never followed or executed. Literal `include`, `-include` and `sinclude`
+directives warn that transitive inputs need separate review. CI inspection refuses symlinked `.github`
 or `workflows` paths and records symlinked workflow entries as risks.
 
 Repository files cannot opt themselves in. Treat every indicator, hint and
@@ -145,7 +146,7 @@ scripts and configuration explicitly.
 Use verification for the formatter command and when to run it.
 A Go project is onboarded exactly like any other project. Record the verified
 identity, read the project's own guidance (the `AGENTS.md`, `CLAUDE.md`,
-`GEMINI.md` or `README.md` files the assessment reports) and approve concrete
+`GEMINI.md`, `QWEN.md` or `README.md` files the assessment reports) and approve concrete
 commands explicitly. For example, approve `["/example/bin/make", "qa"]`
 for complete QA and suggest `go test ./...` in the brief for feedback. Listing it
 as an additional profile check schedules a separate supervisor run. Ensure you

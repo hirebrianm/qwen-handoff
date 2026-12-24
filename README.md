@@ -100,6 +100,10 @@ flowchart TD
 
 ## Quick start
 
+Contributing to Handoff itself? Start with [developer setup](docs/development.md).
+Select one supported Python for all Make commands. The offline tests need
+neither a worker installation nor model access.
+
 1. Start with a [verified source archive](docs/installation.md#verify-the-source)
    or a clone at the reviewed commit. Use Python 3.10+ on Linux or
    3.13+ on macOS, Git and Codex. Check the

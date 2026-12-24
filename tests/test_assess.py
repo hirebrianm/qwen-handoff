@@ -70,6 +70,7 @@ class AssessTest(unittest.TestCase):
         repo = self.make_repo()
         (repo / "go.mod").write_text("module example.invalid\n\ngo 1.22\n")
         (repo / "package.json").write_text("{}\n")
+        (repo / "QWEN.md").write_text("# native guidance\n")
         (repo / "AGENTS.md").write_text("# guidance\n")
         (repo / ".golangci.yml").write_text('version: "2"\n')
         (repo / "tests").mkdir()
@@ -97,6 +98,7 @@ class AssessTest(unittest.TestCase):
         self.assertNotIn("python", indicators)
         self.assertNotIn("generic", indicators)
         self.assertIn("AGENTS.md", indicators["guidance"])
+        self.assertIn("QWEN.md", indicators["guidance"])
         self.assertEqual(indicators["formatting"], [".golangci.yml"])
         self.assertEqual(indicators["tests"], ["tests"])
         self.assertEqual(indicators["ci"]["workflows"], ["ci.yml"])
@@ -331,6 +333,13 @@ class AssessTest(unittest.TestCase):
         self.assertIn(".gitmodules", joined)
         self.assertIn("transitive make dependencies", joined)
         self.assertEqual(report["indicators"]["make"]["plausible"], ["test"])
+
+    def test_sinclude_risk(self):
+        repo = self.make_repo("optional")
+        (repo / "Makefile").write_text("sinclude rules.mk\nqa:\n")
+        report = self.report(str(repo))
+        self.assertIn("transitive make dependencies", " ".join(report["risks"]))
+        self.assertFalse(report["suggestions"]["trusted"])
 
     def test_oversized_makefile_is_refused(self):
         repo = self.make_repo("oversized")

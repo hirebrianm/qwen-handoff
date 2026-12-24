@@ -104,34 +104,34 @@ The execution ID joins lifecycle and API records within telemetry.
 Neither identifies the matching record on the other channel. Buffering
 makes the order in which the runner reads those channels unreliable.
 
-Keep notices in order until the request outcome is known. Both guards
-use the same matching rules and supply their own qualifying evidence.
-Consume each execution once. A successful abandonment can have a second
-notice, even with no output. A replayed disconnect suppresses that
-restart. Collapsing adjacent notices before this distinction is known
-shifts every later match. A numbered backoff may instead follow silent
-internal failures. It cannot cancel a subsequent ordinary disconnect.
-An exhausted transport retry can also emit one plain replay. Treating
-every internal failure as a possible replay lets it take a later
-disconnect's notice. For identified main requests use the seven attempts
-in Qwen Code 0.30.6's `retryWithBackoff` to distinguish ordinary silent
-failures from exhaustion. This is a version-specific interpretation of
-evidence. It never changes the client's retry settings. Recheck it on
-client upgrades. Ignore auxiliary responses marked `timing_excluded`.
+Both guards share an ordered window of main-worker notices and a single
+parse of each observed telemetry snapshot. Keep only request metadata.
+Filter identified child executions and auxiliary responses by execution ID
+before pairing starts and endings. Compression can be marked
+`timing_excluded` only on its last record. The client's
+`permission_classifier` requests also supply no main-worker retry evidence.
 
-After output escalation the nested loop emits one notice per retry.
-An empty nested response can look exactly like a plain outer restart.
-Each possible restart shifts the final two records by one. Check those
-alternative tails in the same scan. A conflicting tail vetoes a stop.
-Never promote an extra record to proof of abandonment since telemetry
-can run ahead of stdout. No timer or token estimate supplies the missing ID.
+An API error before the lifecycle ending can be silent. HTTP status
+cannot prove a replay because provider retry directives are absent from
+the log. Fresh output rules out both a silent request's ownership of
+that notice and a restart. A streamed disconnect must consume a notice.
+A numbered wait can have a plain restart. Use Qwen Code 0.30.6's seven
+connection attempts only to allow an exhausted replay for an identified
+ordinary transport failure. Sparse failures and payload recovery can also
+explain plain notices. Recheck these observations on client upgrades.
 
-For sparse or ambiguous failures keep possible positions in the existing
-scan, merging equal positions after each request. Only a unique position
-can supply evidence. With ambiguous failures the work per request can grow
-to the number of notices in the turn. No additional polling is needed.
-Exclude preserved work and earlier attempts even if their records arrive
-late. [Ambiguous evidence](safeguards.md) cannot confirm a stop.
+Track the possible notice positions in execution order. An outer abandonment
+can have a plain restart. Escalation and nested retries each announce once.
+Merge equivalent positions, retaining the shortest qualifying streak for
+each guard. The first complete alignment bounds the result. Later executions
+may expose a conflicting interpretation but cannot supply a missing hit.
+Stop only if every complete alignment has two qualifying abandonments.
+When records lag, recheck the same window on the existing polling schedule.
+
+The parser uses linear space in the number of request records. For each
+execution the matcher can visit up to a constant multiple of the number of
+notices in the tool turn. The transport count saturates and only the last
+two qualifying responses matter. There is no transcript or background task.
 
 Use tool call IDs to match delivered results across the two streams.
 Wait for the retry notification to identify calls discarded before

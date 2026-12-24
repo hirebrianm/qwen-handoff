@@ -30,6 +30,7 @@ def make_inputs(root, *, deadline=float("inf")):
         if entries > MAX_ENTRIES:
             raise ValueError("Make discovery exceeded entry budget")
         name = todo.pop()
+        _check_input(name)
         if name in seen:
             continue
         seen.add(name)
@@ -118,7 +119,7 @@ def _selection(root, inputs, deadline):
     if paths.count(b"\0") > MAX_ENTRIES:
         raise ValueError(f"snapshot exceeded {MAX_ENTRIES} entries")
     selected = {_key(os.fsdecode(name.rstrip(b"/"))) for name in paths.split(b"\0") if name}
-    required = {_key(name) for name in inputs}
+    required = {_key(_check_input(name)) for name in inputs}
     # Include ancestors so ignored trees can be pruned without losing declared inputs.
     for names in (selected, required):
         for name in list(names):
@@ -216,15 +217,18 @@ def snapshot(root, inputs=(), *, deadline=float("inf")):
 
 def valid_input(name: str) -> bool:
     """Protected inputs must be exact checkout paths outside Git metadata."""
-    return "\\" not in name and all(part not in ("", ".", "..", ".git") for part in name.split("/"))
+    return "\\" not in name and all(_key(part) not in ("", ".", "..", ".git") for part in name.split("/"))
+
+
+def _check_input(name):
+    if not valid_input(name):
+        raise ValueError("scope requires normalized checkout-relative file names outside .git")
+    return name
 
 
 def policy(state, extra):
     """Freeze the validation infrastructure for the entire assignment."""
-    paths = set(extra)
-    for name in paths:
-        if not valid_input(name):
-            raise ValueError("scope requires normalized checkout-relative file names outside .git")
+    paths = {_check_input(name) for name in extra}
     return {
         "inputs": sorted(paths),
         "infra": digest(protected(state, extra)),

@@ -174,6 +174,18 @@ class WorkspaceTest(unittest.TestCase):
                 workspace.verify(dict(state, **{name: "changed"}), rules)
         workspace.verify(dict(state, **{"other.py": "changed"}), rules)
 
+    def test_reject_metadata_before_reading_a_literal_include(self):
+        for name in (".git/config", ".GIT/config", "nested/.Git/HEAD"):
+            with self.subTest(name=name):
+                (self.root / "Makefile").write_text(f"sinclude {name}\n")
+                with patch.object(workspace.os, "open", wraps=os.open) as opened:
+                    with self.assertRaisesRegex(ValueError, "outside .git"):
+                        workspace.make_inputs(self.root)
+                opened.assert_called_once()
+                self.assertTrue(opened.call_args.args[0].samefile(self.root / "Makefile"))
+                with self.assertRaisesRegex(ValueError, "outside .git"):
+                    workspace.snapshot(self.root, [name])
+
     def test_literal_include_chain_and_validation_inputs(self):
         (self.root / "Makefile").write_text("include rules\n")
         (self.root / "rules").write_text("-include optional\n")

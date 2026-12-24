@@ -102,9 +102,11 @@ See [host guidance](../skill/references/codex-waiting.md) for resolving a cutoff
   return code, negative for a signal. Only a positive exit produces
   `checks_failed`. An executable launch error gives `check_launch_error`.
   A stop or signal interrupts the attempt. Unstarted commands have no result.
-- A valid report has `worker_status` of `ready` or `blocked`. A blocked
-  report ends the pass as `worker_reported_blocked`. Interrupted work can
-  lack a worker report. If `audit_incomplete` is true, retained changes are
+- A recorded report has `worker_status` of `ready` or `blocked`. A recorded
+  blocked report ends the pass as `worker_reported_blocked`. A permission
+  alert takes precedence, even for a valid blocked summary beginning with
+  `Permission blocked: TOOL`. The outcome is then `interrupted` and
+  `worker_status` can be absent. If `audit_incomplete` is true, retained changes are
   unknown. Inspect the checkout directly.
 - Final `qa_evidence` is `checks_only` for supervisor checks or `none`
   without them. Neither confirms worker execution. `tool_requests`
@@ -188,7 +190,9 @@ python3 -I -B /absolute/path/to/skill/scripts/doctor.py --model MODEL_ID --launc
 ```
 
 Read-only preflight for Python's POSIX prerequisites, checkout identity, HEAD, retired profile fields, model selection,
-launcher and validation executables. Doctor does not launch Qwen or verify
+artifact directory safety, launcher and validation executables. Doctor checks
+existing paths without creating directories or testing future writes.
+It does not launch Qwen or verify
 account, endpoint or effective permissions. A missing plan produces a warning.
 Doctor explains development ownership without running or resolving prose.
 An investigation can explicitly schedule separate checks.

@@ -49,7 +49,7 @@ PLAUSIBLE_TARGETS = (
 # inventoried under indicators.make.modifying, never proposed as argv.
 MODIFYING_TARGETS = ("fmt", "format", "build", "clean", "install")
 TARGET = re.compile(r"(?m)^([A-Za-z0-9][A-Za-z0-9_.-]*):(?!=)")
-INCLUDED = re.compile(r"(?m)^[ \t]*-?include\b")
+INCLUDED = re.compile(r"(?m)^[ \t]*(?:-?include|sinclude)\b")
 # Flat root-level filename inventory. No entry implies a language, a consumer
 # tool or an approved vector, and no manifest is ever opened.
 MANIFESTS = (
@@ -66,7 +66,7 @@ MANIFESTS = (
     "build.gradle",
     "composer.json",
 )
-GUIDANCE = ("AGENTS.md", "CLAUDE.md", "GEMINI.md", "README.md")
+GUIDANCE = ("AGENTS.md", "CLAUDE.md", "GEMINI.md", "QWEN.md", "README.md")
 FORMATTERS = (".editorconfig", ".golangci.yml", ".golangci.yaml", "rustfmt.toml", ".clang-format")
 TEST_DIRS = ("tests", "test", "spec")
 CI_FILES = (".gitlab-ci.yml", "Jenkinsfile", ".travis.yml")

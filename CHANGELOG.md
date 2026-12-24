@@ -2,8 +2,17 @@
 
 ## Unreleased
 
-- Check competing nested retries before stopping on an apparent pair.
-  Count pre-stream HTTP 408 and 409 against the native transport budget.
+- Share retry evidence across both guards. Keep silent provider retries
+  possible, use fresh output to distinguish attempts and require a pair
+  under every matching history. Exclude interleaved child and auxiliary
+  executions. A later completion cannot supply an earlier abandonment.
+- Alert on explicit CodeModeOnly and agent policy refusals. Document
+  permission alerts taking precedence over blocked reports.
+- Reject case variants of Git metadata in protected inputs. Check artifact
+  paths in Doctor without creating directories. Warn about `sinclude`
+  dependencies and list `QWEN.md` during passive assessment.
+- Keep the chosen Python across contributor Make commands. Point the
+  first tutorial failure to worker evidence and the missing evidence procedure.
 - Report single registry suggestions and plan-mode shell refusals.
   Reject protected paths through `.git` consistently at preflight and launch.
 - Keep suspended children under supervision. Check terminal child codes and

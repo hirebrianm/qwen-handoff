@@ -206,6 +206,8 @@ printf 'Expected exit 1 for a blocked test. Received %s\n' "$rc"
 
 Expect `attention`. Verify the retained test with `git diff`. Check the
 worker's QA failure for a mismatch between `Hello, Sam!` and `Welcome, Sam!`.
+Use the worker evidence and [missing evidence procedure in step 12](#12-check-the-evidence).
+Handoff's supervisor logs do not contain the worker's test output.
 The nonzero exit is intentional. Continue only with this exact failing
 test and unchanged implementation. Investigate any unrelated failure.
 

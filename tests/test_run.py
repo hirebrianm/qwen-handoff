@@ -793,8 +793,12 @@ class GuardTest(GuardFixture):
         self.assertFalse(
             self.attempt("a", duration_ms=10000, output_token_count=100, thoughts_token_count=100)
         )
-        self.assertFalse(self.send(retry()))
-        self.assertFalse(self.attempt("a"))
+        restart = retry()
+        self.assertFalse(self.send(restart))
+        self.record("a")
+        # A duplicate notification has the same UUID. A fresh frame and
+        # UUID would instead require their own execution (tested below).
+        self.assertFalse(self.send(restart))
         self.assertTrue(
             self.attempt(
                 "b",
@@ -808,6 +812,14 @@ class GuardTest(GuardFixture):
         self.assertEqual(self.state["reasoning_tokens"], 300)
         self.assertEqual(self.state["reasoning_ms"], 30000)
         self.assertAlmostEqual(self.state["retry_gap_s"], 2.025)
+
+    def test_extra_frame_and_uuid_wait_for_a_distinct_execution(self):
+        self.assertFalse(self.attempt("a"))
+        self.assertFalse(self.send(retry()))
+        self.assertFalse(self.attempt("a"))
+        self.assertFalse(self.attempt("b"))
+        self.record("c")
+        self.assertTrue(self.guard.confirmed())
 
     def test_visible_or_tool_activity_breaks_streak(self):
         for block in ({"type": "tool_use"}, {"type": "text", "text": "ok"}, {"type": "other"}):

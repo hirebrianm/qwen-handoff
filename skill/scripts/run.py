@@ -511,7 +511,6 @@ class Batch:
         self.publish(phase=phase)
         warned = False
         last_turn = self.progress
-        guard = RetryGuard(self.state) if inference else None
         limits = (
             OutputLimitGuard(
                 self.state,
@@ -521,6 +520,7 @@ class Batch:
             if inference
             else None
         )
+        guard = RetryGuard(self.state, limits) if inference else None
         repetition = RepetitionGuard(self.state) if inference else None
         result, buf, self.result_defect = None, b"", False
         drain_until = None
@@ -658,7 +658,6 @@ class Batch:
                                     raise Stop("stop requested")
                                 raise RepetitiveGeneration()
                             guard.observe(msg)
-                            limits.observe(msg)
                             if kind in ("assistant", "user", "result"):
                                 last_turn = time.monotonic()
                             # Ignore transport retries, log chatter and keepalives.

@@ -501,6 +501,37 @@ class NativePermissionsTest(TelemetryFixture):
             self.assertEqual(batch.state["permission_issue"]["tool"], "edit")
             self.assertIn('"event": "permission"', out.getvalue())
 
+    def test_explicit_tool_policy_and_call_surface_refusals(self):
+        for name, diagnostic, expected, reason in (
+            (
+                "read_file",
+                'Tool "read_file" is unavailable on this CodeModeOnly call surface.',
+                "read_file",
+                "tool unavailable",
+            ),
+            (
+                "tool_call",
+                """Tool "read_file" is not permitted by this agent's tool policy (execution allowlist or disallowedTools blocklist).""",
+                "unknown",
+                "access denied",
+            ),
+        ):
+            call = dict(type="tool_use", id="t", name=name)
+            for failed in (True, False):
+                result = dict(type="tool_result", tool_use_id="t", is_error=failed, content=diagnostic)
+                lines = [
+                    self.line(dict(type=role, message=dict(content=[block])))
+                    for role, block in (("assistant", call), ("user", result))
+                ]
+                lines.append(self.line(completion()))
+                batch, error, out = self.run_batch(self.worker(lines), self.batch_args())
+                self.assertEqual(error is not None, failed)
+                self.assertEqual(
+                    batch.state.get("permission_issue"),
+                    dict(tool=expected, reason=reason) if failed else None,
+                )
+                self.assertEqual(out.getvalue().count('"event": "permission"'), int(failed))
+
     def test_permission_notice_from_native_metadata_or_worker(self):
         denied = dict(tool_name="write_file", tool_input={"file_path": str(self.home / "hidden")})
         for denials, tool in (([denied], "write_file"), ([], "unknown")):
@@ -561,6 +592,8 @@ class NativePermissionsTest(TelemetryFixture):
         self.assertIsNotNone(error)
         self.assertEqual(batch.state["permission_issue"]["tool"], "edit")
         self.assertNotIn("private-target", out.getvalue())
+        self.assertNotIn("worker_status", batch.state)
+        self.assertEqual(json.loads((self.home / "pass-1-1.json").read_text())["outcome"], "interrupted")
 
     def test_ready_can_describe_a_permission_regression(self):
         done = completion(

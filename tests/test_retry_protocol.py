@@ -38,15 +38,18 @@ def attempt(action, number, reasoning):
         data = dict(reason="retry", preserveText=False, discardedToolCalls=0) | extra
         emit("system", subtype="retry", uuid=str(uuid.UUID(int=number * 10 + len(messages))), data=data)
 
-    if action in ("internal", "replay", "server", "media", "timeout", "conflict"):
+    if action in ("internal", "replay", "server", "media", "timeout", "conflict", "override", "payload"):
         error = {"event.name": "qwen-code.api_error", **api, "failure_reason": "network_error"}
+        if action == "override":
+            # Responses honors a retry directive that is absent from telemetry.
+            error.update(status_code=400, failure_reason="invalid_request")
         if action == "timeout":
             error.update(status_code=408, failure_reason="timeout")
         if action == "conflict":
             error.update(status_code=409, failure_reason="invalid_request")
         if action == "server":
             error.update(status_code=500, failure_reason="server_error")
-        if action == "media":
+        if action in ("media", "payload"):
             error.update(status_code=413, failure_reason="context_length_exceeded")
         if action in ("replay", "media"):
             retry()
@@ -284,7 +287,117 @@ class RetryProtocolTest(unittest.TestCase):
             ("tool", "replay", "text"),
             ("replay", "interrupted", "short"),
         ):
-            self.check_prefix(prefix)
+            # Supply the native session binding for the connection failure.
+            # Without it the first bare notice can also belong to a replay.
+            self.check_prefix(prefix, native=prefix == ("internal", "cut"))
+
+    def test_sparse_disconnect_or_recovery_before_a_partial_stream(self):
+        # Plain, framed, plain, framed has two readings. A silent failure,
+        # a disconnect and two outer hits, or recovery, a partial disconnect
+        # and two nested retries of which only the second emitted thinking.
+        for mode in ("ordered", "ahead", "late", "buffered"):
+            steps = self.steps(("internal", "cut", "hit", "hit"), True)
+            steps[-1] = (steps[-1][0], steps[-1][1][:-1])
+            self.exercise(steps, True, mode, None)
+            self.exercise(steps, False, mode, 3)
+
+    def test_provider_directed_silent_retry(self):
+        for failure in ("override", "payload"):
+            for prefix in (["tool", failure], ["tool", failure, "partial"], [failure] * 6 + ["replay"]):
+                self.check_prefix(prefix, native=True)
+                self.check_singles(prefix)
+            for mode in ("ordered", "ahead", "late", "buffered"):
+                steps = self.steps(("tool", failure, "empty", "hit", "text"), True, native=True)
+                # A productive response is on disk before its text is delivered.
+                steps[-1] = (steps[-1][0], [])
+                self.exercise(steps, False, mode, None)
+
+    def test_interleaved_child_and_auxiliary_executions(self):
+        for kind, offset, reasoning in product(("child", "aux", "classifier"), range(3), (True, False)):
+            with self.subTest(kind=kind, offset=offset, reasoning=reasoning):
+                first, messages = attempt("hit", 1, reasoning)
+                extra, noise = attempt("hit", 2, reasoning)
+                second, more = attempt("hit", 3, reasoning)
+                if kind == "child":
+                    for event in extra:
+                        event["subagentId" if "phase" in event else "subagent_id"] = "child"
+                        event["promptId" if "phase" in event else "prompt_id"] = "other"
+                    extra.append({"event.name": "qwen-code.tool_call", "parent_call_id": "parent"})
+                    messages.extend(dict(msg, parent_tool_use_id="parent") for msg in noise)
+                else:
+                    extra[-1]["timing_excluded" if kind == "aux" else "permission_classifier"] = True
+                first[offset:offset] = extra
+                steps = [(encode(first), messages), (encode(second), more)]
+                self.exercise([(encode(first), messages), (encode(second), [])], reasoning, "ahead", None)
+                self.exercise(steps, reasoning, "ahead", 1)
+
+    def test_silent_capacity_wait_does_not_take_a_stream_notice(self):
+        for reason, status in (("service_unavailable", 503), ("overloaded", 529)):
+            for reasoning in (True, False):
+                records, _ = attempt("silent", 10, reasoning)
+                records[1].update(failure_reason=reason, status_code=status)
+                steps = self.steps(("cut", "hit", "hit"), reasoning, native=True)
+                steps[-2:] = [(events, messages[:-1]) for events, messages in steps[-2:]]
+                self.exercise([(encode(records), []), *steps], reasoning, "ahead", 3)
+
+    def test_numbered_wait_cannot_hide_a_later_cut_or_interruption(self):
+        # The partial stream or interruption has its own notice. The
+        # nonqualifying record after the two hits is ahead of stdout.
+        for failure, reasoning in product(("partial", "interrupted"), (True, False)):
+            steps = self.steps(("backoff", failure, "hit", "hit", "short"), reasoning, native=True)
+            steps[2:4] = [(records, messages[:-1]) for records, messages in steps[2:4]]
+            steps[-1] = (steps[-1][0], [])
+            self.exercise(steps, reasoning, "ahead", 3)
+            steps[3] = (steps[3][0], [])
+            self.exercise(steps, reasoning, "ahead", None)
+
+    def test_fresh_frames_distinguish_retries_from_restarts(self):
+        for frame in (
+            "message_start",
+            "content_block_start",
+            "content_block_delta",
+            "content_block_stop",
+            "message_delta",
+            "message_stop",
+        ):
+            with self.subTest(frame=frame):
+                steps = self.steps(("override", "hit", "hit"), False, native=True)
+                for i in (1, 2):
+                    events, messages = steps[i]
+                    event = dict(type=frame)
+                    if frame == "content_block_start":
+                        event["content_block"] = dict(type="thinking", thinking="")
+                    elif frame.endswith("_delta"):
+                        event["delta"] = {}
+                    activity = dict(type="stream_event", session_id=SESSION, event=event)
+                    steps[i] = (events, [activity, messages[-2]])
+                self.exercise(steps, False, "ahead", 2)
+                # No output on the second request leaves the restart possible.
+                steps[-1][1].pop(0)
+                self.exercise(steps, False, "ahead", None)
+
+    def test_payload_recovery_and_silent_retry_can_be_identical(self):
+        for reasoning in (True, False):
+            # A recovered request and a partial cut can produce the same
+            # notices as a silent connection failure, a cut and two hits
+            # when the next response is already on disk.
+            steps = self.steps(("payload", "cut", "hit", "hit"), reasoning, native=True)
+            steps[-2:] = [(records, messages[:-1]) for records, messages in steps[-2:]]
+            self.exercise(steps, reasoning, "ahead", None)
+
+    def test_shared_snapshot(self):
+        state = dict(session=SESSION, model=MODEL)
+        limits = OutputLimitGuard(state, CAP, MODEL)
+        guard = RetryGuard(state, limits)
+        steps = self.steps(("hit", "hit"), True)
+        self.file.write_text("".join(records for records, _ in steps))
+        with patch("retry_guard.json.loads", wraps=json.loads) as parse:
+            for _, messages in steps:
+                for msg in messages:
+                    guard.observe(msg)
+            self.assertTrue(guard.confirmed())
+            self.assertTrue(limits.confirmed())
+            self.assertEqual(parse.call_count, 6)
 
     def test_single_retries_and_unresolved_replays(self):
         for reasoning, mode in product((False, True), ("ordered", "ahead", "late", "buffered")):
