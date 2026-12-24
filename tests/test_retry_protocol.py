@@ -1,0 +1,267 @@
+"""Encode known request histories independently into the two Qwen Code 0.30.6 streams."""
+
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+import uuid
+from itertools import product
+from pathlib import Path
+from unittest.mock import patch
+
+import run
+import test_repos
+from retry_guard import OutputLimitGuard, RetryGuard, session_file
+
+SESSION = str(uuid.UUID(int=1))
+MODEL = "fixture"
+CAP = 100
+
+
+def attempt(action, number, reasoning):
+    """Return the telemetry and stdout of one execution, including its native restart if any."""
+    key = str(number)
+    request = {"event.name": "request_lifecycle", "executionId": key, "promptId": "p", "model": MODEL}
+    api = dict(execution_id=key, prompt_id="p", model=MODEL)
+    start = dict(request, phase="started")
+    end = dict(request, phase="ended", outcome="error")
+    messages = []
+
+    def emit(kind, **fields):
+        messages.append(dict(type=kind, session_id=SESSION, parent_tool_use_id=None, **fields))
+
+    def retry(**extra):
+        data = dict(reason="retry", preserveText=False, discardedToolCalls=0) | extra
+        emit("system", subtype="retry", uuid=str(uuid.UUID(int=number * 10 + len(messages))), data=data)
+
+    if action == "partial":
+        emit(
+            "stream_event",
+            event=dict(type="content_block_delta", delta=dict(type="thinking_delta", thinking="x")),
+        )
+        emit("assistant", message=dict(id=key, content=[dict(type="thinking", thinking="x")]))
+        emit("stream_event", event=dict(type="message_stop"))
+        action = "cut"
+    if action in ("cut", "overload", "interrupted", "silent", "backoff", "limited"):
+        if action == "interrupted":
+            retry()
+            return [start, dict(end, outcome="interrupted")], messages
+        error = {"event.name": "qwen-code.api_error", **api}
+        if action in ("cut", "overload"):
+            retry()
+            error["failure_reason"] = "network_error"
+            if action == "overload":
+                error.update(status_code=529, failure_reason="overloaded")
+            return [start, end, error], messages
+        error.update(status_code=429, failure_reason="rate_limited")
+        if action != "silent":
+            retry(attempt=1, maxRetries=3, delayMs=1000)
+            retry()
+        return [start, end, error] if action == "limited" else [start, error, end], messages
+
+    tokens = {"short": 5, "empty": 0}.get(action, CAP)
+    response = {
+        "event.name": "qwen-code.api_response",
+        **api,
+        "status_code": 200,
+        "duration_ms": 10,
+        "output_token_count": tokens,
+        "thoughts_token_count": tokens if reasoning and action != "short" else 0,
+    }
+    records = [start, dict(end, outcome="success"), response]
+    if action != "empty":
+        block = dict(type="thinking", thinking="work")
+        if action in ("tool", "text_tool", "discard"):
+            block = dict(type="tool_use", id=key, name="edit", input={})
+        elif action == "text":
+            block = dict(type="text", text="progress")
+        emit(
+            "assistant",
+            message=dict(
+                id=key,
+                role="assistant",
+                content=[dict(type="text", text="progress"), block] if action == "text_tool" else [block],
+                stop_reason="tool_use" if block["type"] == "tool_use" else None,
+            ),
+        )
+        emit("stream_event", event=dict(type="message_stop"))
+    if action in ("tool", "text_tool", "discard"):
+        result = dict(type="tool_result", tool_use_id=key, is_error=True)
+        emit("user", message=dict(role="user", content=[result]))
+        if action != "discard":
+            records.append({"event.name": "qwen-code.tool_call", "call_id": key})
+            return records, messages
+    if action == "keep":
+        retry(preserveText=True)
+    else:
+        retry(discardedToolCalls=int(action == "discard"))
+        retry()
+    return records, messages
+
+
+def encode(records):
+    return "".join(json.dumps(dict(sessionId=SESSION, systemPayload=dict(uiEvent=e))) + "\n" for e in records)
+
+
+class RetryProtocolTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.home = Path(tmp.name).resolve()
+        env = patch.dict(os.environ, HOME=str(self.home), QWEN_RUNTIME_DIR=str(self.home))
+        env.start()
+        self.addCleanup(env.stop)
+        self.file = session_file(SESSION, "telemetry.json")
+        self.file.parent.mkdir(parents=True)
+
+    def exercise(self, steps, reasoning, mode, expected):
+        state = dict(session=SESSION, model=MODEL)
+        guard = RetryGuard(state) if reasoning else OutputLimitGuard(state, CAP, MODEL)
+        log = "".join(records for records, _ in steps)
+        self.file.write_text(log if mode == "ahead" else "")
+        for i, (records, messages) in enumerate(steps):
+            if mode in ("ordered", "buffered"):
+                with self.file.open("a") as f:
+                    f.write(records)
+            for msg in messages:
+                guard.observe(msg)
+                if mode != "buffered" and guard.confirmed():
+                    self.assertEqual(i, expected)
+                    return
+        if mode == "late":
+            self.file.write_text(log)
+        with patch("retry_guard.time.monotonic", return_value=time.monotonic() + 1):
+            self.assertEqual(guard.confirmed(), expected is not None)
+
+    def test_interleavings(self):
+        # The oracle uses the worker's actions alone. No notice counts, file
+        # ordering or guard state enter into the expected stopping position.
+        barriers = (
+            "cut",
+            "overload",
+            "partial",
+            "interrupted",
+            "empty",
+            "backoff",
+            "limited",
+            "silent",
+            "keep",
+            "tool",
+            "text_tool",
+            "text",
+            "short",
+        )
+        histories = [
+            *((a, b, "hit", "hit") for a, b in product(barriers, repeat=2)),
+            *(("hit", b, "hit", "hit") for b in barriers),
+            ("partial", "empty", "silent", "silent", "backoff", "hit", "hit"),
+            ("backoff", "limited", "cut", "empty", "short", "hit", "hit"),
+            ("backoff", "overload", "short", "hit", "hit"),
+            ("discard", "discard", "hit", "hit"),
+            ("hit", "discard", "hit", "hit"),
+        ]
+        for reasoning, actions in product((False, True), histories):
+            hits = {"hit"} if reasoning else {"hit", "discard"}
+            stop = next(i for i in range(1, len(actions)) if set(actions[i - 1 : i + 1]) <= hits)
+            steps = []
+            for i, action in enumerate(actions[: stop + 1], 1):
+                records, messages = attempt(action, i, reasoning)
+                steps.append((encode(records), messages))
+            for mode in ("ordered", "ahead", "late", "buffered"):
+                with self.subTest(reasoning=reasoning, actions=actions, mode=mode):
+                    self.exercise(steps, reasoning, mode, stop)
+                    if mode in ("late", "buffered"):
+                        # Identical file, but the last attempt never announces abandonment.
+                        self.exercise([*steps[:-1], (steps[-1][0], [])], reasoning, mode, None)
+
+    def test_incomplete_request_cannot_borrow_future_completions(self):
+        for reasoning, fault in product((False, True), ("end", "api", "status", "cause", "id", "start")):
+            with self.subTest(reasoning=reasoning, fault=fault):
+                if fault in ("cause", "id", "start"):
+                    actions = ("backoff", "limited", "cut", "short", "hit", "hit")
+                else:
+                    actions = ("hit", "hit", "hit")
+                steps = []
+                for i, action in enumerate(actions, 1):
+                    records, messages = attempt(action, i, reasoning)
+                    if action == "cut" or (i == 1 and action == "hit"):
+                        if fault == "status":
+                            records[-1]["status_code"] = 200.0
+                        elif fault == "id":
+                            del records[-1]["execution_id"]
+                        elif fault == "start":
+                            records[0]["executionId"] = "other"
+                        else:
+                            del records[1 if fault == "end" else 2 :]
+                    steps.append((encode(records), messages if i < len(actions) else []))
+                self.exercise(steps, reasoning, "ahead", None)
+
+    def test_cli_disconnect_empty_and_backoff(self):
+        repo = self.home / "repo"
+        test_repos.initialize(repo, with_file=True)
+        worker = self.home / "worker"
+        brief = self.home / "brief"
+        brief.write_text("Offline fixture")
+        worker.write_text(
+            f"#!{sys.executable} -IB\n"
+            + """
+import json, time
+from pathlib import Path
+path, steps = json.loads(Path.home().joinpath('events').read_text())
+Path('example.py').write_text('partial')
+for records, messages in steps:
+    with open(path, 'a') as f:
+        f.write(records)
+    for msg in messages:
+        print(json.dumps(msg), flush=True)
+time.sleep(3)
+"""
+        )
+        worker.chmod(0o700)
+        for reasoning, outcome in ((True, "reasoning_only"), (False, "output_limit")):
+            actions = ["partial", "empty"]
+            if reasoning:
+                actions.extend(["silent", "silent", "backoff"])
+            actions.extend(["hit", "hit"])
+            steps = [("", [dict(type="system", subtype="init", model=MODEL, session_id=SESSION)])]
+            for i, action in enumerate(actions, 1):
+                records, messages = attempt(action, i, reasoning)
+                steps.append((encode(records), messages))
+            path = (
+                self.home
+                / "projects"
+                / re.sub("[^A-Za-z0-9]", "-", str(repo))
+                / "chats"
+                / f"{SESSION}.telemetry.json"
+            )
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("")
+            (self.home / "events").write_text(json.dumps((str(path), steps)))
+            (repo / "example.py").write_text("before")
+            result = subprocess.run(
+                [
+                    sys.executable,
+                    "-IB",
+                    run.__file__,
+                    brief,
+                    "--model",
+                    MODEL,
+                    "--launcher",
+                    worker,
+                    "--verified-output-limit",
+                    str(CAP),
+                ],
+                cwd=repo,
+                capture_output=True,
+                text=True,
+                timeout=12,
+            )
+            self.assertEqual(result.returncode, 1, result.stderr)
+            final = json.loads(result.stdout.splitlines()[-1])
+            self.assertEqual(final["event"], "attention")
+            self.assertEqual(final["changed_paths"], ["example.py"])
+            self.assertTrue(final["reason"].startswith(outcome), final)

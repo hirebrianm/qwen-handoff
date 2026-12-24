@@ -245,6 +245,7 @@ class CapGuardTest(TelemetryFixture):
         self.write(self.record("a"))
         self.assertFalse(self.signal(guard))
         self.write(self.record("b"))
+        self.assertFalse(self.signal(guard))  # File growth cannot distinguish a restart.
         self.assertTrue(self.signal(guard))
         self.assertEqual(self.state["output_limit_streak"], 2)
         self.assertEqual(self.state["output_limit_evidence"], ["token_count"] * 2)
@@ -774,7 +775,7 @@ class CapSupervisionTest(TelemetryFixture):
 
     def test_cap_stops_matching_model_without_touching_worker_args(self):
         self.write(self.record("a"))
-        lines = [self.line(init("local")), self.line(retry()), self.line(retry())]
+        lines = [self.line(init("local")), *(self.line(retry()) for _ in range(3))]
         cmd = []
         batch, exc, _ = self.run_batch(
             self.worker(lines, sleep=4, flush=self.record("b")),

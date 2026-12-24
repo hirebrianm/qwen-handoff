@@ -1263,10 +1263,13 @@ class OutputLimitTest(GuardFixture):
         ]:
             self.guard.observe(dict(retry(), **extra))
             self.assertFalse(self.guard.confirmed())
+        self.assertFalse(self.send(retry()))  # Restart of a, even though b is already on disk.
+        self.assertFalse(self.send(thinking()))
         self.assertTrue(self.send(retry()))
 
     def test_late_completion_with_stream_in_flight(self):
         self.assertFalse(self.fail("a"))
+        self.assertFalse(self.send(thinking()))
         self.assertFalse(self.send(retry()))
         self.assertFalse(self.send(thinking()))
         self.limit("b")
@@ -1276,6 +1279,7 @@ class OutputLimitTest(GuardFixture):
 
     def test_late_cancel_and_success_take_precedence(self):
         self.assertFalse(self.fail("a"))
+        self.assertFalse(self.send(thinking()))
         self.assertFalse(self.send(retry()))
         self.limit("b")
         self.write({"event.name": "request_lifecycle", "phase": "ended", "outcome": "cancelled"})

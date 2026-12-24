@@ -2,11 +2,10 @@
 
 ## Unreleased
 
-- Match API errors to failed requests by execution ID. Both retry guards
-  now distinguish silent rate limits, numbered backoff and ordinary stream
-  interruptions, even when telemetry leads or trails the retry notices.
-- Count a repeated native restart notice with its abandoned attempt so a
-  second output-limit completion can stop the worker on time.
+- Match retry notices in execution order for both two-attempt guards.
+  A disconnect followed by an empty response and backoff no longer
+  hides a later qualifying pair. A restart alone cannot borrow an early
+  completion, even if telemetry grows between notices.
 
 - Refuse supervised launches when the host ignores `SIGCHLD`. Preserve
   the output-limit streak until the client classifies discarded tool calls.

@@ -95,14 +95,25 @@ private data without proving correctness.
 
 An interrupt during launch or termination must leave the lock in place until
 bounded group signaling and reaping finish. Otherwise a surviving
-descendant could write during the next assignment. Retry notifications
-and API completions use different identifiers. At a break in a retry
-sequence, exclude completed and still-flushing attempts by order so
-an earlier continuation cannot supply evidence for a later stop.
-Match API errors to request endings by execution ID. A numbered backoff
-can follow either a failed stream or exhausted internal retries. Keep
-it separate from plain restart notices so a later disconnect keeps its
-own position. Only the client decides when to retry.
+descendant could write during the next assignment.
+
+### Correlate retries by execution order
+
+Only Qwen Code decides when to retry. A retry UUID identifies a notice.
+The execution ID joins lifecycle and API records within telemetry.
+Neither identifies the matching record on the other channel. Buffering
+makes the order in which the runner reads those channels unreliable.
+
+Keep notices in order until the request outcome is known. Both guards
+use the same matching rules and supply their own qualifying evidence.
+Consume each execution once. A successful abandonment can have a second
+notice, even with no output. A replayed disconnect suppresses that
+restart. Collapsing adjacent notices before this distinction is known
+shifts every later match. A numbered backoff may instead follow silent
+internal failures. It cannot cancel a subsequent ordinary disconnect.
+Exclude preserved work and earlier attempts even if their records arrive
+late. [Ambiguous evidence](safeguards.md) cannot confirm a stop.
+
 Use tool call IDs to match delivered results across the two streams.
 Wait for the retry notification to identify calls discarded before
 execution. Their synthetic error results have no corresponding tool log.

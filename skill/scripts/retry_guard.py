@@ -7,9 +7,10 @@ import stat
 import string
 import time
 import uuid
-from collections import Counter, deque
+from collections import deque
 from datetime import datetime
 from pathlib import Path
+from typing import TypeGuard
 
 
 def session_file(session, extension):
@@ -32,7 +33,7 @@ def metadata(path):
     return stream
 
 
-def _identifier(value):
+def _identifier(value: object) -> TypeGuard[str]:
     return isinstance(value, str) and bool(value.strip())
 
 
@@ -62,8 +63,15 @@ def _consistent_lifecycle(start, end, session):
     )
 
 
+_UNALIGNED = object()
+
+
 def responses(session, model, path=None, *, strict=False):
-    """Yield valid completions or gaps. Strict readers also see tool and failed request boundaries."""
+    """Yield valid completions or gaps.
+
+    Strict readers also see tools and request endings. None breaks a streak
+    without consuming a notice. _UNALIGNED invalidates the current tool turn.
+    """
     started = ended = None
     seen: dict[str, str] = {}
     with metadata(path or session_file(session, "telemetry.json")) as events:
@@ -71,7 +79,7 @@ def responses(session, model, path=None, *, strict=False):
             record = json.loads(line, object_pairs_hook=_unique)
             if strict and not _identifier(record.get("sessionId")):
                 started = ended = None
-                yield None
+                yield _UNALIGNED
                 continue
             if record.get("sessionId") != session:
                 continue
@@ -84,23 +92,25 @@ def responses(session, model, path=None, *, strict=False):
                 and event.get("outcome") in ("error", "interrupted")
             )
             if failed_end and _identifier(key) and seen.get(key) == "failure":
+                if started and started.get("executionId") == key:
+                    started = None
                 continue
             if name == "request_lifecycle":
                 if strict and ended is not None:
-                    # A missing API record can never prove success. Keep a
-                    # confirmed failure even if the client omitted its cause.
-                    yield ended if ended["outcome"] == "error" else None
+                    # A known ending without its API record still occupies a
+                    # position. An orphan start has no such interpretation.
+                    yield ended
                 phase = event.get("phase")
                 if phase == "started":
                     if strict and started is not None:
-                        yield None
+                        yield _UNALIGNED
                     started = event
                     ended = None
                     continue
                 if phase == "ended":
                     ended = None
                     if strict and not _consistent_lifecycle(started, event, session):
-                        yield None
+                        yield _UNALIGNED if started else None
                     elif event.get("outcome") == "success":
                         ended = event
                     elif (
@@ -117,16 +127,16 @@ def responses(session, model, path=None, *, strict=False):
                         else:
                             ended = event
                     else:
-                        yield None
+                        yield _UNALIGNED if strict and not failed_end else None
                 elif strict:
                     ended = None
-                    yield None
+                    yield _UNALIGNED
                 started = None
             elif name == "qwen-code.api_response":
                 started = None
                 if strict and not _identifier(key):
+                    yield ended or _UNALIGNED
                     ended = None
-                    yield None
                     continue
                 if not key or key in seen:
                     if strict and ended:
@@ -137,6 +147,7 @@ def responses(session, model, path=None, *, strict=False):
                 seen[key] = "response"
                 if (
                     ended
+                    and ended.get("outcome") == "success"
                     and _identifier(model)
                     and ended.get("executionId") == key
                     and ended.get("model") == model
@@ -148,27 +159,29 @@ def responses(session, model, path=None, *, strict=False):
                 ):
                     yield event
                 else:
-                    yield None
+                    yield (ended or _UNALIGNED) if strict else None
                 ended = None
             elif name == "qwen-code.api_error":
                 # Only a stream error follows its failed ending. Pre-stream
                 # backoff breaks the streak but never occupies a retry position.
-                failure = None
-                if (
-                    strict
-                    and _identifier(key)
-                    and event.get("subagent_id") is None
-                    and event.get("model", model) == model
-                ):
-                    if seen.get(key) == "failure":
-                        if not ended or ended.get("outcome") != "error" or ended["executionId"] != key:
-                            continue  # A late duplicate must not clear a newer request.
-                        if event.get("prompt_id", ended["promptId"]) == ended["promptId"]:
-                            failure = event
+                paired = ended and ended["outcome"] == "error" and ended["executionId"] == key
+                if _identifier(key) and key in seen and not paired:
+                    continue  # A late duplicate must not clear a newer request.
+                if strict and ended:
+                    if (
+                        paired
+                        and event.get("subagent_id") is None
+                        and event.get("model", model) == model
+                        and event.get("prompt_id", ended["promptId"]) == ended["promptId"]
+                    ):
+                        yield event
                     else:
-                        seen.setdefault(key, "failure")
+                        yield _UNALIGNED
+                else:
+                    if strict and _identifier(key):
+                        seen[key] = "failure"
+                    yield None
                 started = ended = None
-                yield failure
             elif name == "qwen-code.tool_call":
                 started = ended = None
                 yield event if strict else None
@@ -245,28 +258,33 @@ def _stream_block(event):
     return event.get("content_block" if event.get("type") == "content_block_start" else "delta")
 
 
+def _rate_limited(error):
+    # Qwen Code 0.30.6 tests a numeric code before statusless throttling.
+    # For example, HTTP 529 can be labelled overloaded but replayed as a cut.
+    code = error.get("status_code")
+    if code is not None:
+        return type(code) is int and code in (429, 503, 1302, 1305)
+    return error.get("failure_reason") in ("rate_limited", "overloaded", "service_unavailable")
+
+
 class _RetryWindow:
     """Keep only completions after the last break in the retry sequence."""
 
     def __init__(self, state):
         self.state = state
         self.retry_ids = set()
-        self.announced = self.framed = False
-        self.floor = self.observed = self.expected = 0
-        self.backoffs: Counter[int] = Counter()
-        self.restarts: set[int] = set()
+        self.framed = False
+        self.notices: list[str] = []
         self.tools = 0
         self.tool_ids: set[str] = set()
         self.pending_tools: list[tuple[str | None, bool]] = []
         self.last_read = None
 
     def activity(self, msg):
-        """Only main-worker output separates an abandonment from its restart notice."""
+        """A restart has no intervening main-worker output."""
         kind = msg.get("type")
-        if kind == "assistant":
-            payload = msg.get("message")
-            self.announced = False
-            self.framed = isinstance(payload, dict) and _identifier(payload.get("id"))
+        if kind in ("assistant", "user", "tool_result"):
+            self.framed = True
         elif kind == "stream_event":
             event = msg.get("event")
             if isinstance(event, dict) and event.get("type") in (
@@ -275,12 +293,19 @@ class _RetryWindow:
                 "content_block_delta",
                 "message_stop",
             ):
-                self.announced = False
                 self.framed = True
-        elif kind in ("user", "tool_result", "result") or (
-            kind == "system" and msg.get("subtype") in ("init", "model_fallback", "chat_compressed")
-        ):
-            self.announced = self.framed = False
+        # Synthetic errors are followed immediately by retry. New model
+        # output after a result belongs to the next tool turn.
+        if self.pending_tools and kind in ("assistant", "stream_event"):
+            self.deliver()
+            return True
+        return False
+
+    def deliver(self):
+        self.tools += len(self.pending_tools)
+        self.tool_ids.update(tid for tid, _ in self.pending_tools if tid is not None)
+        self.notices.clear()
+        self.pending_tools.clear()
 
     def begin(self, msg, retry):
         uid = msg.get("uuid")
@@ -289,18 +314,6 @@ class _RetryWindow:
                 return False
             self.retry_ids.add(uid)
         data = msg.get("data")
-        # Qwen Code can announce the same abandoned attempt again after
-        # backoff, with a new UUID and no remaining calls to discard.
-        repeated = (
-            self.announced and retry is not None and not retry["discardedToolCalls"] and not _reasons(retry)
-        )
-        if repeated and not self.backoffs[self.expected]:
-            # Two adjacent plain notices normally share a slot. If the first
-            # request failed in transit, the second can be a separate attempt.
-            self.restarts.add(self.expected - 1)
-        if repeated and self.framed:
-            self.announced = self.framed = False
-            return False
         # The stream adapter emits failed results for calls discarded before
         # execution immediately before the retry. They have no tool telemetry.
         if self.pending_tools:
@@ -312,27 +325,18 @@ class _RetryWindow:
             ):
                 del self.pending_tools[-n:]
             if self.pending_tools:
-                self.tools += len(self.pending_tools)
-                self.tool_ids.update(tid for tid, _ in self.pending_tools if tid is not None)
-                self.floor = self.expected = self.observed = 0
-                self.backoffs.clear()
-                self.restarts.clear()
-                self.pending_tools.clear()
-        if isinstance(data, dict) and data.get("reason") == "retry":
-            if "attempt" in data:
-                # A numbered transport failure and its plain restart share
-                # one boundary. Neither produced a successful API response.
-                self.announced = self.framed = type(data["attempt"]) is int and data["attempt"] > 0
-                if self.announced:
-                    self.backoffs[self.expected] += 1
-                return True
-            # Empty attempts have no message boundary. Keep their signals
-            # for distinct API records without demanding a record per notice.
-            if not repeated:
-                self.expected += 1
-            self.last_read = None
-        self.announced = retry is not None and not repeated
-        self.framed = bool(self.announced and (self.framed or retry["discardedToolCalls"] or _reasons(retry)))
+                self.deliver()
+        # Keep the order until we know which executions actually failed.
+        # Only an unframed, unqualified notice can be a second announcement.
+        if retry is not None:
+            kind = "attempt" if self.framed or retry["discardedToolCalls"] or _reasons(retry) else "plain"
+        elif isinstance(data, dict) and type(data.get("attempt")) is int and data["attempt"] > 0:
+            kind = "backoff"
+        else:
+            kind = "boundary"
+        self.notices.append(kind)
+        self.framed = False
+        self.last_read = None
         return True
 
     def queue_results(self, msg):
@@ -358,77 +362,89 @@ class _RetryWindow:
             errors_only &= failed and _identifier(tid)
         return errors_only
 
-    def reset(self, msg=None):
-        if msg:
-            self.queue_results(msg)
-        self.floor = self.expected
-
-    def tail(self, signals=1):
-        """Match only the announced positions, even when telemetry leads stdout."""
-        session = self.state["session"]
-        path = session_file(session, "telemetry.json")
-        stat = path.stat()
-        version = stat.st_ino, stat.st_size, stat.st_mtime_ns
-        if version == self.last_read:
-            return ()
-        self.last_read = version
-        upper = self.expected
-        # Two bare notices may be a restart. Allow a second position only
-        # when the first response was observed separately, never on read-ahead.
-        if signals == 2 and upper == self.floor + 1 and self.observed == upper:
-            upper += 1
-        events: deque[dict] = deque(maxlen=2)
-        backoffs = self.backoffs.copy()
-        restarts = self.restarts.copy()
-        count = anonymous = 0
+    def turn(self, path):
+        """Ignore earlier tool turns. A future turn on disk suspends matching."""
         tool_ids: set[str] = set()
+        anonymous = 0
 
-        def aligned():
-            return len(tool_ids) + anonymous >= self.tools and (not tool_ids or self.tool_ids <= tool_ids)
-
-        for item in responses(session, self.state["model"], path, strict=True):
-            if item is None:
-                # A gap breaks consecutiveness, not the ordinal of this turn.
-                events.clear()
-                continue
-            if item["event.name"] in ("request_lifecycle", "qwen-code.api_error"):
-                if not aligned():
-                    continue
-                events.clear()
-                # A numbered backoff can also follow exhausted internal retries.
-                # Match by position alone only if the API error is missing.
-                if backoffs[count] and (
-                    item.get("outcome") == "error"
-                    or item.get("status_code") == 429
-                    or item.get("failure_reason") in ("rate_limited", "overloaded", "service_unavailable")
-                ):
-                    backoffs[count] -= 1
-                elif count in restarts:
-                    restarts.remove(count)
-                else:
-                    count += 1
-                continue
-            if item["event.name"] == "qwen-code.tool_call":
-                events.clear()
+        aligned = self.tools == 0
+        for item in responses(self.state["session"], self.state["model"], path, strict=True):
+            if isinstance(item, dict) and item["event.name"] == "qwen-code.tool_call":
                 if item.get("parent_call_id") is not None:
                     continue
-                # A later tool turn may already be on disk. Wait for its
-                # delivery instead of rebasing current retries onto that turn.
-                if aligned():
-                    return ()
+                if aligned:
+                    raise ValueError("tool result not yet delivered")
                 tid = item.get("call_id")
                 if _identifier(tid):
                     tool_ids.add(tid)
                 elif "call_id" not in item:
                     anonymous += 1
-                count = 0
+                aligned = len(tool_ids) + anonymous >= self.tools and (
+                    not tool_ids or self.tool_ids <= tool_ids
+                )
+            elif aligned:
+                if item is _UNALIGNED:
+                    raise ValueError("ambiguous request order")
+                yield item
+
+    def tail(self, signals, qualify):
+        """Consume notices in execution order. Signals are the eligible suffix of those notices."""
+        session = self.state["session"]
+        path = session_file(session, "telemetry.json")
+        stat = path.stat()
+        version = stat.st_ino, stat.st_size, stat.st_mtime_ns
+        if version == self.last_read:
+            return None
+        self.last_read = version
+        notices = self.notices
+        floor = len(notices) - len(signals)
+        events: deque[tuple] = deque(maxlen=2)
+        cursor = 0
+        silent = False
+
+        def consume(restart):
+            nonlocal cursor
+            cursor += 1
+            if restart and cursor < len(notices) and notices[cursor] == "plain":
+                cursor += 1
+
+        for item in self.turn(path):
+            if cursor == len(notices):
+                continue  # A later request cannot supply or replace announced evidence.
+            if item is None:
+                # Silent transport failures break consecutive evidence without a notice.
+                events.clear()
+                silent = True
                 continue
-            count += 1
-            if self.floor < count <= upper:
-                events.append(item)
-        if not aligned():
-            return ()
-        self.observed = count
+            success = item["event.name"] == "qwen-code.api_response"
+            if not success:
+                events.clear()
+            # Exhausted pre-stream retries have no stream ending to consume.
+            # A numbered notice can own only a compatible failure at this boundary.
+            while cursor < len(notices) and notices[cursor] == "backoff":
+                if silent and item.get("outcome") == "error":
+                    return ()  # Either failure could own this backoff.
+                consume(restart=True)
+                if item.get("outcome") == "error" or (
+                    item["event.name"] == "qwen-code.api_error" and _rate_limited(item)
+                ):
+                    break
+            else:
+                if cursor == len(notices):
+                    continue  # Future execution. Its notification has not arrived.
+                if success and cursor >= floor:
+                    evidence = qualify(item, signals[cursor - floor])
+                    if not evidence or (events and item["prompt_id"] != events[-1][0]["prompt_id"]):
+                        events.clear()
+                    if evidence:
+                        events.append((item, evidence))
+                # Ordinary disconnects and continuations suppress the restart.
+                # A successful abandoned response can emit it even when empty.
+                completed = success or item.get("outcome") == "success"
+                consume(restart=completed and notices[cursor] != "boundary")
+                # Until an ordinary notice is consumed, a silent failure may
+                # own any of the adjacent numbered notifications.
+                silent = False
         return events
 
 
@@ -438,7 +454,7 @@ class RetryGuard:
     def __init__(self, state):
         self.state = state
         self.thinking = self.visible = self.pending = False
-        self.streak = 0
+        self.retries: list[bool] = []
         self.counted = set()
         self.window = _RetryWindow(state)
 
@@ -454,9 +470,9 @@ class RetryGuard:
             if data is None or data["discardedToolCalls"] or self.visible:
                 self.reset()
                 return
+            self.retries.append(self.thinking)
             if self.thinking:
                 self.pending = True
-                self.streak = min(self.streak + 1, 2)
                 self.thinking = False
             # Repeated retry notifications without new output are not completions.
             return
@@ -497,13 +513,14 @@ class RetryGuard:
                 self.visible |= bool(str(block.get("text", "")).strip())
             elif key != "signature_delta":
                 self.visible = True
-        if self.visible and self.streak:
+        if self.visible and self.retries:
             self.break_streak()
 
     def break_streak(self, msg=None):
-        self.streak = 0
+        self.retries.clear()
         self.pending = False
-        self.window.reset(msg)
+        if msg:
+            self.window.queue_results(msg)
 
     def reset(self, msg=None):
         self.break_streak(msg)
@@ -514,19 +531,10 @@ class RetryGuard:
         if not self.pending:
             return False
         try:
-            events = self.window.tail()
-            if not events or not thoughts_only(events[-1]):
+            events = self.window.tail(self.retries, lambda item, thinking: thinking and thoughts_only(item))
+            if not events:
                 return False
-            last = events[-1]
-            # The sidecar can flush ahead of several buffered stdout messages.
-            # Require two independent signals from each channel in the same turn.
-            consecutive = (
-                self.streak >= 2
-                and len(events) >= 2
-                and thoughts_only(events[-2])
-                and events[-2]["prompt_id"] == last["prompt_id"]
-            )
-            for item in events if consecutive else [last]:
+            for item, _ in events:
                 key = item["execution_id"]
                 if key not in self.counted:
                     self.counted.add(key)
@@ -537,20 +545,23 @@ class RetryGuard:
                     self.state["reasoning_ms"] = self.state.get("reasoning_ms", 0) + item["duration_ms"]
             # At retry two the first response may have only just arrived.
             # Keep waiting for a changed file until progress or the pair settles it.
-            self.pending = self.streak == 2 and not consecutive
+            self.pending = len(self.retries) >= 2 and len(events) < 2
         except UNAVAILABLE:
             return False
-        if consecutive:
-            # Includes client scheduling. Never report this as measured server time.
-            def timestamp(event):
-                return datetime.fromisoformat(event["event.timestamp"].replace("Z", "+00:00"))
+        if len(events) < 2:
+            return False
 
-            try:
-                gap = timestamp(last) - timestamp(events[-2])
-                self.state["retry_gap_s"] = round(gap.total_seconds() - last["duration_ms"] / 1000, 3)
-            except UNAVAILABLE:
-                pass
-        return bool(consecutive)
+        # Includes client scheduling. Never report this as measured server time.
+        def timestamp(event):
+            return datetime.fromisoformat(event["event.timestamp"].replace("Z", "+00:00"))
+
+        try:
+            (first, _), (last, _) = events
+            gap = timestamp(last) - timestamp(first)
+            self.state["retry_gap_s"] = round(gap.total_seconds() - last["duration_ms"] / 1000, 3)
+        except UNAVAILABLE:
+            pass
+        return True
 
 
 LIMIT_REASONS = {"length", "max_tokens", "max_output_tokens"}
@@ -585,7 +596,7 @@ def output_limit_evidence(event, retry_reason, fallback=None):
 class OutputLimitGuard:
     """Pair abandoned attempts on stdout with distinct local transport completions.
 
-    Retain only IDs and the last two retry reasons. A subsequent request may already be streaming
+    Retain only IDs and retry metadata. A subsequent request may already be streaming
     before the telemetry writer finishes the prior line.
     """
 
@@ -598,7 +609,6 @@ class OutputLimitGuard:
         self.reset()
 
     def reset(self):
-        self.window.reset()
         self.retries = []
         self.calls: list[str] = []
         self.finish = None
@@ -609,7 +619,8 @@ class OutputLimitGuard:
     def observe(self, msg):
         if not _main_event(msg, self.state.get("session")):
             return
-        self.window.activity(msg)
+        if self.window.activity(msg):
+            self.reset()
         kind = msg.get("type")
         if kind in ("user", "tool_result"):
             # The adapter emits error results before disclosing discarded calls.
@@ -633,6 +644,7 @@ class OutputLimitGuard:
                 for b in blocks
             ):
                 self.reset()
+                self.finish = False
             else:
                 calls = [b.get("id") for b in blocks if b.get("type") == "tool_use"]
                 if calls:
@@ -680,8 +692,7 @@ class OutputLimitGuard:
             return
         if self.window.tools != delivered:
             # A real tool (even a failed one) separates the two attempts.
-            self.retries.clear()
-            self.state["output_limit_streak"] = 0
+            self.reset()
         self.calls.clear()
         if data is None or (self.tool and not data["discardedToolCalls"]):
             self.reset()
@@ -693,7 +704,7 @@ class OutputLimitGuard:
         if self.finish is False:
             self.reset()
             return
-        self.retries = (self.retries + [self.finish])[-2:]
+        self.retries.append(self.finish)
         self.tool = False
         self.finish = None
         self.next_check = 0.0
@@ -711,26 +722,14 @@ class OutputLimitGuard:
             if not model:
                 return False
             fallback = self.verified_limit if self.verified_model == model else None
-            events = self.window.tail(len(self.retries))
-            if not events:
+            events = self.window.tail(
+                self.retries, lambda item, reason: output_limit_evidence(item, reason, fallback)
+            )
+            if events is None:
                 return False
-            streak: list[dict] = []
-            evidence = []
-            # Drop unflushed retries from the right before pairing. Otherwise
-            # a later finish reason can be credited to an earlier completion.
-            missing = max(0, self.window.expected - self.window.observed)
-            reasons = self.retries[: max(0, len(self.retries) - missing)]
-            for item, reason in zip(reversed(events), reversed(reasons), strict=False):
-                if not item or (streak and item["prompt_id"] != streak[0]["prompt_id"]):
-                    break
-                source = output_limit_evidence(item, reason, fallback)
-                if not source:
-                    break
-                streak.append(item)
-                evidence.append(source)
-            self.state["output_limit_streak"] = len(streak)
-            if len(streak) == 2:
-                self.state["output_limit_evidence"] = evidence[::-1]
+            self.state["output_limit_streak"] = len(events)
+            if len(events) == 2:
+                self.state["output_limit_evidence"] = [source for _, source in events]
                 return True
         except UNAVAILABLE:
             pass

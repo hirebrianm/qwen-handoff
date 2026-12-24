@@ -74,13 +74,20 @@ Status is refreshed periodically. A host wait yield does not end the batch.
 Both retry guards require distinct main-session notifications with a
 nonblank UUID, retry reason, `preserveText=false` and a nonnegative
 integer count of discarded calls. Reasoning-only retries require zero.
-Qwen Code can announce abandonment and restart separately with different
-UUIDs. A plain restart after the same framed response or discarded calls
-adds no attempt. Empty responses can lack a stream boundary. In that case
-a pair of notices can represent one or two attempts, and the output-limit
-guard still requires two distinct qualifying completions. If both records
-are already present when a bare pair is first observed, the guard waits
-for another retry signal.
+Qwen Code 0.30.6 can announce abandonment and restart separately with
+different UUIDs. Its stream adapter emits neither the execution ID nor a
+restart flag. Even an empty successful response can produce both notices
+without an intervening message. The guards consume a following plain
+notice as a possible restart only after matching the request outcome.
+New output, discarded calls or explicit finish evidence distinguish a
+new abandonment. A replayed stream disconnect has just one notice.
+
+Two bare notices and two completions alone cannot distinguish two
+abandonments from one abandonment, its restart and an early record for
+the next request. This holds even if the file grows between notices.
+The guards wait for further evidence. Two isolated single notices can
+therefore go undetected. A completely absent execution leaves no way
+to reconstruct its position from the other channel.
 
 Failed requests break the streak. Qwen Code 0.30.6 logs an API error
 before the failed request ending for pre-stream failures and after it
@@ -90,32 +97,39 @@ exhausted internal retries or a rate-limited stream. Its plain restart
 adds no position. An ordinary stream interruption still has its own
 retry, even immediately after backoff.
 
-For stream errors the guards match numbered backoff using HTTP 429 or
-the client's rate-limit, overload or service-unavailable classification.
-If the API error is missing, only the position of the failed ending is
-available. Missing or ambiguous records can prevent a reliable match.
+For stream errors the guards use the client's default rate-limit codes
+429, 503, 1302 and 1305 before considering a statusless rate-limit,
+overload or service-unavailable classification. For example, a 529 can
+be labelled overloaded and still trigger an ordinary replay. Private
+extra codes and provider error details can be invisible to the runner.
+If the cause is missing and a silent failure could also explain the
+numbered backoff, the guards cannot confirm a match.
 
 Preserved continuations break the streak. Both guards match
 completions by position between the last break and the latest announced
 attempt. Later completions cannot displace that evidence even when the
 telemetry file updates before the worker stream. An unconfirmed tool
 boundary suspends the decision until the two sources agree.
-The runner counts preserved attempts within a turn and rechecks the
-latest uninterrupted sequence as telemetry arrives. The guards wait for
+
+The guards wait for
 main-worker tool records to cover delivered results, matching distinct
 call IDs when available and counting records when IDs are absent.
 A failed tool result alone cannot distinguish a real failure from a
-call discarded before execution. The output-limit guard waits for the
-retry notification. A tool-only message can carry the adapter's
+call discarded before execution. A retry discloses discarded calls.
+New model output after a result starts a fresh turn. A tool-only message can carry the adapter's
 `tool_use` label even when the call never ran. Match its IDs and failed
 results to the discard count before carrying a streak forward. Explicit
 conflicting provider finish reasons still veto the stop.
+
 Request lifecycles marked as subagent work cannot confirm a stop.
 One new response cannot confirm two new retries. The runner pairs
 successful lifecycle endings with API responses by execution, model
 and prompt. When a request start is available, its identity must agree
-with the ending. Missing responses break consecutiveness. Boolean values
-cannot supply numeric counts. The second retry can still be confirmed
+with the ending. A known successful ending with a missing API record
+reserves its position and breaks the streak. An unmatched start followed
+by a new start leaves the order uncertain until a tool boundary restores
+alignment. Boolean values cannot supply numeric counts.
+The second retry can still be confirmed
 when the two responses arrive in separate writes during backoff. A
 new thinking stream ends the pending reasoning decision. Visible work
 or completion breaks the streak. Without timely matching evidence the
