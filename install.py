@@ -101,6 +101,23 @@ def check_source():
     return hashes
 
 
+def contains(root, path):
+    """Compare existing directory identities too, including case and Unicode aliases."""
+    if path.is_relative_to(root):
+        return True
+    try:
+        target = root.stat()
+    except FileNotFoundError:
+        return False
+    for part in (path, *path.parents):
+        try:
+            if os.path.samestat(part.stat(), target):
+                return True
+        except FileNotFoundError:
+            continue
+    return False
+
+
 def check_dest(raw):
     """Validate raw --dest text and return the normalized absolute Path.
 
@@ -127,7 +144,7 @@ def check_dest(raw):
         refuse(f"parent must be an owned directory: {parent}")
     if info.st_mode & 0o077 or not os.access(parent, os.W_OK | os.X_OK):
         refuse(f"parent directory must be private (owner-only, writable): {parent}")
-    if dest.is_relative_to(SOURCE) or SOURCE.is_relative_to(dest):
+    if contains(SOURCE, dest) or contains(dest, SOURCE):
         refuse("destination overlaps the source tree")
     return dest
 
@@ -299,8 +316,10 @@ def discard(root):
     for name in ("scripts", "references", "agents"):
         with contextlib.suppress(OSError):
             (root / name).rmdir()
-    with contextlib.suppress(OSError):
+    try:
         root.rmdir()
+    except OSError:
+        print(f"warning: inspect leftover staging tree {root}", file=sys.stderr)
 
 
 def backup_state(backup):
@@ -340,8 +359,21 @@ def do_install(dest, apply):
         os.rename(stage, dest)
     except (OSError, SystemExit):
         discard(stage)
-        refuse(f"install failed; staged tree removed: {dest}")
+        refuse(f"install failed: {dest}")
     print(f"installed {len(FILES)} files into {dest}")
+
+
+def restore_backup(backup, dest, renamed_saved):
+    # Keep the backup in its known slot until the entry point is usable.
+    saved, entry = backup / "SKILL.saved", backup / "SKILL.md"
+    if renamed_saved:
+        os.rename(saved, entry)
+    try:
+        os.rename(backup, dest)
+    except OSError:
+        if renamed_saved:
+            os.rename(entry, saved)
+        raise
 
 
 def do_upgrade(dest, apply):
@@ -364,19 +396,22 @@ def do_upgrade(dest, apply):
     except (OSError, SystemExit):
         discard(stage)
         refuse(f"staged upgrade failed; previous state untouched: {stage}")
+    moved = hidden = False
     try:
         os.rename(dest, backup)
+        moved = True
         os.rename(backup / "SKILL.md", backup / "SKILL.saved")
+        hidden = True
         os.rename(stage, dest)
     except OSError:
         try:
-            if backup.exists() and not dest.exists():
-                os.rename(backup, dest)
-                if (dest / "SKILL.saved").exists():
-                    os.rename(dest / "SKILL.saved", dest / "SKILL.md")
-            discard(stage)
+            if moved and os.path.lexists(dest):
+                refuse(f"upgrade recovery stopped. Inspect both {dest} and {backup}")
+            if moved:
+                restore_backup(backup, dest, hidden)
         except OSError:
-            refuse("upgrade failed and recovery incomplete; run rollback")
+            refuse(f"upgrade recovery incomplete. Inspect {backup} and preview rollback")
+        discard(stage)
         refuse("upgrade failed; previous state restored")
     print(f"upgraded {dest}; previous version kept at {backup}")
 
@@ -406,14 +441,10 @@ def do_rollback(dest, apply):
     if dest.exists():
         os.rename(dest, stage)
     try:
-        if renamed_saved:
-            os.rename(saved, backup / "SKILL.md")
-        os.rename(backup, dest)
+        restore_backup(backup, dest, renamed_saved)
     except OSError:
         if stage.exists() and not dest.exists():
             os.rename(stage, dest)
-        if renamed_saved and (backup / "SKILL.md").exists():
-            os.rename(backup / "SKILL.md", saved)
         refuse(f"rollback failed; previous state kept: {backup}")
     if stage.exists():
         try:
@@ -476,10 +507,10 @@ def main(argv=None):
             refuse("requires POSIX waitid with WNOWAIT and fwalk")
     if not args.dest:
         parser.error("--dest is required")
-    dest = check_dest(args.dest)
-    if args.command == "status":
-        return do_status(dest)
     try:
+        dest = check_dest(args.dest)
+        if args.command == "status":
+            return do_status(dest)
         with dest_lock(dest.parent):
             {
                 "install": do_install,

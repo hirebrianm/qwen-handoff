@@ -224,6 +224,12 @@ class CapGuardTest(TelemetryFixture):
         os.mkfifo(self.file)
         self.assertEqual(run.metrics(self.session, "local", 0), {})
 
+    def test_native_project_key_counts_utf16_units(self):
+        for cwd, key in (("/project/📁", "-project---"), ("/A9/é_𝟘😀", "-A9-------"), ("/a.b", "-a-b")):
+            with patch.object(Path, "cwd", return_value=Path(cwd)):
+                for extension in ("jsonl", "telemetry.json"):
+                    self.assertEqual(session_file(self.session, extension).parents[1].name, key)
+
     def test_runtime_location_and_project_are_specific(self):
         with patch.dict(os.environ, QWEN_RUNTIME_DIR="~/runtime", QWEN_HOME="other"):
             path = session_file(self.session, "telemetry.json")
@@ -482,6 +488,32 @@ class NativePermissionsTest(TelemetryFixture):
             self.assertEqual(batch.state["repairs"], 0)
             self.assertNotIn("private-rule", out.getvalue())
 
+    def test_hook_denial_precedes_further_requests_and_terminal_metadata(self):
+        denial = 'Permission denied by hook for "edit"'
+        late = 'A PreToolUse hook was registered after "edit" was checked, so the call was not run. Call the tool again.'
+        for failed, text, stop in (
+            (True, denial, True),
+            (True, late, True),
+            (False, late, False),
+            (False, denial, False),
+            (True, "log " + denial, False),
+        ):
+            result = dict(type="tool_result", tool_use_id="a", is_error=failed, content=text)
+            request = edit_request()
+            request["message"]["content"][0]["id"] = "a"
+            done = completion(permission_denials=[dict(tool_name="edit", tool_use_id="a")] if stop else [])
+            lines = [
+                self.line(request),
+                self.line(dict(type="user", message=dict(content=[result]))),
+                self.line(edit_request("structured_output")),
+                self.line(done),
+            ]
+            batch, exc, _ = self.run_batch(self.worker(lines), self.batch_args())
+            self.assertEqual(exc is not None, stop)
+            self.assertEqual("structured_output" in batch.state["tool_requests"], not stop)
+            if stop:
+                self.assertEqual(batch.state["permission_issue"], dict(tool="edit", reason="access denied"))
+
     def test_worker_fallback_reports_tool_without_private_arguments(self):
         summary = "Permission blocked: edit (private-target)"
         done = completion(structured_result=dict(status="blocked", summary=summary))
@@ -711,6 +743,25 @@ class CompletionDefectTest(TelemetryFixture):
         self.assertEqual(
             batch.state["tool_requests"], {"edit": 1, "structured_output": 1, "run_shell_command": 1}
         )
+
+    def test_split_native_turn_and_boundaries(self):
+        def stream(kind):
+            return self.line(dict(type="stream_event", event=dict(type=kind)))
+
+        start, end = stream("message_start"), stream("message_stop")
+        edit = self.line(edit_request())
+        report = self.line(edit_request("structured_output"))
+        text = self.line(dict(type="assistant", message=dict(content=[dict(type="text", text="more")])))
+        child = self.line(
+            dict(type="stream_event", parent_tool_use_id="child", event=dict(type="message_stop"))
+        )
+        done = self.line(completion())
+        for first, last in ((edit, report), (report, edit), (report, report)):
+            self.refuse([start, first, text, child, last, end, done], "separate turn")
+        for between in ([end, start], [self.line(retry()), start]):
+            lines = [start, edit, *between, report, end, done]
+            _, exc, _ = self.run_batch(self.worker(lines), self.batch_args())
+            self.assertIsNone(exc)
 
     def test_ambiguous_completion_records(self):
         first = self.line(init("local"))

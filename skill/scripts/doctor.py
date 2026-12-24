@@ -43,6 +43,9 @@ def _head(root):
 
 def preflight(profile=None, model=None, launcher=None):
     """Yield (status, message) diagnostics for the checkout under the cwd."""
+    if issue := runtime.platform_issue():
+        yield "fail", issue
+        return
     try:
         identity = checkout.identify(Path.cwd())
         runtime.check_path(Path(identity["root"]))

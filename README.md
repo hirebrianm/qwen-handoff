@@ -75,8 +75,8 @@ edits directly.
 
 A worker can report success inaccurately. Review the diff and actual
 project evidence before acceptance. Send the completion report in its
-own turn because the client can skip other calls alongside it.
-See [what review means](docs/validation.md).
+own turn because the client can skip other calls alongside it. Multiple
+assistant messages can belong to the [same turn](docs/validation.md).
 
 Keep your working local or hosted Qwen setup only after reviewing its
 endpoint, data handling, hooks and instructions. Private Handoff routing

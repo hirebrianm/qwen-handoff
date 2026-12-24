@@ -31,9 +31,12 @@ snapshots do not establish which bytes were tested or which checks ran.
 See [outcomes](cli.md#outcomes).
 
 Qwen Code 0.30.6 can skip a tool requested alongside a completion report.
-A complete main assistant message with both triggers attention in either
-order, even if the worker submits a valid report later. Text, partial
-previews and ordinary multi-tool messages do not trigger this rule.
+The client can split one turn into multiple assistant messages when
+the output changes from a tool to text and back. The runner checks
+complete main requests together between `message_start` and `message_stop`.
+Either order triggers attention, even if a later report is valid. Without
+the opening frame only calls within a single message can be grouped
+reliably. Text, previews and ordinary multi-tool messages do not trigger this rule.
 A native refusal takes precedence. No automatic repair, extra commands or
 later parts follow. Inspect retained work before a fresh authorized attempt.
 

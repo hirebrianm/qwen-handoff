@@ -315,6 +315,23 @@ class InstallTest(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("overlaps", err)
 
+    def test_source_alias_in_either_direction(self):
+        source = self.source.root
+        nested = source / "nested"
+        nested.mkdir(mode=0o700)
+        for alias in (Path("/" + str(source)), source.with_name("SOURCE")):
+            if not alias.exists() or not alias.samefile(source):
+                continue
+            for parent in (alias, alias / nested.name):
+                code, _, err = self.run_cli(["install", "--dest", str(parent / self.dest.name)])
+                self.assertEqual(code, 1)
+                self.assertIn("overlaps", err)
+        self.assertEqual(self.apply_install()[0], 0)
+        self.install.SOURCE = self.dest / "scripts"
+        code, _, err = self.run_cli(["uninstall", "--dest", "/" + str(self.dest)])
+        self.assertEqual(code, 1)
+        self.assertIn("overlaps", err)
+
     def test_install_rejects_source_inside_dest(self):
         inner = self.home / "qwen-handoff"
         inner.mkdir(mode=0o700)
@@ -658,6 +675,45 @@ class InstallTest(unittest.TestCase):
         self.assertIn("0.2.0-dev", (self.dest / "VERSION").read_text())
         self.assertTrue((self.dest / "SKILL.md").exists())
         self.assertFalse((self.dest / "SKILL.saved").exists())
+
+    def test_failed_install_reports_leftover_stage(self):
+        with (
+            patch.object(os, "rename", side_effect=OSError("promotion failed")),
+            patch.object(Path, "unlink", side_effect=OSError("cleanup failed")),
+        ):
+            code, _, err = self.apply_install()
+        self.assertEqual(code, 1)
+        self.assertTrue(self.stage.is_dir())
+        self.assertIn(str(self.stage), err)
+        self.assertNotIn("staged tree removed", err)
+        self.assertEqual(self.apply_install()[0], 0)
+        self.assertFalse(self.stage.exists())
+
+    def test_failed_upgrade_recovery_keeps_rollback_possible(self):
+        original = os.rename
+        for failure in ("SKILL.saved", BACKUP):
+            with self.subTest(failure=failure):
+                self.assertEqual(self.apply_install()[0], 0)
+                old = self.manifest()
+                self.source.edit(text=failure)
+
+                def rename(src, dst, second=failure):
+                    if src.name in (STAGING, second):
+                        raise OSError("simulated failure")
+                    original(src, dst)
+
+                with patch.object(self.install.os, "rename", rename):
+                    code, _, err = self.run_cli(["upgrade", "--dest", str(self.dest), "--apply"])
+                self.assertEqual(code, 1)
+                self.assertIn("rollback", err)
+                self.assertFalse(self.dest.exists())
+                self.assertEqual(self.manifest(self.backup), old)
+                self.assertTrue((self.backup / "SKILL.saved").is_file())
+                for flags in ([], ["--apply"]):
+                    code, _, err = self.run_cli(["rollback", "--dest", str(self.dest), *flags])
+                    self.assertEqual(code, 0, err)
+                self.assertEqual(self.install.verify_tree(self.dest), old)
+                self.assertEqual(self.run_cli(["uninstall", "--dest", str(self.dest), "--apply"])[0], 0)
 
     def test_rollback_restores_backup_and_hides_saved(self):
         self.apply_install()

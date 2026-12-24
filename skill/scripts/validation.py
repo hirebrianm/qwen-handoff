@@ -105,6 +105,11 @@ def permission_issue(block, requested=None):
             "access declined",
         ),
         (r'This "([^"]+)" invocation was denied by permission rules', "access denied"),
+        (r'Permission denied by hook for "([^"]+)"', "access denied"),
+        (
+            r'A PreToolUse hook was registered after "([^"]+)" was checked, so the call was not run\.',
+            "access denied",
+        ),
         (r'Tool blocked by plan mode: "([^"]+)"', "blocked by client plan mode"),
     ):
         if match := re.match(pattern, text[:256]):

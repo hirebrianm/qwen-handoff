@@ -20,7 +20,8 @@ def session_file(session, extension):
     root = Path(base) if base else Path.home() / ".qwen"
     if root.parts[:1] == ("~",):
         root = Path.home().joinpath(*root.parts[1:])
-    project = re.sub("[^A-Za-z0-9]", "-", str(Path.cwd()))
+    # The client's JavaScript regexp replaces each UTF-16 code unit.
+    project = re.sub("[^A-Za-z0-9]", lambda m: "--" if ord(m[0]) > 0xFFFF else "-", str(Path.cwd()))
     return root / "projects" / project / "chats" / f"{sid}.{extension}"
 
 
@@ -66,6 +67,9 @@ def _consistent_lifecycle(start, end, session):
 _UNALIGNED = object()
 _PRE_STREAM = object()
 _PRE_BACKOFF = object()
+_REPLAY = object()
+# Qwen Code 0.30.6 retryWithBackoff, as called by makeApiCallAndProcessStream.
+_TRANSPORT_ATTEMPTS = 7
 
 
 def responses(session, model, path=None, *, strict=False):
@@ -130,6 +134,16 @@ def responses(session, model, path=None, *, strict=False):
                     yield _UNALIGNED
                 started = None
             elif name == "qwen-code.api_response":
+                if event.get("timing_excluded") is True:
+                    # Auxiliary compression can reuse the main prompt and model.
+                    # Retire only its own lifecycle, never a pending main one.
+                    if _identifier(key):
+                        seen.add(key)
+                        if started and started.get("executionId") == key:
+                            started = None
+                        if ended and ended.get("executionId") == key:
+                            ended = None
+                    continue
                 started = None
                 if strict and not _identifier(key):
                     yield ended or _UNALIGNED
@@ -175,7 +189,10 @@ def responses(session, model, path=None, *, strict=False):
                     if strict and _identifier(key):
                         seen.add(key)
                     if strict and event.get("subagent_id") is None:
-                        yield _PRE_BACKOFF if _rate_limited(event) else _PRE_STREAM
+                        if _native_request(started, event, session, model):
+                            yield (_PRE_STREAM, event)
+                        else:
+                            yield _PRE_BACKOFF if _rate_limited(event) else _PRE_STREAM
                     else:
                         yield None
                 started = ended = None
@@ -262,6 +279,40 @@ def _rate_limited(error):
     if code is not None:
         return type(code) is int and code in (429, 503, 1302, 1305)
     return error.get("failure_reason") in ("rate_limited", "overloaded", "service_unavailable")
+
+
+def _native_request(start, error, session, model):
+    """Require an identified main request before applying native retry bounds."""
+    return (
+        start
+        and start.get("sessionId") == session
+        and start.get("subagentId") is None
+        and _identifier(error.get("execution_id"))
+        and start.get("executionId") == error["execution_id"]
+        and start.get("model") == error.get("model") == model
+        and _identifier(error.get("prompt_id"))
+        and start.get("promptId") == error["prompt_id"]
+    )
+
+
+def _pre_stream(error, attempt, numbered):
+    """Return the possible notice and the count still inside retryWithBackoff."""
+    code = error.get("status_code")
+    reason = error.get("failure_reason")
+    # Persistent capacity waits reuse the last inner attempt. A numbered
+    # backoff, in contrast, starts a fresh outer request.
+    if code in (429, 529) and attempt >= _TRANSPORT_ATTEMPTS and not numbered:
+        return None, _TRANSPORT_ATTEMPTS - 1
+    if _rate_limited(error):
+        return _PRE_BACKOFF, attempt % _TRANSPORT_ATTEMPTS
+    if (type(code) is int and 500 <= code < 600) or (code is None and reason in ("network_error", "timeout")):
+        # Ordinary inner failures are silent. Only exhaustion can reach
+        # the outer replay loop and consume a plain notice.
+        return (None, attempt) if attempt < _TRANSPORT_ATTEMPTS else (_REPLAY, 0)
+    if reason == "context_length_exceeded" or (code in (400, 413) and reason != "network_error"):
+        # Payload recovery and reactive compaction bypass transport backoff.
+        return _REPLAY, 0
+    return _PRE_STREAM, 0
 
 
 class _RetryWindow:
@@ -400,6 +451,8 @@ class _RetryWindow:
         events: deque[tuple] = deque(maxlen=2)
         positions = {0}
         end = len(notices)
+        attempts = 0
+        prompt = None
 
         def advance(i, restart=False):
             i += 1
@@ -417,11 +470,24 @@ class _RetryWindow:
             success = isinstance(item, dict) and item["event.name"] == "qwen-code.api_response"
             if not success:
                 events.clear()
+            if isinstance(item, tuple):
+                _, error = item
+                if prompt != error["prompt_id"]:
+                    prompt = error["prompt_id"]
+                    attempts = 0
+                item, attempts = _pre_stream(
+                    error, attempts + 1, any(notices[i] == "backoff" for i in positions)
+                )
+            else:
+                attempts = 0
             if item is None:
                 continue
+            if item is _REPLAY:
+                positions = {i + 1 for i in positions if notices[i] == "plain"}
+                continue
             if item is _PRE_STREAM or item is _PRE_BACKOFF:
-                # A pre-stream failure may be silent. If it reaches the outer
-                # loop it cannot own a notice carrying new output.
+                # Sparse records may describe an internal failure or an
+                # outer retry. Neither can own a notice carrying new output.
                 positions |= {
                     advance(i, notices[i] == "backoff")
                     for i in positions
@@ -666,11 +732,12 @@ class OutputLimitGuard:
             else:
                 calls = [b.get("id") for b in blocks if b.get("type") == "tool_use"]
                 if calls:
-                    if not all(map(_identifier, calls)) or len(set(calls)) != len(calls):
+                    if not all(map(_identifier, calls)):
                         self.reset()
+                        self.finish = False
                         return
                     self.tool = True
-                    self.calls = calls
+                    self.calls.extend(calls)
                     # The adapter labels all tool-only messages this way, even
                     # before execution. Keep any actual provider finish reason.
                     if len(calls) == len(blocks) and payload.get("stop_reason") == "tool_use":
@@ -702,9 +769,9 @@ class OutputLimitGuard:
     def retry(self, msg):
         delivered = self.window.tools
         count = len(self.calls)
-        matched = (
-            self.window.pending_tools[-count:] == [(tid, True) for tid in self.calls] if count else False
-        )
+        matched = len(set(self.calls)) == count and self.window.pending_tools[-count:] == [
+            (tid, True) for tid in self.calls
+        ]
         data = _retry_data(msg)
         if not self.window.begin(msg, data):
             return

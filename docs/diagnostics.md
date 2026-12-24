@@ -7,8 +7,11 @@ python3 -I -B /path/to/skill/scripts/doctor.py --profile example
 python3 -I -B /path/to/skill/scripts/doctor.py --model MODEL_ID --launcher /absolute/path/to/client
 ```
 
-The doctor uses read-only Git queries. It checks the checkout identity,
-HEAD, retired routing fields, model selection, launcher and any configured
+The doctor checks that the running Python exposes `waitid` with `WNOWAIT`
+and `fwalk`. Some builds omit these even on a supported OS. Use the same
+interpreter for preflight and launch. Read-only Git queries check checkout identity and HEAD.
+Doctor also checks
+retired routing fields, model selection, launcher and any configured
 validation executables. It identifies the active source of verification
 without checking programs mentioned only in text.
 It never invokes the client or validation commands.
@@ -47,7 +50,9 @@ native `permission_denials` at completion. The brief also asks Qwen to
 use a blocked result starting with `Permission blocked: TOOL`.
 A ready summary describing a permission test is insufficient. Structured
 denials and failed native refusal messages take precedence, including
-from children. A blocking hook can return ordinary text first. The
+from children. The default permission hook denial and the explicit
+notice that a newly registered PreToolUse hook prevented execution
+trigger an immediate alert. A hook can also return custom text. The
 client may make another request before it reports the denial at completion.
 Relay the affected action, item and `next_step` as soon as recognized. These channels may differ across clients and
 languages. A missing event cannot prove the absence of a refusal. The

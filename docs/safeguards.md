@@ -105,17 +105,22 @@ still be abandoned by the client.
 | Output escalation and its nested invalid responses | Success ending, API response | One per retry |
 | Output continuation and its nested retries | Success ending, API response | One preserving output |
 
-Fallback, compression and preserved output interrupt qualifying evidence.
+Fallback, an explicit compression notice and preserved output interrupt qualifying evidence.
 A cancellation or terminal error alone supplies no abandonment. Auxiliary
-requests and incomplete records can prevent alignment.
+responses marked `timing_excluded` consume no notice and contribute no
+API timing or retry evidence, even with the same model and prompt.
+Unmarked auxiliary errors and incomplete records can prevent alignment.
 
-Error order alone cannot tell whether internal retries ran out. A
-pre-stream replay can own a bare notice but cannot own fresh output.
+When the start and API error identify the same main request, the guards
+use Qwen Code 0.30.6's seven-attempt inner loop. Ordinary pre-stream
+transport failures are silent before exhaustion. Persistent capacity
+waits on 429 or 529 can reuse the last attempt. Payload recovery can
+bypass this loop. A replay can own a bare notice but cannot own fresh output.
 The guards keep possible notice positions and use numbered backoff,
 stream failures and abandonment/restart pairs to narrow them. An ordinary
 stream interruption still has its own retry immediately after backoff.
 Ordinary notices omit both the internal retry budget and the escalation
-flag. Several bare replays can look exactly like silent failures followed
+flag. With sparse records several bare replays can look like silent failures followed
 by an empty abandonment and restart. A single escalation can also look
 like a replay. The guards prefer a complete pair to isolated notices
 within it. Competing positions can suppress detection even for a later
@@ -161,7 +166,9 @@ independent idle and deadline checks still apply.
 
 For optional metadata, the runner uses explicit `QWEN_RUNTIME_DIR`,
 then `QWEN_HOME`, then `~/.qwen`, with the current checkout's client
-project name and session UUID. It never searches other projects or reads
+project name and session UUID. The project name replaces each non-ASCII-alphanumeric
+UTF-16 code unit with a hyphen, so an emoji such as 📁 contributes two.
+The runner never searches other projects or reads
 client settings to guess paths. Native bootstrap or version differences
 can hide evidence. `api_telemetry=unavailable` means no usable API metrics.
 There is no built-in model cap. Only explicit limit reasons, telemetry

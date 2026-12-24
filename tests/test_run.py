@@ -549,6 +549,19 @@ class GuardTest(GuardFixture):
                     with patch("retry_guard.time.monotonic", return_value=time.monotonic() + 1):
                         self.assertTrue(self.guard.confirmed())
 
+    def test_discarded_calls_across_assistant_blocks(self):
+        for second, result, expected in (("y", "y", True), ("y", "other", False), ("x", "x", False)):
+            self.native_guard(run.OutputLimitGuard)
+            self.assertFalse(self.attempt("a"))
+            self.record("b", finish_reason="length")
+            for tid in ("x", second):
+                tool = dict(type="tool_use", id=tid, name="edit", input={})
+                self.send(dict(type="assistant", message=dict(content=[tool], stop_reason="tool_use")))
+                self.send(thinking())
+            for tid in ("x", result):
+                self.tool_result(tid, failed=True)
+            self.assertEqual(self.send(retry(discardedToolCalls=2)), expected)
+
     def test_discard_needs_matching_errors_and_no_conflicting_finish(self):
         for case in ("other_id", "success", "no_result", "conflict", "wrong_count", "continuation"):
             with self.subTest(case=case):

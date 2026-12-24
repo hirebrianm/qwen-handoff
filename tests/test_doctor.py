@@ -8,8 +8,10 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import checkout
+import doctor
 import test_repos
 
 GUIDANCE = "TOPSECRET guidance that must never be echoed"
@@ -89,6 +91,15 @@ class DoctorTest(unittest.TestCase):
         self.write_profile("demo", **overrides)
 
     # -- success ------------------------------------------------------------
+
+    def test_required_python_bindings(self):
+        self.assertIsNone(doctor.runtime.platform_issue())
+        for key in ("waitid", "WNOWAIT", "fwalk"):
+            with patch.object(doctor.runtime, "os", spec=[name for name in dir(os) if name != key]):
+                result = list(doctor.preflight())
+                self.assertEqual(len(result), 1)
+                self.assertEqual(result[0][0], "fail")
+                self.assertIn(key, result[0][1])
 
     def test_legacy_guidance_warning_does_not_block_or_disclose(self):
         self.profile(guidance="Keep this private. Run mcp__scoped__make_qa.")

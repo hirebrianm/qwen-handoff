@@ -287,6 +287,8 @@ class Batch:
                 self.state[key] = value
         self.baseline = identity(self.deadline)
         self.tool_names: dict[tuple[str, str | None, str], str] = {}
+        self.in_turn = False
+        self.first_tool: str | None = None
         self.progress = self.start
         self.last_save = 0.0
         self.result_defect = False
@@ -413,6 +415,13 @@ class Batch:
         event = msg.get("event")
         if not isinstance(event, dict):
             event = {}
+        # The partial stream frames a model turn. A block type change can
+        # split its final calls across several complete assistant messages.
+        if main and envelope == "stream_event" and event.get("type") in ("message_start", "message_stop"):
+            self.in_turn = event["type"] == "message_start"
+            self.first_tool = None
+        if main and envelope == "system" and msg.get("subtype") == "retry":
+            self.first_tool = None
         start = event.get("content_block")
         if event.get("type") == "content_block_start" and not isinstance(start, dict):
             self.result_defect = True
@@ -441,7 +450,8 @@ class Batch:
         if not isinstance(blocks, list):
             self.result_defect = True
             return
-        requests = []
+        if main and not self.in_turn:
+            self.first_tool = None
         for block in blocks:
             if not isinstance(block, dict):
                 self.result_defect = True
@@ -477,12 +487,12 @@ class Batch:
                     self.result_defect = True
                     continue
                 if main:
-                    requests.append(name)
+                    # Defer rejection so a native refusal still takes precedence.
+                    if self.first_tool and "structured_output" in (self.first_tool, name):
+                        self.combined_report = True
+                    self.first_tool = self.first_tool or name
                     calls = self.state.setdefault("tool_requests", {})
                     calls[name] = calls.get(name, 0) + 1
-        # Qwen can suppress sibling actions. Defer until native refusals have been read.
-        if len(requests) > 1 and "structured_output" in requests:
-            self.combined_report = True
 
     def supervise(self, cmd, phase, log, *, inference=False, prompt=None):
         self.remaining()
@@ -736,6 +746,7 @@ class Batch:
         analysis = getattr(self.args, "investigate", False)
         self.state.update(tool_requests={}, investigate=analysis)
         self.tool_names.clear()
+        self.in_turn = False
         self.combined_report = False
         if analysis:
             task = "Investigate the question in the brief. Report findings and gaps.\n"
@@ -1097,8 +1108,8 @@ def main():
 
 
 def launch(parser, args, assignments, root, profile):
-    if not all(hasattr(os, key) for key in ("waitid", "P_PID", "WNOWAIT", "WEXITED")):
-        parser.error("safe worker cleanup requires waitid with WNOWAIT")
+    if issue := runtime.platform_issue():
+        parser.error(issue)
     if not 1 <= args.check_timeout <= 3600:
         parser.error("check timeout must be 1 to 3600 seconds")
     if not 0 < args.warn < args.idle or (args.limit is not None and args.limit <= 0):

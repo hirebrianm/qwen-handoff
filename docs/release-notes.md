@@ -15,10 +15,12 @@ writes and commands without prompting, including during investigations.
   unconditional checks out of guidance. Standalone briefs can supply a plan.
 - Handoff delivers Qwen's report without certifying worker QA. Retire
   readers of native command credit and counters. See [CLI outcomes](cli.md#outcomes).
-  Combining an action with a report interrupts the handoff.
+  Combining an action with a report interrupts the handoff even when
+  the client splits the turn across assistant messages.
 - Both [retry guards](safeguards.md) match notices in request order across
   silent transport retries, exhausted replays, empty responses and backoff.
-  Two qualifying abandonments are still required. Indistinguishable
+  Auxiliary compression responses are excluded. Two qualifying
+  abandonments are still required. Indistinguishable
   replay, escalation and restart notices can prevent detection.
 - Retired `--read-only` and `--validate-read-only` commands fail before
   launch. Use `--investigate` for a request for findings under normal

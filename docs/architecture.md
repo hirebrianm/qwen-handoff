@@ -111,12 +111,17 @@ notice, even with no output. A replayed disconnect suppresses that
 restart. Collapsing adjacent notices before this distinction is known
 shifts every later match. A numbered backoff may instead follow silent
 internal failures. It cannot cancel a subsequent ordinary disconnect.
-An exhausted transport retry can also emit one plain replay. Counting
-every pre-stream failure or skipping all of them shifts later matches
-in opposite directions. Track possible positions in the existing scan,
-merging equal positions after each request. Only a unique position can
-supply evidence. This avoids depending on a private retry budget or
-retaining output. With ambiguous failures the work per request can grow
+An exhausted transport retry can also emit one plain replay. Treating
+every internal failure as a possible replay lets it take a later
+disconnect's notice. For identified main requests use the seven attempts
+in Qwen Code 0.30.6's `retryWithBackoff` to distinguish ordinary silent
+failures from exhaustion. This is a version-specific interpretation of
+evidence. It never changes the client's retry settings. Recheck it on
+client upgrades. Ignore auxiliary responses marked `timing_excluded`.
+
+For sparse or ambiguous failures keep possible positions in the existing
+scan, merging equal positions after each request. Only a unique position
+can supply evidence. With ambiguous failures the work per request can grow
 to the number of notices in the turn. No additional polling is needed.
 Exclude preserved work and earlier attempts even if their records arrive
 late. [Ambiguous evidence](safeguards.md) cannot confirm a stop.

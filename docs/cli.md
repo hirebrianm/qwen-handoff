@@ -111,8 +111,9 @@ See [host guidance](../skill/references/codex-waiting.md) for resolving a cutoff
   counts main tool requests, including calls that might never execute.
   Retire integrations using `command_only`, `developer_command_succeeded`,
   `developer_qa_*`, `permission_during_qa`, `qa_passed` or `passed`.
-- Combining `structured_output` with another tool in a complete main
-  message interrupts the handoff. No extra checks, automatic repair
+- Combining `structured_output` with another tool in the same main turn
+  interrupts the handoff, even across assistant messages within the
+  streamed turn. No extra checks, automatic repair
   or subsequent parts follow. Review retained edits before recovery.
 - A `permission` event signals a native refusal, need for confirmation or
   recognized tool unavailability. Conflicting attribution gives `unknown`. A `tool unavailable` reason does not
@@ -185,7 +186,7 @@ python3 -I -B /absolute/path/to/skill/scripts/doctor.py --profile NAME
 python3 -I -B /absolute/path/to/skill/scripts/doctor.py --model MODEL_ID --launcher /absolute/path/to/client
 ```
 
-Read-only preflight for checkout identity, HEAD, retired profile fields, model selection,
+Read-only preflight for Python's POSIX prerequisites, checkout identity, HEAD, retired profile fields, model selection,
 launcher and validation executables. Doctor does not launch Qwen or verify
 account, endpoint or effective permissions. A missing plan produces a warning.
 Doctor explains development ownership without running or resolving prose.

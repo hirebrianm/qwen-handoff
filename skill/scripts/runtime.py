@@ -18,6 +18,15 @@ import checkout
 DEFAULT_BASE = ".local/state/qwen-handoff"
 
 
+def platform_issue():
+    """Check the running interpreter, since POSIX bindings vary between builds."""
+    if not all(hasattr(os, key) for key in ("waitid", "P_PID", "WNOWAIT", "WEXITED")):
+        return "safe worker cleanup requires waitid with WNOWAIT"
+    if not hasattr(os, "fwalk"):
+        return "workspace snapshots require fwalk"
+    return None
+
+
 def _lstat(path):
     try:
         return os.lstat(path)

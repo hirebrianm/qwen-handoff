@@ -38,9 +38,13 @@ def attempt(action, number, reasoning):
         data = dict(reason="retry", preserveText=False, discardedToolCalls=0) | extra
         emit("system", subtype="retry", uuid=str(uuid.UUID(int=number * 10 + len(messages))), data=data)
 
-    if action in ("internal", "replay"):
+    if action in ("internal", "replay", "server", "media"):
         error = {"event.name": "qwen-code.api_error", **api, "failure_reason": "network_error"}
-        if action == "replay":
+        if action == "server":
+            error.update(status_code=500, failure_reason="server_error")
+        if action == "media":
+            error.update(status_code=413, failure_reason="context_length_exceeded")
+        if action in ("replay", "media"):
             retry()
         return [start, error, end], messages
 
@@ -144,16 +148,20 @@ class RetryProtocolTest(unittest.TestCase):
             self.assertEqual(guard.confirmed(), expected is not None)
 
     @staticmethod
-    def steps(actions, reasoning):
+    def steps(actions, reasoning, *, native=False):
         result = []
         for i, action in enumerate(actions, 1):
             records, messages = attempt(action, i, reasoning)
+            if native:
+                for event in records:
+                    if event["event.name"] == "request_lifecycle":
+                        event["sessionId"] = SESSION
             result.append((encode(records), messages))
         return result
 
-    def check_prefix(self, prefix):
+    def check_prefix(self, prefix, *, native=False):
         for reasoning, mode in product((False, True), ("ordered", "ahead", "buffered", "late")):
-            steps = self.steps((*prefix, "hit", "hit"), reasoning)
+            steps = self.steps((*prefix, "hit", "hit"), reasoning, native=native)
             records, messages = steps.pop()
             with self.subTest(prefix=prefix, reasoning=reasoning, mode=mode):
                 # Both hits on disk, only one abandoned. Then announce the
@@ -167,6 +175,57 @@ class RetryProtocolTest(unittest.TestCase):
         for exhausted, first in product((True, False), ("text", "short")):
             prefix = ["internal"] * 6 + (["replay"] if exhausted else [])
             self.check_prefix([*prefix, first])
+
+    def test_compression_has_no_abandonment(self):
+        for reasoning, mode in product((False, True), ("ordered", "ahead", "late", "buffered")):
+            for aux, last in (("hit", "short"), ("short", "hit")):
+                records, _ = attempt(aux, 3, reasoning)
+                records[-1]["timing_excluded"] = True
+                steps = self.steps(("hit", last), reasoning)
+                self.exercise([(encode(records), []), *steps], reasoning, mode, 2 if last == "hit" else None)
+                self.exercise(steps, reasoning, mode, 1 if last == "hit" else None)
+
+    def test_internal_failures_cannot_claim_a_stream_replay(self):
+        for failure, cut in product(("internal", "server"), ("cut", "interrupted", "overload")):
+            for count in (1, 2):
+                self.check_singles(["tool", failure, *([cut] * count)])
+
+    def test_auxiliary_record_does_not_erase_a_pending_main_completion(self):
+        for reasoning in (False, True):
+            first, messages = attempt("hit", 1, reasoning)
+            second, more = attempt("hit", 2, reasoning)
+            extra = dict(second[-1], execution_id="aux", timing_excluded=True)
+            records = [*second[:-1], extra, second[-1]]
+            self.exercise([(encode(first), messages), (encode(records), more)], reasoning, "ahead", 1)
+
+    def test_exhausted_replays_before_empty_or_further_exhaustion(self):
+        exhausted = ["internal"] * 6 + ["replay"]
+        for suffix in (["empty"], exhausted, ["cut"], ["internal", "interrupted"]):
+            prefix = ["tool", *exhausted, *suffix]
+            self.check_prefix(prefix, native=True)
+            self.check_singles(prefix)
+
+    def test_capacity_waits_and_payload_recovery(self):
+        backoff = ["silent"] * 6 + ["backoff"]
+        for prefix in (
+            ["media", "keep"],
+            ["media", "cut"],
+            [*backoff, "media"],
+            [*backoff, *(["internal"] * 6), "replay"],
+            [*(["silent"] * 9), "replay"],
+            [*(["silent"] * 9), "limited", "interrupted"],
+        ):
+            self.check_singles(prefix)
+
+    def check_singles(self, prefix):
+        for reasoning, mode, first in product(
+            (False, True), ("ordered", "ahead", "late", "buffered"), ("short", "hit")
+        ):
+            steps = self.steps((*prefix, first, "hit"), reasoning, native=True)
+            steps[-2:] = [(records, messages[:-1]) for records, messages in steps[-2:]]
+            with self.subTest(prefix=prefix, reasoning=reasoning, mode=mode, first=first):
+                self.exercise([*steps[:-1], (steps[-1][0], [])], reasoning, mode, None)
+                self.exercise(steps, reasoning, mode, len(steps) - 1 if first == "hit" else None)
 
     def test_mixed_failures(self):
         for prefix in (

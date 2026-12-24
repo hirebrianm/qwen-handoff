@@ -37,6 +37,9 @@ stay in the separate development environment. No Go tools are required.
 
 Choose a real, existing private parent directory owned by your account.
 Use the exact leaf `qwen-handoff` and an absolute path without symlinks.
+The destination and source skill tree must be disjoint. The installer
+checks directory identities in both directions, including case and
+Unicode aliases on filesystems that treat them as the same name.
 A private managed parent with one discovery link works well. Never point
 this tool at an existing unmanaged operational skill. Existing installations
 are not adopted. Use a separate disposable location first.
@@ -86,7 +89,11 @@ the backup and external configuration.
 
 Renames are separate operations. An interruption can leave a missing
 destination, a backup or `.qwen-handoff.staging`. Inspect all three before
-proceeding. With a verified backup use rollback, including when the live
+proceeding. If promotion fails, automatic recovery restores the entry
+point inside the backup before moving the directory back. If recovery
+also fails, preview rollback. The backup can contain either `SKILL.saved`
+or `SKILL.md`. A failed cleanup can leave staging files behind.
+With a verified backup use rollback, including when the live
 tree is missing. An incomplete or unfamiliar tree requires manual review.
 Do not discard unexpected files. New installations write a version 7 manifest.
 Keep the root [LICENSE](../LICENSE) next to `install.py`. The installer

@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- Exclude auxiliary compression responses from retry evidence and API
+  timing. Account for native transport exhaustion, payload recovery and
+  persistent capacity waits. Match discarded calls across message splits.
+- Detect combined actions and reports throughout a streamed turn. Surface
+  explicit hook denials immediately. Match Qwen's project keys for checkout
+  names containing characters outside the Basic Multilingual Plane.
+- Reject filesystem aliases of the source during maintenance. Keep the
+  backup recoverable after failed promotion and report leftover staging.
+- Report missing Python support for process cleanup or workspace snapshots
+  during Doctor preflight.
+
 - Account for ordinary replays after pre-stream transport exhaustion
   alongside silent retries. Keep duplicate telemetry from displacing
   a pending completion and reject child API evidence.
