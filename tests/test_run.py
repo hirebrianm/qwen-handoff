@@ -143,6 +143,63 @@ class GuardTest(GuardFixture):
                 self.assertFalse(self.attempt("one"))
                 self.assertTrue(self.attempt("two"))
 
+    def test_restart_notice_is_not_another_abandoned_response(self):
+        for partial, ahead in product((False, True), (False, True)):
+            with self.subTest(partial=partial, ahead=ahead):
+                self.native_guard(run.OutputLimitGuard)
+                self.record("a")
+                if ahead:
+                    self.record("b")
+                for key in ("a", "b"):
+                    msg = thinking()
+                    msg["message"]["id"] = key
+                    self.assertFalse(self.send(msg))
+                    if partial:
+                        self.assertFalse(
+                            self.send(dict(type="stream_event", event=dict(type="message_stop")))
+                        )
+                    self.assertEqual(self.send(retry()), key == "b" and ahead)
+                    if key == "a" or not ahead:
+                        self.assertFalse(self.send(retry()))
+                if not ahead:
+                    self.record("b")
+                    with patch("retry_guard.time.monotonic", return_value=time.monotonic() + 1):
+                        self.assertTrue(self.guard.confirmed())
+
+    def test_bare_restart_notices_wait_for_distinct_completions(self):
+        self.native_guard(run.OutputLimitGuard)
+        self.record("a")
+        for _ in range(4):
+            self.assertFalse(self.send(retry()))
+        self.record("b")
+        with patch("retry_guard.time.monotonic", return_value=time.monotonic() + 1):
+            self.assertTrue(self.guard.confirmed())
+
+    def test_bare_notice_pair_cannot_claim_preloaded_completions(self):
+        for buffered in (False, True):
+            with self.subTest(buffered=buffered):
+                self.native_guard(run.OutputLimitGuard)
+                self.record("a")
+                self.record("b")
+                self.guard.observe(dict(retry(), session_id=self.session))
+                if not buffered:
+                    self.assertFalse(self.guard.confirmed())
+                self.assertFalse(self.send(retry()))
+                self.assertFalse(self.send(thinking()))
+                self.assertTrue(self.send(retry()))
+
+    def test_restart_does_not_shift_later_continuation_boundary(self):
+        for guard in (RetryGuard, run.OutputLimitGuard):
+            with self.subTest(guard=guard):
+                self.native_guard(guard)
+                self.assertFalse(self.attempt("a"))
+                self.assertFalse(self.send(retry()))
+                self.record("preserved")
+                self.send(thinking())
+                self.send(retry(preserveText=True, isContinuation=True))
+                self.assertFalse(self.attempt("b"))
+                self.assertTrue(self.attempt("c"))
+
     def test_abandoned_calls_are_classified_only_when_retry_arrives(self):
         # The native adapter finalizes assistant tools and emits synthetic
         # error results before disclosing that the calls never ran.

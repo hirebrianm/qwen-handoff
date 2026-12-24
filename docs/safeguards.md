@@ -74,6 +74,13 @@ Status is refreshed periodically. A host wait yield does not end the batch.
 Both retry guards require distinct main-session notifications with a
 nonblank UUID, retry reason, `preserveText=false` and a nonnegative
 integer count of discarded calls. Reasoning-only retries require zero.
+Qwen Code can announce abandonment and restart separately with different
+UUIDs. A plain restart after the same framed response or discarded calls
+adds no attempt. Empty responses can lack a stream boundary. In that case
+a pair of notices can represent one or two attempts, and the output-limit
+guard still requires two distinct qualifying completions. If both records
+are already present when a bare pair is first observed, the guard waits
+for another retry signal.
 Transport attempts and continuations do not count. A break excludes
 earlier completions, including delayed evidence for preserved retries.
 The runner counts preserved attempts within a turn and rechecks the

@@ -209,19 +209,50 @@ class _RetryWindow:
     def __init__(self, state):
         self.state = state
         self.retry_ids = set()
+        self.announced = self.framed = False
         self.floor = self.observed = self.expected = 0
         self.tools = 0
         self.tool_ids: set[str] = set()
         self.pending_tools: list[tuple[str | None, bool]] = []
         self.last_read = None
 
-    def begin(self, msg):
+    def activity(self, msg):
+        """Only main-worker output separates an abandonment from its restart notice."""
+        kind = msg.get("type")
+        if kind == "assistant":
+            payload = msg.get("message")
+            self.announced = False
+            self.framed = isinstance(payload, dict) and _identifier(payload.get("id"))
+        elif kind == "stream_event":
+            event = msg.get("event")
+            if isinstance(event, dict) and event.get("type") in (
+                "message_start",
+                "content_block_start",
+                "content_block_delta",
+                "message_stop",
+            ):
+                self.announced = False
+                self.framed = True
+        elif kind in ("user", "tool_result", "result") or (
+            kind == "system" and msg.get("subtype") in ("init", "model_fallback", "chat_compressed")
+        ):
+            self.announced = self.framed = False
+
+    def begin(self, msg, retry):
         uid = msg.get("uuid")
         if _identifier(uid):
             if uid in self.retry_ids:
                 return False
             self.retry_ids.add(uid)
         data = msg.get("data")
+        # Qwen Code can announce the same abandoned attempt again after
+        # backoff, with a new UUID and no remaining calls to discard.
+        repeated = (
+            self.announced and retry is not None and not retry["discardedToolCalls"] and not _reasons(retry)
+        )
+        if repeated and self.framed:
+            self.announced = self.framed = False
+            return False
         # The stream adapter emits failed results for calls discarded before
         # execution immediately before the retry. They have no tool telemetry.
         if self.pending_tools:
@@ -238,8 +269,13 @@ class _RetryWindow:
                 self.floor = self.expected = self.observed = 0
                 self.pending_tools.clear()
         if isinstance(data, dict) and data.get("reason") == "retry" and "attempt" not in data:
-            self.expected += 1
+            # Empty attempts have no message boundary. Keep their signals
+            # for distinct API records without demanding a record per notice.
+            if not repeated:
+                self.expected += 1
             self.last_read = None
+        self.announced = retry is not None and not repeated
+        self.framed = bool(self.announced and (self.framed or retry["discardedToolCalls"] or _reasons(retry)))
         return True
 
     def queue_results(self, msg):
@@ -315,11 +351,12 @@ class RetryGuard:
     def observe(self, msg):
         if not _main_event(msg, self.state.get("session")):
             return
+        self.window.activity(msg)
         kind = msg.get("type")
         if kind == "system" and msg.get("subtype") == "retry":
-            if not self.window.begin(msg):
-                return
             data = _retry_data(msg)
+            if not self.window.begin(msg, data):
+                return
             if data is None or data["discardedToolCalls"] or self.visible:
                 self.reset()
                 return
@@ -478,6 +515,7 @@ class OutputLimitGuard:
     def observe(self, msg):
         if not _main_event(msg, self.state.get("session")):
             return
+        self.window.activity(msg)
         kind = msg.get("type")
         if kind in ("user", "tool_result"):
             # The adapter emits error results before disclosing discarded calls.
@@ -543,13 +581,13 @@ class OutputLimitGuard:
         matched = (
             self.window.pending_tools[-count:] == [(tid, True) for tid in self.calls] if count else False
         )
-        if not self.window.begin(msg):
+        data = _retry_data(msg)
+        if not self.window.begin(msg, data):
             return
         if self.window.tools != delivered:
             # A real tool (even a failed one) separates the two attempts.
             self.retries.clear()
             self.state["output_limit_streak"] = 0
-        data = _retry_data(msg)
         self.calls.clear()
         if data is None or (self.tool and not data["discardedToolCalls"]):
             self.reset()
@@ -579,9 +617,19 @@ class OutputLimitGuard:
             if not model:
                 return False
             fallback = self.verified_limit if self.verified_model == model else None
+            previous = self.window.observed
             events = self.window.tail()
             if not events:
                 return False
+            # With only one possible notice pair and no message boundary,
+            # two already-buffered completions cannot distinguish a restart
+            # from a second attempt. Wait for another independent signal.
+            if (
+                len(events) == 2
+                and self.window.expected == self.window.floor + 1
+                and previous != self.window.expected
+            ):
+                self.retries = self.retries[:1]
             streak: list[dict] = []
             evidence = []
             # Drop unflushed retries from the right before pairing. Otherwise

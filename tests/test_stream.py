@@ -747,6 +747,31 @@ class CompletionDefectTest(TelemetryFixture):
 class CapSupervisionTest(TelemetryFixture):
     """The operator cap flows into detection only when the models match exactly."""
 
+    def test_two_native_notices_per_abandoned_attempt(self):
+        # Qwen Code 0.30.6 announces abandonment and the restart after
+        # backoff with different UUIDs. Only the first lists discarded calls.
+        self.write(self.record("a"))
+        lines = []
+        for key in ("a", "b"):
+            call = dict(type="tool_use", id=key, name="edit", input={})
+            message = dict(id=key, content=[call], stop_reason="tool_use")
+            result = dict(type="tool_result", tool_use_id=key, is_error=True)
+            lines.extend(
+                [
+                    self.line(dict(type="assistant", message=message)),
+                    self.line(dict(type="stream_event", event=dict(type="message_stop"))),
+                    self.line(dict(type="user", message=dict(content=[result]))),
+                    self.line(retry(discardedToolCalls=1)),
+                    self.line(retry()),
+                ]
+            )
+        batch, exc, _ = self.run_batch(
+            self.worker(lines, sleep=3, flush=self.record("b")),
+            self.batch_args(verified_output_limit=5000),
+        )
+        self.assertIsInstance(exc, run.OutputLimit)
+        self.assertEqual(batch.state["output_limit_evidence"], ["token_count"] * 2)
+
     def test_cap_stops_matching_model_without_touching_worker_args(self):
         self.write(self.record("a"))
         lines = [self.line(init("local")), self.line(retry()), self.line(retry())]

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Count a repeated native restart notice with its abandoned attempt so a
+  second output-limit completion can stop the worker on time.
+
 - Refuse supervised launches when the host ignores `SIGCHLD`. Preserve
   the output-limit streak until the client classifies discarded tool calls.
 
