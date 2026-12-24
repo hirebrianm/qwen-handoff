@@ -50,6 +50,8 @@ def _unique(pairs):
 def _consistent_lifecycle(start, end, session):
     # Starts are optional. A new in-flight start can follow a confirmed
     # pair, but an observed start must agree with its own ending.
+    if end.get("subagentId") is not None or (start and start.get("subagentId") is not None):
+        return False
     return end.get("sessionId", session) == session and (
         start is None
         or (
@@ -61,7 +63,7 @@ def _consistent_lifecycle(start, end, session):
 
 
 def responses(session, model, path=None, *, strict=False):
-    """Read only this session's metadata. Yield None on an intervening tool or error."""
+    """Yield valid completions or gaps. Strict retry readers also need explicit tool boundaries."""
     started = ended = None
     seen = set()
     with metadata(path or session_file(session, "telemetry.json")) as events:
@@ -127,7 +129,7 @@ def responses(session, model, path=None, *, strict=False):
                 ended = None
             elif name in ("qwen-code.tool_call", "qwen-code.api_error"):
                 started = ended = None
-                yield None
+                yield event if strict and name == "qwen-code.tool_call" else None
     if strict and ended is not None:
         yield None
 
@@ -208,6 +210,9 @@ class _RetryWindow:
         self.state = state
         self.retry_ids = set()
         self.floor = self.observed = self.expected = 0
+        self.tools = 0
+        self.tool_ids: set[str] = set()
+        self.pending_tools: list[tuple[str | None, bool]] = []
         self.last_read = None
 
     def begin(self, msg):
@@ -217,23 +222,43 @@ class _RetryWindow:
                 return False
             self.retry_ids.add(uid)
         data = msg.get("data")
+        # The stream adapter emits failed results for calls discarded before
+        # execution immediately before the retry. They have no tool telemetry.
+        if self.pending_tools:
+            n = data.get("discardedToolCalls") if isinstance(data, dict) else None
+            if (
+                type(n) is int
+                and 0 < n <= len(self.pending_tools)
+                and all(failed for _, failed in self.pending_tools[-n:])
+            ):
+                del self.pending_tools[-n:]
+            if self.pending_tools:
+                self.tools += len(self.pending_tools)
+                self.tool_ids.update(tid for tid, _ in self.pending_tools if tid is not None)
+                self.floor = self.expected = self.observed = 0
+                self.pending_tools.clear()
         if isinstance(data, dict) and data.get("reason") == "retry" and "attempt" not in data:
             self.expected += 1
             self.last_read = None
         return True
 
-    def reset(self):
-        if self.expected == self.floor:
-            return
-        # A preserved generation may still be flushing. Exclude both the
-        # observed history and any outstanding attempts across the break.
-        try:
-            self.tail(resetting=True)
-        except UNAVAILABLE:
-            pass
-        self.floor = self.expected = max(self.observed, self.expected)
+    def reset(self, msg=None):
+        # Wait for the next retry before committing the boundary. Keep no content.
+        if msg:
+            payload = msg.get("message")
+            blocks = payload.get("content") if isinstance(payload, dict) else None
+            if msg.get("type") == "tool_result":
+                blocks = [msg]
+            if isinstance(blocks, list):
+                for block in blocks:
+                    if isinstance(block, dict) and block.get("type") == "tool_result":
+                        tid = block.get("tool_use_id")
+                        self.pending_tools.append(
+                            (tid if _identifier(tid) else None, block.get("is_error") is True)
+                        )
+        self.floor = self.expected
 
-    def tail(self, *, resetting=False):
+    def tail(self):
         session = self.state["session"]
         path = session_file(session, "telemetry.json")
         stat = path.stat()
@@ -241,19 +266,30 @@ class _RetryWindow:
         if version == self.last_read:
             return ()
         self.last_read = version
-        events: deque[dict | None] = deque(maxlen=2)
-        count = 0
-        start = self.floor
+        events: deque[dict] = deque(maxlen=2)
+        count = anonymous = 0
+        tool_ids = set()
         for item in responses(session, self.state["model"], path, strict=True):
-            if item is not None:
-                count += 1
-            else:
-                start = max(start, count)
+            if item is None:
+                # A gap breaks consecutiveness, not the ordinal of this turn.
+                events.clear()
+                continue
+            if item["event.name"] == "qwen-code.tool_call":
+                events.clear()
+                if item.get("parent_call_id") is not None:
+                    continue
+                tid = item.get("call_id")
+                if _identifier(tid):
+                    tool_ids.add(tid)
+                elif "call_id" not in item:
+                    anonymous += 1
+                count = 0
+                continue
+            count += 1
             if count > self.floor:
                 events.append(item)
-        if resetting:
-            # History before a tool or gap cannot fill a pending retry slot.
-            self.expected += start - self.floor
+        if len(tool_ids) + anonymous < self.tools or (tool_ids and not self.tool_ids <= tool_ids):
+            return ()
         self.observed = count
         return events
 
@@ -288,7 +324,7 @@ class RetryGuard:
         if kind in ("user", "result", "tool_result") or (
             kind == "system" and msg.get("subtype") in ("init", "model_fallback", "chat_compressed")
         ):
-            self.reset()
+            self.reset(msg)
             return
         thinking_type = "thinking"
         if kind == "assistant":
@@ -325,13 +361,13 @@ class RetryGuard:
         if self.visible and self.streak:
             self.break_streak()
 
-    def break_streak(self):
+    def break_streak(self, msg=None):
         self.streak = 0
         self.pending = False
-        self.window.reset()
+        self.window.reset(msg)
 
-    def reset(self):
-        self.break_streak()
+    def reset(self, msg=None):
+        self.break_streak(msg)
         self.thinking = self.visible = False
 
     def confirmed(self):
@@ -422,8 +458,8 @@ class OutputLimitGuard:
         self.next_check = 0.0
         self.reset()
 
-    def reset(self):
-        self.window.reset()
+    def reset(self, msg=None):
+        self.window.reset(msg)
         self.retries = []
         self.finish = None
         self.tool = False
@@ -435,7 +471,7 @@ class OutputLimitGuard:
             return
         kind = msg.get("type")
         if kind in ("user", "result", "tool_result"):
-            self.reset()
+            self.reset(msg)
         elif kind == "system":
             if msg.get("subtype") == "retry":
                 self.retry(msg)

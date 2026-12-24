@@ -51,6 +51,40 @@ class LifecycleTest(unittest.TestCase):
     def supervise(self, script, log="check.log"):
         return self.batch.supervise([sys.executable, "-B", "-c", script], "check 1", self.folder / log)
 
+    def test_interrupt_as_spawn_returns_reaps_worker_before_unlock(self):
+        repo = self.folder / "repo"
+        test_repos.initialize(repo, with_file=True)
+        spawn = sp.Popen
+        previous = signal.signal(signal.SIGTERM, signal.default_int_handler)
+        self.addCleanup(signal.signal, signal.SIGTERM, previous)
+        children = []
+
+        def interrupt(*args, **kwargs):
+            children.append(spawn(*args, cwd=repo, **kwargs))
+            os.kill(os.getpid(), signal.SIGTERM)
+            return children[-1]
+
+        script = """
+from pathlib import Path
+import time
+for _ in range(300):
+    if Path("release").exists():
+        Path("late").touch()
+        break
+    time.sleep(.01)
+"""
+        with run.checkout.locked_checkout(repo):
+            with patch.object(run.sp, "Popen", interrupt), self.assertRaises(KeyboardInterrupt):
+                self.supervise(script)
+            reaped = children[0].returncode is not None
+        with run.checkout.locked_checkout(repo):
+            (repo / "release").touch()
+            children[0].wait(timeout=5)
+            children[0].stdout.close()
+            self.assertFalse((repo / "late").exists())
+        self.assertTrue(reaped)
+        self.assertIs(signal.getsignal(signal.SIGTERM), signal.default_int_handler)
+
     def test_interrupt_during_refusal_cleanup_keeps_lock_and_prevents_late_writes(self):
         repo = self.folder / "repo"
         test_repos.initialize(repo, with_file=True)

@@ -20,7 +20,9 @@ WNOWAIT. It retains the leader PID until signaling finishes, including after
 an early exit. It drains inherited pipes for up to two seconds after detecting
 leader exit. Cleanup sends group TERM, waits up to two seconds (shortened to
 half a second after leader exit), then escalates to KILL if necessary.
-The runner holds the lock and defers INT, TERM and HUP during cleanup,
+The runner records INT, TERM and HUP before launching a child and checks
+for interruption as soon as launch returns and during supervision. It
+holds the lock and defers further interruptions through cleanup,
 including up to two more seconds to reap the leader. If cleanup is
 incomplete, verify the group and retained edits before resuming.
 Descendants that escape the group or abrupt supervisor death still require
@@ -71,6 +73,12 @@ nonblank UUID, retry reason, `preserveText=false` and a nonnegative
 integer count of discarded calls. Reasoning-only retries require zero.
 Transport attempts and continuations do not count. A break excludes
 earlier completions, including delayed evidence for preserved retries.
+The runner counts preserved attempts within a turn and rechecks the
+latest uninterrupted sequence as telemetry arrives. The guards wait for
+main-worker tool records to cover delivered results, matching distinct
+call IDs when available and counting records when IDs are absent.
+Failed results for calls explicitly discarded before execution need no
+tool record. Request lifecycles marked as subagent work cannot confirm a stop.
 One new response cannot confirm two new retries. The runner pairs
 successful lifecycle endings with API responses by execution, model
 and prompt. When a request start is available, its identity must agree

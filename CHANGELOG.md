@@ -2,9 +2,9 @@
 
 ## Unreleased
 
-- Defer interrupts through group termination and bounded reaping under
+- Record interrupts from worker and check launch through group termination and bounded reaping under
   the checkout lock. Report incomplete cleanup before resumption.
-- Exclude preserved attempts from later retry decisions and pair delayed
+- Account for late tool records, exclude preserved attempts and pair delayed
   completions with their own finish reasons. Clarify where to find QA
   evidence in the tutorial and when to hold acceptance.
 - Share the post-cleanup audit across attempt and final records. Separate

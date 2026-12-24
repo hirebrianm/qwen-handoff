@@ -86,6 +86,79 @@ class GuardFixture(unittest.TestCase):
 
 
 class GuardTest(GuardFixture):
+    def native_guard(self, guard):
+        self.file.write_text("")
+        self.state = dict(session=self.session, model="local")
+        self.guard = guard(self.state) if guard is RetryGuard else guard(self.state, 9, "local")
+
+    def tool_result(self, key, failed=False):
+        block = dict(type="tool_result", tool_use_id=key, is_error=failed)
+        self.send(dict(type="user", message=dict(role="user", content=[block])))
+
+    def test_delayed_tool_requires_distinct_matching_main_calls(self):
+        first = {"event.name": "qwen-code.tool_call", "call_id": "first"}
+        second = dict(first, call_id="second")
+        for guard, extra in product(
+            (RetryGuard, run.OutputLimitGuard),
+            (
+                first,
+                dict(first, call_id="other"),
+                dict(second, parent_call_id="first"),
+                dict(first, call_id=""),
+            ),
+        ):
+            with self.subTest(guard=guard, extra=extra):
+                self.native_guard(guard)
+                self.write(first, extra)
+                self.tool_result("first")
+                for key in ("a", "b"):
+                    self.record(key)
+                    self.send(thinking())
+                    self.send(retry(preserveText=True))
+                self.tool_result("second")
+                for _ in range(2):
+                    self.send(thinking())
+                    self.assertFalse(self.send(retry()))
+                self.write(second)
+                self.record("c")
+                self.record("d")
+                with patch("retry_guard.time.monotonic", return_value=time.monotonic() + 1):
+                    self.assertTrue(self.guard.confirmed())
+
+    def test_fresh_pair_after_discarded_calls_or_transport_error(self):
+        for guard, discard in product((RetryGuard, run.OutputLimitGuard), (False, True)):
+            with self.subTest(guard=guard, discard=discard):
+                self.native_guard(guard)
+                self.write({"event.name": "qwen-code.tool_call", "call_id": "real"})
+                self.tool_result("real")
+                self.record("preserved")
+                if discard:
+                    for key in ("x", "y"):
+                        self.tool_result(key, failed=True)
+                    self.send(retry(preserveText=True, discardedToolCalls=2))
+                else:
+                    self.send(retry(preserveText=True))
+                    self.write({"event.name": "qwen-code.api_error"})
+                    self.send(retry(attempt=1))
+                self.assertFalse(self.attempt("one"))
+                self.assertTrue(self.attempt("two"))
+
+    def test_subagent_completions_cannot_confirm_main_retries(self):
+        for guard in (RetryGuard, run.OutputLimitGuard):
+            self.native_guard(guard)
+            for key in ("a", "b"):
+                self.write(
+                    {
+                        "event.name": "request_lifecycle",
+                        "phase": "started",
+                        "subagentId": "child",
+                        "executionId": key,
+                        "promptId": "p",
+                        "model": "local",
+                    }
+                )
+                self.assertFalse(self.attempt(key))
+
     def test_preserved_response_cannot_replace_delayed_second_retry(self):
         for guard, late, qualifies in product(
             (RetryGuard, run.OutputLimitGuard), ("none", "a", "b", "after_tool"), (False, True)
@@ -126,6 +199,55 @@ class GuardTest(GuardFixture):
                     self.assertEqual(self.guard.confirmed(), qualifies)
                 if qualifies:
                     self.assertEqual(self.state[counter], 2)
+
+    def test_late_tool_boundary_excludes_continuation_until_two_fresh_completions(self):
+        for guard, split, qualifies in product(
+            (RetryGuard, run.OutputLimitGuard), (False, True), (False, True)
+        ):
+            with self.subTest(guard=guard, split=split, qualifies=qualifies):
+                self.file.write_text("")
+                self.guard = guard(dict(session=self.session, model="local"))
+                self.record("old", finish_reason="tool_calls", thoughts_token_count=1)
+                self.write({"event.name": "qwen-code.tool_call"})
+                history = self.file.read_text()
+                self.file.write_text(history[:-3] if split else "")
+                block = dict(type="tool_result", tool_use_id="t")
+                self.send(dict(type="user", message=dict(content=[block])))
+                self.send(thinking())
+                self.send(retry(preserveText=True, isContinuation=True))
+                self.file.write_text(history)
+                self.record("preserved", finish_reason="length")
+                self.assertFalse(self.attempt("one", finish_reason="length"))
+                self.send(thinking())
+                self.assertFalse(self.send(retry()))
+                self.record(
+                    "two",
+                    finish_reason="length" if qualifies else "stop",
+                    thoughts_token_count=9 if qualifies else 1,
+                )
+                with patch("retry_guard.time.monotonic", return_value=time.monotonic() + 1):
+                    self.assertEqual(self.guard.confirmed(), qualifies)
+
+    def test_previous_tool_turn_is_not_evidence_for_current_retries(self):
+        for guard in (RetryGuard, run.OutputLimitGuard):
+            with self.subTest(guard=guard):
+                self.file.write_text("")
+                self.guard = guard(dict(session=self.session, model="local"))
+                self.write({"event.name": "qwen-code.tool_call"})
+                self.send(dict(type="tool_result"))
+                for key in ("a", "b"):
+                    self.record(key, finish_reason="length")
+                    self.send(thinking())
+                    self.send(retry(preserveText=True, isContinuation=True))
+                self.send(dict(type="tool_result"))
+                for _ in range(2):
+                    self.send(thinking())
+                    self.assertFalse(self.send(retry()))
+                self.write({"event.name": "qwen-code.tool_call"})
+                for key in ("c", "d"):
+                    self.record(key, finish_reason="length")
+                with patch("retry_guard.time.monotonic", return_value=time.monotonic() + 1):
+                    self.assertTrue(self.guard.confirmed())
 
     def test_retry_evidence_requires_two_well_formed_notifications(self):
         self.record("a", finish_reason="length")

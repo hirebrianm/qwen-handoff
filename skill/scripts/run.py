@@ -14,6 +14,7 @@ import subprocess as sp
 import sys
 import tempfile
 import time
+from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
 
@@ -240,15 +241,6 @@ def cleanup(proc):
     pid = getattr(proc, "pid", None)
     if not isinstance(pid, int) or pid <= 0:
         return
-    # The foreground runner is single-threaded. Defer its interrupt signals
-    # only while we still need the leader PID and must reap the child.
-    interrupted = False
-
-    def defer(signum, frame):
-        nonlocal interrupted
-        interrupted = True
-
-    previous = {sig: signal.signal(sig, defer) for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)}
     try:
         try:
             _terminate_group(proc)
@@ -256,11 +248,30 @@ def cleanup(proc):
             proc.wait(timeout=GRACE_S)
     except (OSError, sp.TimeoutExpired) as exc:
         raise Stop("worker cleanup incomplete. Verify the process group and retained edits") from exc
+
+
+@contextmanager
+def _interrupts():
+    """Record interrupts across spawn, supervision and cleanup without masking them in the child."""
+    pending = False
+
+    def defer(signum, frame):
+        nonlocal pending
+        pending = True
+
+    def checkpoint():
+        if pending:
+            raise KeyboardInterrupt
+
+    previous = {}
+    try:
+        for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+            previous[sig] = signal.signal(sig, defer)
+        yield checkpoint
     finally:
         for sig, handler in previous.items():
             signal.signal(sig, handler)
-    if interrupted:
-        raise KeyboardInterrupt
+    checkpoint()
 
 
 class Batch:
@@ -497,7 +508,7 @@ class Batch:
         result, buf, self.result_defect = None, b"", False
         drain_until = None
         initialized = False
-        with selectors.DefaultSelector() as watch, log.open("ab") as out:
+        with selectors.DefaultSelector() as watch, log.open("ab") as out, _interrupts() as checkpoint:
             self.remaining()
             env = (
                 runtime.client_environment(self.folder)
@@ -506,6 +517,7 @@ class Batch:
             )
             self.remaining()
             finished = False
+            checkpoint()
             try:
                 proc = sp.Popen(  # noqa: S603 - reviewed argv, no shell
                     cmd,
@@ -525,12 +537,14 @@ class Batch:
                 self.invalidate_audit()
                 if not inference:
                     self.state["checks_started"] = self.state.get("checks_started", 0) + 1
+                checkpoint()
                 if proc.stdout is None:
                     raise Stop("missing subprocess pipe")
                 watch.register(proc.stdout, selectors.EVENT_READ)
                 # Never poll() or wait() here: reaping the session leader would
                 # release its PID while descendants still own the group.
                 while watch.get_map() or not _exited(proc):
+                    checkpoint()
                     now = time.monotonic()
                     if (self.folder / "STOP").exists():
                         raise Stop("stop requested")
@@ -566,6 +580,7 @@ class Batch:
                             self.deadline - now,
                         )
                     )
+                    checkpoint()
                     for key, _ in ready:
                         data = os.read(key.fd, 65536)
                         if not data:
@@ -656,6 +671,7 @@ class Batch:
                             proc.stdout.close()
                     finally:
                         cleanup(proc)
+                    checkpoint()
                 except KeyboardInterrupt:
                     interrupted = True
                 # One observation after cleanup feeds both pass and final records.
