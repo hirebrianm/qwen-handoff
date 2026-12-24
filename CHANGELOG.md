@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Defer interrupts through group termination and bounded reaping under
+  the checkout lock. Report incomplete cleanup before resumption.
+- Exclude preserved attempts from later retry decisions and pair delayed
+  completions with their own finish reasons. Clarify where to find QA
+  evidence in the tutorial and when to hold acceptance.
 - Share the post-cleanup audit across attempt and final records. Separate
   planned checks, starts, exits, launch errors and blocked worker reports.
 - Preserve refusal alerts with incomplete requests and redact uncertain

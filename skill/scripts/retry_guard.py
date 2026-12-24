@@ -201,6 +201,63 @@ def _stream_block(event):
     return event.get("content_block" if event.get("type") == "content_block_start" else "delta")
 
 
+class _RetryWindow:
+    """Keep only completions after the last break in the retry sequence."""
+
+    def __init__(self, state):
+        self.state = state
+        self.retry_ids = set()
+        self.floor = self.observed = self.expected = 0
+        self.last_read = None
+
+    def begin(self, msg):
+        uid = msg.get("uuid")
+        if _identifier(uid):
+            if uid in self.retry_ids:
+                return False
+            self.retry_ids.add(uid)
+        data = msg.get("data")
+        if isinstance(data, dict) and data.get("reason") == "retry" and "attempt" not in data:
+            self.expected += 1
+            self.last_read = None
+        return True
+
+    def reset(self):
+        if self.expected == self.floor:
+            return
+        # A preserved generation may still be flushing. Exclude both the
+        # observed history and any outstanding attempts across the break.
+        try:
+            self.tail(resetting=True)
+        except UNAVAILABLE:
+            pass
+        self.floor = self.expected = max(self.observed, self.expected)
+
+    def tail(self, *, resetting=False):
+        session = self.state["session"]
+        path = session_file(session, "telemetry.json")
+        stat = path.stat()
+        version = stat.st_ino, stat.st_size, stat.st_mtime_ns
+        if version == self.last_read:
+            return ()
+        self.last_read = version
+        events: deque[dict | None] = deque(maxlen=2)
+        count = 0
+        start = self.floor
+        for item in responses(session, self.state["model"], path, strict=True):
+            if item is not None:
+                count += 1
+            else:
+                start = max(start, count)
+            if count > self.floor:
+                events.append(item)
+        if resetting:
+            # History before a tool or gap cannot fill a pending retry slot.
+            self.expected += start - self.floor
+        self.observed = count
+        return events
+
+
 class RetryGuard:
     """Count failed provider attempts, never thoughts, deltas or stderr lines."""
 
@@ -209,27 +266,22 @@ class RetryGuard:
         self.thinking = self.visible = self.pending = False
         self.streak = 0
         self.counted = set()
-        self.retry_ids = set()
-        self.last_read = None
-        self.barrier = set()
+        self.window = _RetryWindow(state)
 
     def observe(self, msg):
         if not _main_event(msg, self.state.get("session")):
             return
         kind = msg.get("type")
         if kind == "system" and msg.get("subtype") == "retry":
+            if not self.window.begin(msg):
+                return
             data = _retry_data(msg)
             if data is None or data["discardedToolCalls"] or self.visible:
                 self.reset()
                 return
-            uid = msg["uuid"]
-            if uid in self.retry_ids:
-                return
-            self.retry_ids.add(uid)
             if self.thinking:
                 self.pending = True
                 self.streak = min(self.streak + 1, 2)
-                self.last_read = None
                 self.thinking = False
             # Repeated retry notifications without new output are not completions.
             return
@@ -276,7 +328,7 @@ class RetryGuard:
     def break_streak(self):
         self.streak = 0
         self.pending = False
-        self.barrier.update(self.counted)
+        self.window.reset()
 
     def reset(self):
         self.break_streak()
@@ -287,25 +339,16 @@ class RetryGuard:
         if not self.pending:
             return False
         try:
-            path = session_file(self.state["session"], "telemetry.json")
-            stat = path.stat()
-            version = (stat.st_ino, stat.st_mtime_ns, stat.st_size)
-            if self.last_read == version:
-                return False
-            self.last_read = version
-            events = deque(responses(self.state["session"], self.state["model"], path, strict=True), maxlen=2)
+            events = self.window.tail()
             if not events or not thoughts_only(events[-1]):
                 return False
             last = events[-1]
-            if last["execution_id"] in self.barrier:
-                return False
             # The sidecar can flush ahead of several buffered stdout messages.
             # Require two independent signals from each channel in the same turn.
             consecutive = (
                 self.streak >= 2
                 and len(events) >= 2
                 and thoughts_only(events[-2])
-                and events[-2]["execution_id"] not in self.barrier
                 and events[-2]["prompt_id"] == last["prompt_id"]
             )
             for item in events if consecutive else [last]:
@@ -375,16 +418,12 @@ class OutputLimitGuard:
         self.state = state
         # An operator cap is detection metadata for one exact model, never a request setting.
         self.verified_limit, self.verified_model = verified_limit, verified_model
-        self.retry_ids = set()
-        self.blocked = set()
-        self.matched = set()
-        self.last_read = None
+        self.window = _RetryWindow(state)
         self.next_check = 0.0
         self.reset()
 
     def reset(self):
-        self.blocked.update(self.matched)
-        self.matched.clear()
+        self.window.reset()
         self.retries = []
         self.finish = None
         self.tool = False
@@ -438,21 +477,19 @@ class OutputLimitGuard:
                 self.finish = reason
 
     def retry(self, msg):
+        if not self.window.begin(msg):
+            return
         data = _retry_data(msg)
         if data is None or (self.tool and not data["discardedToolCalls"]):
             self.reset()
             return
-        uid = msg["uuid"]
-        if uid in self.retry_ids:
-            return
-        self.retry_ids.add(uid)
         self.remember(data)
         if self.finish is False:
             self.reset()
             return
         self.retries = (self.retries + [self.finish])[-2:]
         self.tool = False
-        self.finish = self.last_read = None
+        self.finish = None
         self.next_check = 0.0
 
     def confirmed(self):
@@ -464,30 +501,25 @@ class OutputLimitGuard:
         # for a delayed flush. Never scan the session on each token.
         self.next_check = float("inf") if len(self.retries) == 1 else time.monotonic() + 0.25
         try:
-            session, model = self.state["session"], self.state["model"]
-            path = session_file(session, "telemetry.json")
-            stat = path.stat()
-            version = stat.st_ino, stat.st_size, stat.st_mtime_ns
-            if version == self.last_read:
-                return False
-            self.last_read = version
+            model = self.state["model"]
             if not model:
                 return False
             fallback = self.verified_limit if self.verified_model == model else None
-            events = deque(responses(session, model, path, strict=True), maxlen=2)
+            events = self.window.tail()
+            if not events:
+                return False
             streak: list[dict] = []
             evidence = []
-            for item, reason in zip(reversed(events), reversed(self.retries), strict=False):
-                if (
-                    not item
-                    or item["execution_id"] in self.blocked
-                    or (streak and item["prompt_id"] != streak[0]["prompt_id"])
-                ):
+            # Drop unflushed retries from the right before pairing. Otherwise
+            # a later finish reason can be credited to an earlier completion.
+            missing = max(0, self.window.expected - self.window.observed)
+            reasons = self.retries[: max(0, len(self.retries) - missing)]
+            for item, reason in zip(reversed(events), reversed(reasons), strict=False):
+                if not item or (streak and item["prompt_id"] != streak[0]["prompt_id"]):
                     break
                 source = output_limit_evidence(item, reason, fallback)
                 if not source:
                     break
-                self.matched.add(item["execution_id"])
                 streak.append(item)
                 evidence.append(source)
             self.state["output_limit_streak"] = len(streak)

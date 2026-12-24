@@ -3,6 +3,8 @@ hold the inherited pipe or have closed stdout. The group must still be signalled
 and the direct child reaped, within bounded time. Descendant pids are recorded
 by the scripts themselves and probed with kill(pid, 0); no ps or shell."""
 
+import fcntl
+import json
 import os
 import signal
 import subprocess as sp
@@ -16,6 +18,7 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock, call, patch
 
 import run
+import test_repos
 
 
 def wait_for_gone(pid, timeout=10):
@@ -47,6 +50,69 @@ class LifecycleTest(unittest.TestCase):
 
     def supervise(self, script, log="check.log"):
         return self.batch.supervise([sys.executable, "-B", "-c", script], "check 1", self.folder / log)
+
+    def test_interrupt_during_refusal_cleanup_keeps_lock_and_prevents_late_writes(self):
+        repo = self.folder / "repo"
+        test_repos.initialize(repo, with_file=True)
+        launcher = self.folder / "fixture"
+        launcher.write_text(
+            f"#!{sys.executable}\n"
+            + """
+import json, os, signal, time
+from pathlib import Path
+
+home = Path.home()
+if not os.fork():
+    os.close(1)
+    signal.signal(signal.SIGTERM, lambda *_: (home / 'term').touch())
+    (home / 'child').write_text(str(os.getpid()))
+    until = time.monotonic() + 8
+    while time.monotonic() < until:
+        if (home / 'release').exists():
+            Path('late').touch()
+            break
+        time.sleep(.01)
+    os._exit(0)
+until = time.monotonic() + 4
+while not (home / 'child').exists() and time.monotonic() < until:
+    time.sleep(.01)
+Path('example.py').write_text('partial')
+print(json.dumps(dict(type='system', subtype='init', session_id='s')))
+print(json.dumps(dict(type='result', session_id='s', permission_denials=[dict(tool_name='edit')])), flush=True)
+time.sleep(8)
+"""
+        )
+        launcher.chmod(0o700)
+        brief = self.folder / "brief"
+        brief.write_text("fixture")
+        cmd = [sys.executable, "-IB", run.__file__, brief, "--model", "fixture", "--launcher", launcher]
+        fd = os.open(repo, os.O_RDONLY | os.O_DIRECTORY)
+        self.addCleanup(os.close, fd)
+        with sp.Popen(cmd, cwd=repo, env=dict(os.environ, HOME=str(self.folder)), stdout=sp.PIPE) as proc:
+            until = time.monotonic() + 5
+            while not (self.folder / "term").exists() and time.monotonic() < until:
+                time.sleep(0.01)
+            self.assertTrue((self.folder / "term").exists())
+            for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+                proc.send_signal(sig)
+                time.sleep(0.03)
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                released = True
+            except BlockingIOError:
+                released = False
+            lines = proc.communicate(timeout=5)[0].splitlines()
+        (self.folder / "release").touch()
+        self.assertTrue(wait_for_gone(int((self.folder / "child").read_text())))
+        self.assertFalse((repo / "late").exists())
+        self.assertFalse(released)
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        self.assertEqual(proc.returncode, 1)
+        alert, final = map(json.loads, lines)
+        self.assertEqual((alert["event"], final["event"]), ("permission", "attention"))
+        self.assertIn("interrupt", final["reason"].lower())
+        self.assertEqual(final.get("changed_paths"), ["example.py"], final)
+        self.assertEqual((repo / "example.py").read_text(), "partial")
 
     def test_group_killed_when_leader_exits_with_pipe_holder(self):
         # The leader exits at once; its forked child keeps the inherited pipe
@@ -193,7 +259,7 @@ sys.exit(0)
         self.assertEqual(calls[0], 0)
         self.assertIn(signal.SIGTERM, calls)
         self.assertGreater(calls.index(signal.SIGKILL), calls.index(signal.SIGTERM))
-        proc.wait.assert_called_once_with()
+        proc.wait.assert_called_once_with(timeout=run.GRACE_S)
 
     def test_cleanup_skips_signals_when_group_already_gone(self):
         with (
@@ -205,7 +271,38 @@ sys.exit(0)
             run.cleanup(proc)
         self.assertEqual(killpg.call_args_list, [call(4242, 0)])
         exited.assert_not_called()
-        proc.wait.assert_called_once_with()
+        proc.wait.assert_called_once_with(timeout=run.GRACE_S)
+
+    def test_darwin_probe_can_report_permission_error_before_leader_is_waitable(self):
+        for results in ([PermissionError()], [None, PermissionError(), PermissionError()]):
+            proc = MagicMock(pid=4242)
+            with (
+                self.subTest(results=results),
+                patch.object(run.sys, "platform", "darwin"),
+                patch.object(run.os, "killpg", side_effect=results),
+                patch.object(run, "_exited", return_value=False),
+            ):
+                run.cleanup(proc)
+            proc.wait.assert_called_once_with(timeout=run.GRACE_S)
+
+    def test_unresolved_cleanup_reports_failure_and_restores_handlers(self):
+        signals = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
+        before = list(map(signal.getsignal, signals))
+        for denial, timeout in (
+            ([None, PermissionError(), None], None),
+            (ProcessLookupError(), sp.TimeoutExpired("fixture", 2)),
+        ):
+            proc = MagicMock(pid=4242)
+            proc.wait.side_effect = timeout
+            with (
+                self.subTest(denial=denial),
+                patch.object(run, "_exited", return_value=False),
+                patch.object(run.os, "killpg", side_effect=denial),
+                self.assertRaisesRegex(run.Stop, "cleanup incomplete"),
+            ):
+                run.cleanup(proc)
+            proc.wait.assert_called_once_with(timeout=run.GRACE_S)
+            self.assertEqual(list(map(signal.getsignal, signals)), before)
 
     def test_waitid_no_event_and_zero_si_pid_read_as_running(self):
         proc = SimpleNamespace(pid=12345)

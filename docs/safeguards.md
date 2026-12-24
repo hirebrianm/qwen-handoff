@@ -20,6 +20,9 @@ WNOWAIT. It retains the leader PID until signaling finishes, including after
 an early exit. It drains inherited pipes for up to two seconds after detecting
 leader exit. Cleanup sends group TERM, waits up to two seconds (shortened to
 half a second after leader exit), then escalates to KILL if necessary.
+The runner holds the lock and defers INT, TERM and HUP during cleanup,
+including up to two more seconds to reap the leader. If cleanup is
+incomplete, verify the group and retained edits before resuming.
 Descendants that escape the group or abrupt supervisor death still require
 operator verification. Never signal a stale PID from an old status file.
 
@@ -66,7 +69,9 @@ Status is refreshed periodically. A host wait yield does not end the batch.
 Both retry guards require distinct main-session notifications with a
 nonblank UUID, retry reason, `preserveText=false` and a nonnegative
 integer count of discarded calls. Reasoning-only retries require zero.
-Transport attempts and continuations do not count. The runner pairs
+Transport attempts and continuations do not count. A break excludes
+earlier completions, including delayed evidence for preserved retries.
+One new response cannot confirm two new retries. The runner pairs
 successful lifecycle endings with API responses by execution, model
 and prompt. When a request start is available, its identity must agree
 with the ending. Missing responses break consecutiveness. Boolean values

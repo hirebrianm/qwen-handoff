@@ -93,6 +93,13 @@ in the existing event loop with a short lifetime. Continuous scanning,
 transcript replay and background services would add cost and expose
 private data without proving correctness.
 
+An interrupt during termination must leave the lock in place until
+bounded group signaling and reaping finish. Otherwise a surviving
+descendant could write during the next assignment. Retry notifications
+and API completions use different identifiers. At a break in a retry
+sequence, exclude completed and still-flushing attempts by order so
+an earlier continuation cannot supply evidence for a later stop.
+
 ### Evaluate a proposed change
 
 Identify a specific failure or unmet user need. Compare removal, an

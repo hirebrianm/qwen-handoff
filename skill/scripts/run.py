@@ -195,20 +195,24 @@ def _exited(proc):
 def _group_live(pid):
     try:
         os.killpg(pid, 0)
-    except (ProcessLookupError, PermissionError):
+    except ProcessLookupError:
         return False
+    except PermissionError:
+        # Darwin can report EPERM on the probe while the last member is
+        # exiting, even before waitid sees it. The bounded wait still applies.
+        if sys.platform == "darwin":
+            return False
+        raise
     return True
 
 
-def cleanup(proc):
+def _terminate_group(proc):
     # The launcher can be a wrapper. Signal its entire private process group,
     # even when the session leader exited early and left descendants holding
     # the inherited pipe or with closed stdout. The leader is never reaped or
     # polled before the last signal, so its PID keeps reserving the group and
     # an unrelated group can never be signaled.
-    pid = getattr(proc, "pid", None)
-    if not isinstance(pid, int) or pid <= 0:
-        return
+    pid = proc.pid
     try:
         if not _group_live(pid):
             return
@@ -226,8 +230,37 @@ def cleanup(proc):
         os.killpg(pid, signal.SIGKILL)
     except ProcessLookupError:
         pass
+    except PermissionError:
+        # The last member can also exit between the probe and the signal.
+        if sys.platform != "darwin" or _group_live(pid):
+            raise
+
+
+def cleanup(proc):
+    pid = getattr(proc, "pid", None)
+    if not isinstance(pid, int) or pid <= 0:
+        return
+    # The foreground runner is single-threaded. Defer its interrupt signals
+    # only while we still need the leader PID and must reap the child.
+    interrupted = False
+
+    def defer(signum, frame):
+        nonlocal interrupted
+        interrupted = True
+
+    previous = {sig: signal.signal(sig, defer) for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)}
+    try:
+        try:
+            _terminate_group(proc)
+        finally:
+            proc.wait(timeout=GRACE_S)
+    except (OSError, sp.TimeoutExpired) as exc:
+        raise Stop("worker cleanup incomplete. Verify the process group and retained edits") from exc
     finally:
-        proc.wait()
+        for sig, handler in previous.items():
+            signal.signal(sig, handler)
+    if interrupted:
+        raise KeyboardInterrupt
 
 
 class Batch:
@@ -616,18 +649,26 @@ class Batch:
                         raise OutputLimit()
                 finished = True
             finally:
-                if proc.stdout is not None:
-                    proc.stdout.close()
-                cleanup(proc)
+                interrupted = False
+                try:
+                    try:
+                        if proc.stdout is not None:
+                            proc.stdout.close()
+                    finally:
+                        cleanup(proc)
+                except KeyboardInterrupt:
+                    interrupted = True
                 # One observation after cleanup feeds both pass and final records.
                 stopped = (self.folder / "STOP").exists()
                 try:
                     after = self.audit()
                 except (Stop, ValueError, OSError, sp.SubprocessError, KeyboardInterrupt):
-                    if finished and not stopped:
+                    if finished and not stopped and not interrupted:
                         raise
                 if stopped and finished:
                     raise Stop("stop requested")
+                if interrupted:
+                    raise KeyboardInterrupt
         if before is not None and not inference and before != after:
             raise Stop("independent validation changed development files, preserve and review")
         if after is None and identity(self.deadline) != self.baseline:

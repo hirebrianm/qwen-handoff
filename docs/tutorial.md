@@ -220,11 +220,18 @@ python3 -I -B "$S/run.py" "$CFG/fix.md" --profile lab --unit greeting --item 2 -
 
 ## 12. Check the evidence
 
-Expect `review` with `summary_source=qwen`, `qa_evidence=none` and a
-`worker_reported_ready` pass. No supervisor rerun is scheduled.
-Qwen can report success inaccurately.
-Check the actual lint and test output and [Make safeguards](validation.md)
-before accepting the result. A command report alone cannot prove execution.
+Open the private batch directory named by `dir` in the correction's
+`review` event. Expect `worker_reported_ready` in `pass-1-1.json` and
+`summary_source=qwen` with `qa_evidence=none` in `status.json`. Qwen
+reported success. Handoff did not observe the worker's checks or save
+their output. Only separately approved supervisor checks produce
+`check-*.log` files and recorded exits. This tutorial schedules none.
+
+Look for lint and test output after the last edit in Qwen Code's session
+history or project logs, if retained. Check the [Make safeguards](validation.md).
+A summary or command request alone cannot prove execution. If the output
+is unavailable, treat QA as unverified and hold acceptance. Preserve the
+edits and seek the missing evidence or approval for a focused check.
 If a worker damages unrelated work, stop and [review the original](diagnostics.md)
 before launching another assignment.
 

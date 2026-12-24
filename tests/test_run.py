@@ -10,6 +10,7 @@ import time
 import unittest
 import uuid
 from contextlib import redirect_stdout
+from itertools import product
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -85,6 +86,47 @@ class GuardFixture(unittest.TestCase):
 
 
 class GuardTest(GuardFixture):
+    def test_preserved_response_cannot_replace_delayed_second_retry(self):
+        for guard, late, qualifies in product(
+            (RetryGuard, run.OutputLimitGuard), ("none", "a", "b", "after_tool"), (False, True)
+        ):
+            with self.subTest(guard=guard, late=late, qualifies=qualifies):
+                self.file.write_text("")
+                self.state = dict(session=self.session, model="local")
+                self.guard = guard(self.state)
+                counter = "reasoning_only" if guard is RetryGuard else "output_limit_streak"
+                if late == "after_tool":
+                    self.record("old", finish_reason="tool_calls", thoughts_token_count=1)
+                    self.write({"event.name": "qwen-code.tool_call"})
+                    self.send(dict(type="user"))
+                elif late != "a":
+                    self.record("a", finish_reason="length")
+                self.send(thinking())
+                preserved = retry(preserveText=True, isContinuation=True)
+                self.assertFalse(self.send(preserved))
+                self.assertFalse(self.send(preserved))
+                if late in ("a", "after_tool"):
+                    self.record("a", finish_reason="length")
+                self.send(thinking())
+                if late != "b":
+                    self.record("b", finish_reason="length")
+                self.assertFalse(self.send(retry()))
+                self.assertEqual(self.state.get(counter, 0), int(late != "b"))
+                if late == "b":
+                    self.record("b", finish_reason="length")
+                self.send(thinking())
+                self.assertFalse(self.send(retry()))
+                self.assertEqual(self.state[counter], 1)
+                self.record(
+                    "c",
+                    finish_reason="length" if qualifies else "stop",
+                    thoughts_token_count=9 if qualifies else 1,
+                )
+                with patch("retry_guard.time.monotonic", return_value=time.monotonic() + 1):
+                    self.assertEqual(self.guard.confirmed(), qualifies)
+                if qualifies:
+                    self.assertEqual(self.state[counter], 2)
+
     def test_retry_evidence_requires_two_well_formed_notifications(self):
         self.record("a", finish_reason="length")
         self.record("b", finish_reason="length")
@@ -513,6 +555,21 @@ class OutputLimitTest(GuardFixture):
             self.assertEqual(self.send(retry()), bool(i))
         self.assertEqual(self.state["output_limit_evidence"], ["token_count"] * 2)
         self.assertNotIn("reasoning_only", self.state)
+
+    def test_delayed_response_uses_its_own_finish_reason(self):
+        self.assertFalse(self.send(retry()))
+        self.record("first")
+        self.assertFalse(self.send(retry(finish_reason="length")))
+        self.assertEqual(self.state["output_limit_streak"], 0)
+        self.record("second")
+        with patch("retry_guard.time", monotonic=lambda: 100):
+            self.assertFalse(self.guard.confirmed())
+        self.assertEqual(self.state["output_limit_streak"], 1)
+        self.assertFalse(self.send(retry(finish_reason="length")))
+        self.assertEqual(self.state["output_limit_streak"], 1)
+        self.record("third")
+        with patch("retry_guard.time", monotonic=lambda: 100):
+            self.assertTrue(self.guard.confirmed())
 
     def test_explicit_reason_overrides_inferred_limit(self):
         self.assertFalse(self.fail("a", finish_reason="stop"))
