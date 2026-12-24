@@ -486,6 +486,9 @@ class Batch:
 
     def supervise(self, cmd, phase, log, *, inference=False, prompt=None):
         self.remaining()
+        # Auto-reaping would release the leader PID before group cleanup.
+        if signal.getsignal(signal.SIGCHLD) == signal.SIG_IGN:
+            raise Stop("SIGCHLD is ignored. Start the supervisor with default child handling")
         before = self.audit()
         self.progress = time.monotonic()
         check_limit = float("inf") if inference else self.progress + self.args.check_timeout

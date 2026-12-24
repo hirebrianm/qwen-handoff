@@ -16,7 +16,10 @@ Identify the exact active batch from its status, PID, project and phase. Create
 an empty `STOP` in that batch only. The supervision loop checks for it during
 worker and check execution. Verify termination before starting anything else.
 Children start in a new session. The runner requires POSIX waitid with
-WNOWAIT. It retains the leader PID until signaling finishes, including after
+WNOWAIT. Leave `SIGCHLD` at its default disposition. If the host ignores
+it, the runner refuses to launch a worker or supervisor check because
+automatic reaping can release the leader PID too early. The host must
+leave reaping to the runner. It retains the PID until signaling finishes, including after
 an early exit. It drains inherited pipes for up to two seconds after detecting
 leader exit. Cleanup sends group TERM, waits up to two seconds (shortened to
 half a second after leader exit), then escalates to KILL if necessary.
@@ -77,8 +80,13 @@ The runner counts preserved attempts within a turn and rechecks the
 latest uninterrupted sequence as telemetry arrives. The guards wait for
 main-worker tool records to cover delivered results, matching distinct
 call IDs when available and counting records when IDs are absent.
-Failed results for calls explicitly discarded before execution need no
-tool record. Request lifecycles marked as subagent work cannot confirm a stop.
+A failed tool result alone cannot distinguish a real failure from a
+call discarded before execution. The output-limit guard waits for the
+retry notification. A tool-only message can carry the adapter's
+`tool_use` label even when the call never ran. Match its IDs and failed
+results to the discard count before carrying a streak forward. Explicit
+conflicting provider finish reasons still veto the stop.
+Request lifecycles marked as subagent work cannot confirm a stop.
 One new response cannot confirm two new retries. The runner pairs
 successful lifecycle endings with API responses by execution, model
 and prompt. When a request start is available, its identity must agree

@@ -51,6 +51,18 @@ class LifecycleTest(unittest.TestCase):
     def supervise(self, script, log="check.log"):
         return self.batch.supervise([sys.executable, "-B", "-c", script], "check 1", self.folder / log)
 
+    def test_ignored_sigchld_refuses_workers_and_checks_without_mutating_host(self):
+        original = signal.signal(signal.SIGCHLD, signal.SIG_IGN)
+        try:
+            with patch.object(run.sp, "Popen") as spawn:
+                for inference in (False, True):
+                    with self.subTest(inference=inference), self.assertRaisesRegex(run.Stop, "SIGCHLD"):
+                        self.batch.supervise(["fixture"], "test", self.folder / "log", inference=inference)
+                spawn.assert_not_called()
+            self.assertEqual(signal.getsignal(signal.SIGCHLD), signal.SIG_IGN)
+        finally:
+            signal.signal(signal.SIGCHLD, original)
+
     def test_interrupt_as_spawn_returns_reaps_worker_before_unlock(self):
         repo = self.folder / "repo"
         test_repos.initialize(repo, with_file=True)

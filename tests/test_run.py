@@ -143,6 +143,55 @@ class GuardTest(GuardFixture):
                 self.assertFalse(self.attempt("one"))
                 self.assertTrue(self.attempt("two"))
 
+    def test_abandoned_calls_are_classified_only_when_retry_arrives(self):
+        # The native adapter finalizes assistant tools and emits synthetic
+        # error results before disclosing that the calls never ran.
+        for n, late in product((1, 2), (False, True)):
+            with self.subTest(count=n, late=late):
+                self.native_guard(run.OutputLimitGuard)
+                for key in ("a", "b"):
+                    if key == "a" or not late:
+                        self.record(key, finish_reason="length")
+                    tools = [dict(type="tool_use", id=f"{key}-{i}", name="edit", input={}) for i in range(n)]
+                    self.assertFalse(
+                        self.send(dict(type="assistant", message=dict(content=tools, stop_reason="tool_use")))
+                    )
+                    self.assertFalse(self.send(dict(type="stream_event", event=dict(type="message_stop"))))
+                    for tool in tools:
+                        self.tool_result(tool["id"], failed=True)
+                        self.assertFalse(self.guard.confirmed())
+                    self.assertEqual(self.send(retry(discardedToolCalls=n)), key == "b" and not late)
+                if late:
+                    self.record("b", finish_reason="length")
+                    with patch("retry_guard.time.monotonic", return_value=time.monotonic() + 1):
+                        self.assertTrue(self.guard.confirmed())
+
+    def test_discard_needs_matching_errors_and_no_conflicting_finish(self):
+        for case in ("other_id", "success", "no_result", "conflict", "wrong_count", "continuation"):
+            with self.subTest(case=case):
+                self.native_guard(run.OutputLimitGuard)
+                self.assertFalse(self.attempt("a"))
+                self.record("b", finish_reason="length")
+                tool = dict(type="tool_use", id="x", name="edit", input={})
+                message = dict(content=[tool], stop_reason="tool_use")
+                if case == "conflict":
+                    message["finish_reason"] = "stop"
+                self.send(dict(type="assistant", message=message))
+                if case != "no_result":
+                    self.tool_result("y" if case == "other_id" else "x", failed=case != "success")
+                count = 2 if case == "wrong_count" else 1
+                self.assertFalse(
+                    self.send(retry(discardedToolCalls=count, preserveText=case == "continuation"))
+                )
+
+    def test_real_failed_tool_separates_abandoned_attempts(self):
+        self.native_guard(run.OutputLimitGuard)
+        self.assertFalse(self.attempt("a"))
+        self.tool_result("actual", failed=True)
+        self.write({"event.name": "qwen-code.tool_call", "call_id": "actual"})
+        self.assertFalse(self.attempt("b"))
+        self.assertTrue(self.attempt("c"))
+
     def test_subagent_completions_cannot_confirm_main_retries(self):
         for guard in (RetryGuard, run.OutputLimitGuard):
             self.native_guard(guard)

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Refuse supervised launches when the host ignores `SIGCHLD`. Preserve
+  the output-limit streak until the client classifies discarded tool calls.
+
 - Record interrupts from worker and check launch through group termination and bounded reaping under
   the checkout lock. Report incomplete cleanup before resumption.
 - Account for late tool records, exclude preserved attempts and pair delayed

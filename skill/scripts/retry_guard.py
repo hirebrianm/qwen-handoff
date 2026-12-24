@@ -242,20 +242,28 @@ class _RetryWindow:
             self.last_read = None
         return True
 
+    def queue_results(self, msg):
+        """Keep IDs and failure flags. Only a batch of errors can be a synthetic discard."""
+        payload = msg.get("message")
+        blocks = payload.get("content") if isinstance(payload, dict) else None
+        if msg.get("type") == "tool_result":
+            blocks = [msg]
+        if not isinstance(blocks, list) or not blocks:
+            return False
+        errors_only = True
+        for block in blocks:
+            if not isinstance(block, dict) or block.get("type") != "tool_result":
+                errors_only = False
+                continue
+            tid = block.get("tool_use_id")
+            failed = block.get("is_error") is True
+            self.pending_tools.append((tid if _identifier(tid) else None, failed))
+            errors_only &= failed and _identifier(tid)
+        return errors_only
+
     def reset(self, msg=None):
-        # Wait for the next retry before committing the boundary. Keep no content.
         if msg:
-            payload = msg.get("message")
-            blocks = payload.get("content") if isinstance(payload, dict) else None
-            if msg.get("type") == "tool_result":
-                blocks = [msg]
-            if isinstance(blocks, list):
-                for block in blocks:
-                    if isinstance(block, dict) and block.get("type") == "tool_result":
-                        tid = block.get("tool_use_id")
-                        self.pending_tools.append(
-                            (tid if _identifier(tid) else None, block.get("is_error") is True)
-                        )
+            self.queue_results(msg)
         self.floor = self.expected
 
     def tail(self):
@@ -458,9 +466,10 @@ class OutputLimitGuard:
         self.next_check = 0.0
         self.reset()
 
-    def reset(self, msg=None):
-        self.window.reset(msg)
+    def reset(self):
+        self.window.reset()
         self.retries = []
+        self.calls: list[str] = []
         self.finish = None
         self.tool = False
         self.state["output_limit_streak"] = 0
@@ -470,8 +479,13 @@ class OutputLimitGuard:
         if not _main_event(msg, self.state.get("session")):
             return
         kind = msg.get("type")
-        if kind in ("user", "result", "tool_result"):
-            self.reset(msg)
+        if kind in ("user", "tool_result"):
+            # The adapter emits error results before disclosing discarded calls.
+            if not self.window.queue_results(msg):
+                self.reset()
+            self.tool = False
+        elif kind == "result":
+            self.reset()
         elif kind == "system":
             if msg.get("subtype") == "retry":
                 self.retry(msg)
@@ -482,12 +496,23 @@ class OutputLimitGuard:
             blocks = payload.get("content") if isinstance(payload, dict) else None
             if not isinstance(blocks, list) or any(
                 not isinstance(b, dict)
-                or b.get("type") not in ("thinking", "text")
+                or b.get("type") not in ("thinking", "text", "tool_use")
                 or (b.get("type") == "text" and str(b.get("text", "")).strip())
                 for b in blocks
             ):
                 self.reset()
             else:
+                calls = [b.get("id") for b in blocks if b.get("type") == "tool_use"]
+                if calls:
+                    if not all(map(_identifier, calls)) or len(set(calls)) != len(calls):
+                        self.reset()
+                        return
+                    self.tool = True
+                    self.calls = calls
+                    # The adapter labels all tool-only messages this way, even
+                    # before execution. Keep any actual provider finish reason.
+                    if len(calls) == len(blocks) and payload.get("stop_reason") == "tool_use":
+                        payload = {k: v for k, v in payload.items() if k != "stop_reason"}
                 self.remember(payload)
         elif kind == "stream_event":
             event = msg.get("event")
@@ -513,10 +538,23 @@ class OutputLimitGuard:
                 self.finish = reason
 
     def retry(self, msg):
+        delivered = self.window.tools
+        count = len(self.calls)
+        matched = (
+            self.window.pending_tools[-count:] == [(tid, True) for tid in self.calls] if count else False
+        )
         if not self.window.begin(msg):
             return
+        if self.window.tools != delivered:
+            # A real tool (even a failed one) separates the two attempts.
+            self.retries.clear()
+            self.state["output_limit_streak"] = 0
         data = _retry_data(msg)
+        self.calls.clear()
         if data is None or (self.tool and not data["discardedToolCalls"]):
+            self.reset()
+            return
+        if count and data["discardedToolCalls"] and (not matched or count != data["discardedToolCalls"]):
             self.reset()
             return
         self.remember(data)
@@ -531,7 +569,7 @@ class OutputLimitGuard:
     def confirmed(self):
         # No sidecar I/O during normal work. Poll only while a retry is unpaired,
         # including when the client immediately starts streaming another attempt.
-        if not self.retries or self.tool or time.monotonic() < self.next_check:
+        if not self.retries or self.tool or self.window.pending_tools or time.monotonic() < self.next_check:
             return False
         # One snapshot at the first retry is enough. Only a pair needs a recheck
         # for a delayed flush. Never scan the session on each token.
