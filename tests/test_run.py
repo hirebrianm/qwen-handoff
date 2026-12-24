@@ -143,6 +143,163 @@ class GuardTest(GuardFixture):
                 self.assertFalse(self.attempt("one"))
                 self.assertTrue(self.attempt("two"))
 
+    def failed_request(self, key, outcome="error", status=None):
+        base = {"event.name": "request_lifecycle", "executionId": key, "model": "local", "promptId": "p"}
+        self.write(dict(base, phase="started"), dict(base, phase="ended", outcome=outcome))
+        if outcome == "error":
+            error = {
+                "event.name": "qwen-code.api_error",
+                "execution_id": key,
+                "prompt_id": "p",
+                "model": "local",
+            }
+            if status is not None:
+                error["status_code"] = status
+            self.write(error)
+
+    def test_transport_failure_before_rate_limit_or_continuation(self):
+        for guard, outcome, boundary, late in product(
+            (RetryGuard, run.OutputLimitGuard),
+            ("error", "interrupted"),
+            ("429", "preserved", "none"),
+            (True, False),
+        ):
+            with self.subTest(guard=guard, outcome=outcome, boundary=boundary, late=late):
+                self.native_guard(guard)
+                self.failed_request("cut", outcome)
+                self.send(thinking())
+                self.assertFalse(self.send(retry(preserveText=boundary == "preserved")))
+                if boundary == "429":
+                    self.failed_request("limited", status=429)
+                    self.send(retry(attempt=1))
+                    self.send(retry())
+                if not late:
+                    self.record("a", output_token_count=1)
+                    self.record("b")
+                    self.record("future")
+                for _ in range(2):
+                    self.assertFalse(self.send(thinking()))
+                    self.assertFalse(self.send(retry()))
+                if late:
+                    self.record("a")
+                    with patch("retry_guard.time.monotonic", return_value=time.monotonic() + 1):
+                        self.assertFalse(self.guard.confirmed())
+                    self.record("b")
+                    with patch("retry_guard.time.monotonic", return_value=time.monotonic() + 2):
+                        self.assertTrue(self.guard.confirmed())
+                else:
+                    self.send(thinking())
+                    self.assertTrue(self.send(retry()))
+
+    def test_transport_failure_breaks_the_pair_and_does_not_affect_metrics(self):
+        for guard in (RetryGuard, run.OutputLimitGuard):
+            with self.subTest(guard=guard):
+                self.native_guard(guard)
+                self.assertFalse(self.attempt("prior"))
+                self.failed_request("limited", status=429)
+                self.send(retry(attempt=1))
+                self.send(retry())
+                self.failed_request("cut", status=503)
+                self.send(thinking())
+                self.assertFalse(self.send(retry()))
+                self.assertFalse(self.attempt("first"))
+                self.assertTrue(self.attempt("second"))
+                self.assertEqual(metrics(self.session, "local", 0)["api_responses"], 3)
+
+    def test_adjacent_stream_failures_and_sparse_rate_limit(self):
+        for guard, sparse in product((RetryGuard, run.OutputLimitGuard), (False, True)):
+            with self.subTest(guard=guard, sparse=sparse):
+                self.native_guard(guard)
+                if sparse:
+                    self.write({"event.name": "qwen-code.api_error", "status_code": 429})
+                    self.send(retry(attempt=1))
+                    self.send(retry())
+                for key in ("cut", "again"):
+                    self.failed_request(key)
+                    self.assertFalse(self.send(retry()))
+                self.assertFalse(self.attempt("a"))
+                self.assertTrue(self.attempt("b"))
+
+    def test_duplicate_or_unrelated_failed_lifecycles_do_not_shift_retries(self):
+        for guard in (RetryGuard, run.OutputLimitGuard):
+            with self.subTest(guard=guard):
+                self.native_guard(guard)
+                self.failed_request("cut")
+                self.send(thinking())
+                self.send(retry())
+                self.failed_request("cut")
+                base = {
+                    "event.name": "request_lifecycle",
+                    "phase": "ended",
+                    "outcome": "error",
+                    "model": "local",
+                    "promptId": "p",
+                    "executionId": "other",
+                }
+                self.write(
+                    dict(base, subagentId="child"),
+                    dict(base, model="other"),
+                    dict(base, sessionId="foreign"),
+                    dict(base, executionId=""),
+                )
+                self.assertFalse(self.attempt("a"))
+                self.assertTrue(self.attempt("b"))
+
+    def test_rate_limit_is_one_failure_in_either_order(self):
+        request = {
+            "event.name": "request_lifecycle",
+            "executionId": "rate",
+            "model": "local",
+            "promptId": "p",
+        }
+        end = dict(request, phase="ended", outcome="error")
+        error = {
+            "event.name": "qwen-code.api_error",
+            "execution_id": "rate",
+            "model": "local",
+            "prompt_id": "p",
+            "status_code": 429,
+        }
+        for guard, pair, qualifies in product(
+            (RetryGuard, run.OutputLimitGuard),
+            ((error, end), (end, error), (error,), (error, error, end)),
+            (True, False),
+        ):
+            with self.subTest(guard=guard, pair=pair, qualifies=qualifies):
+                self.native_guard(guard)
+                self.write(dict(request, phase="started"), *pair)
+                self.send(retry(attempt=1))
+                self.send(retry())
+                self.record("kept", output_token_count=1 if qualifies else 9)
+                self.send(thinking())
+                self.send(retry(preserveText=True, isContinuation=True))
+                self.assertFalse(self.attempt("a"))
+                self.send(thinking())
+                self.assertFalse(self.send(retry()))
+                self.record("b", output_token_count=9 if qualifies else 1)
+                with patch("retry_guard.time.monotonic", return_value=time.monotonic() + 1):
+                    self.assertEqual(self.guard.confirmed(), qualifies)
+
+    def test_delayed_rate_limit_duplicate_does_not_break_a_new_pair(self):
+        error = {"event.name": "qwen-code.api_error", "execution_id": "rate", "status_code": 429}
+        end = {
+            "event.name": "request_lifecycle",
+            "executionId": "rate",
+            "phase": "ended",
+            "outcome": "error",
+            "model": "local",
+            "promptId": "p",
+        }
+        for guard, pair in product((RetryGuard, run.OutputLimitGuard), ((error, end), (end, error))):
+            with self.subTest(guard=guard, pair=pair):
+                self.native_guard(guard)
+                self.write(pair[0])
+                self.send(retry(attempt=1))
+                self.send(retry())
+                self.assertFalse(self.attempt("a"))
+                self.write(pair[1])
+                self.assertTrue(self.attempt("b"))
+
     def test_rate_limit_restart_consumes_no_completion(self):
         for guard, restart, buffered in product(
             (RetryGuard, run.OutputLimitGuard), (False, True), (False, True)

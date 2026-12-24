@@ -7,7 +7,7 @@ import stat
 import string
 import time
 import uuid
-from collections import deque
+from collections import Counter, deque
 from datetime import datetime
 from pathlib import Path
 
@@ -63,9 +63,9 @@ def _consistent_lifecycle(start, end, session):
 
 
 def responses(session, model, path=None, *, strict=False):
-    """Yield valid completions or gaps. Strict retry readers also need explicit tool boundaries."""
+    """Yield valid completions or gaps. Strict readers also see tool and failed request boundaries."""
     started = ended = None
-    seen = set()
+    seen: dict[str, str] = {}
     with metadata(path or session_file(session, "telemetry.json")) as events:
         for line in events:
             record = json.loads(line, object_pairs_hook=_unique)
@@ -77,6 +77,19 @@ def responses(session, model, path=None, *, strict=False):
                 continue
             event = record["systemPayload"]["uiEvent"]
             name = event.get("event.name")
+            key = event.get("executionId" if name == "request_lifecycle" else "execution_id")
+            failed_end = (
+                name == "request_lifecycle"
+                and event.get("phase") == "ended"
+                and event.get("outcome") in ("error", "interrupted")
+            )
+            # Deduplicate before a late second report can clear a newer request.
+            if (
+                (failed_end or name == "qwen-code.api_error")
+                and _identifier(key)
+                and seen.get(key) == "failure"
+            ):
+                continue
             if name == "request_lifecycle":
                 if strict and ended is not None:
                     # A successful lifecycle without its API record is a gap.
@@ -89,10 +102,23 @@ def responses(session, model, path=None, *, strict=False):
                     ended = None
                     continue
                 if phase == "ended":
-                    ended = event if event.get("outcome") == "success" else None
+                    ended = None
                     if strict and not _consistent_lifecycle(started, event, session):
-                        ended = None
-                    if not ended:
+                        yield None
+                    elif event.get("outcome") == "success":
+                        ended = event
+                    elif (
+                        strict
+                        and failed_end
+                        and _identifier(key)
+                        and key not in seen
+                        and _identifier(event.get("promptId"))
+                        and event.get("model") == model
+                    ):
+                        # Report the failed position once, never as a response or metric.
+                        seen[key] = "failure"
+                        yield event
+                    else:
                         yield None
                 elif strict:
                     ended = None
@@ -100,7 +126,6 @@ def responses(session, model, path=None, *, strict=False):
                 started = None
             elif name == "qwen-code.api_response":
                 started = None
-                key = event.get("execution_id")
                 if strict and not _identifier(key):
                     ended = None
                     yield None
@@ -111,7 +136,7 @@ def responses(session, model, path=None, *, strict=False):
                             yield None
                         ended = None
                     continue
-                seen.add(key)
+                seen[key] = "response"
                 if (
                     ended
                     and _identifier(model)
@@ -129,7 +154,19 @@ def responses(session, model, path=None, *, strict=False):
                 ended = None
             elif name in ("qwen-code.tool_call", "qwen-code.api_error"):
                 started = ended = None
-                yield event if strict and name == "qwen-code.tool_call" else None
+                # A sparse rate-limit record can account for a numbered
+                # retry but cannot establish an unnumbered failure on its own.
+                sparse = (
+                    strict
+                    and name == "qwen-code.api_error"
+                    and event.get("status_code") == 429
+                    and event.get("subagent_id") is None
+                    and event.get("model", model) == model
+                    and (key is None or (_identifier(key) and key not in seen))
+                )
+                if sparse and key is not None:
+                    seen[key] = "failure"
+                yield event if (strict and name == "qwen-code.tool_call") or sparse else None
     if strict and ended is not None:
         yield None
 
@@ -211,6 +248,7 @@ class _RetryWindow:
         self.retry_ids = set()
         self.announced = self.framed = False
         self.floor = self.observed = self.expected = 0
+        self.folded: Counter[int] = Counter()
         self.tools = 0
         self.tool_ids: set[str] = set()
         self.pending_tools: list[tuple[str | None, bool]] = []
@@ -250,6 +288,10 @@ class _RetryWindow:
         repeated = (
             self.announced and retry is not None and not retry["discardedToolCalls"] and not _reasons(retry)
         )
+        if repeated and not self.folded[self.expected]:
+            # Two adjacent plain notices normally share a slot. If the first
+            # request failed in transit, the second can be a separate attempt.
+            self.folded[self.expected - 1] += 1
         if repeated and self.framed:
             self.announced = self.framed = False
             return False
@@ -267,12 +309,15 @@ class _RetryWindow:
                 self.tools += len(self.pending_tools)
                 self.tool_ids.update(tid for tid, _ in self.pending_tools if tid is not None)
                 self.floor = self.expected = self.observed = 0
+                self.folded.clear()
                 self.pending_tools.clear()
         if isinstance(data, dict) and data.get("reason") == "retry":
             if "attempt" in data:
                 # A numbered transport failure and its plain restart share
                 # one boundary. Neither produced a successful API response.
                 self.announced = self.framed = type(data["attempt"]) is int and data["attempt"] > 0
+                if self.announced:
+                    self.folded[self.expected] += 1
                 return True
             # Empty attempts have no message boundary. Keep their signals
             # for distinct API records without demanding a record per notice.
@@ -326,6 +371,7 @@ class _RetryWindow:
         if signals == 2 and upper == self.floor + 1 and self.observed == upper:
             upper += 1
         events: deque[dict] = deque(maxlen=2)
+        folded = self.folded.copy()
         count = anonymous = 0
         tool_ids: set[str] = set()
 
@@ -336,6 +382,18 @@ class _RetryWindow:
             if item is None:
                 # A gap breaks consecutiveness, not the ordinal of this turn.
                 events.clear()
+                continue
+            if item["event.name"] in ("request_lifecycle", "qwen-code.api_error"):
+                if not aligned():
+                    continue
+                # Match failures to folded notices first. Only confirmed
+                # failures with their own slot advance the attempt position.
+                # Never let one supply evidence for either guard.
+                events.clear()
+                if folded[count]:
+                    folded[count] -= 1
+                elif item["event.name"] == "request_lifecycle":
+                    count += 1
                 continue
             if item["event.name"] == "qwen-code.tool_call":
                 events.clear()
