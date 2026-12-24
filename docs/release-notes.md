@@ -17,13 +17,14 @@ writes and commands without prompting, including during investigations.
   readers of native command credit and counters. See [CLI outcomes](cli.md#outcomes).
   Combining an action with a report interrupts the handoff even when
   the client splits the turn across assistant messages.
-- Both [retry guards](safeguards.md) match notices in request order across
-  silent transport retries, exhausted replays, empty responses and backoff.
-  A provider can override retry behavior without leaving a recorded directive.
-  Fresh output rules out a plain restart. Identified child and auxiliary
-  requests are excluded even when interleaved with main requests. Two qualifying
-  abandonments are still required. Indistinguishable
-  replay, escalation and restart notices can prevent detection.
+- Qwen Code owns retries. Handoff retires reasoning-only and output-limit
+  stops and session-file metrics. Remove `--verified-output-limit` before
+  launch. Retries may continue until the [batch deadline](safeguards.md)
+  or another independent stop. The default is now four hours. Set
+  `--limit SECONDS` to change it. An explicit limit overrides the
+  native time budget via `--max-wall-time`.
+- Use the new installer for upgrades and rollback. Manifest version 8
+  drops the retired retry module. Existing version 7 layouts remain recognized.
 - Retired `--read-only` and `--validate-read-only` commands fail before
   launch. Use `--investigate` for a request for findings under normal
   native permissions. Add `--validate-investigation` for approved checks.

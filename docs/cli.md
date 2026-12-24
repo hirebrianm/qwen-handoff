@@ -43,22 +43,24 @@ worker.
 | `--launcher PATH` | `qwen` on PATH | Absolute normalized trusted client executable outside the checkout |
 | `--legacy-launcher` | off | Operator-reviewed qwen-project wrapper with external storage |
 | `--model ID` | required | Explicit Qwen Code model identifier. A selected profile can inherit it from `user.json` |
-| `--verified-output-limit N` | none | Positive operator-verified token cap, abandoned-response detection metadata only |
 | `--check CMD` | none | Repeatable. During development full Make QA belongs to Qwen. Other commands run as argument lists after each part |
 | `--repairs N` | 1 | Supervisor check repairs per part, one of 0, 1 or 2 |
 | `--protect PATH` | none | Repeatable. Observe a dependency, freeze it during validated work |
 | `--check-timeout S` | 120 | Per extra supervisor check in seconds, 1 to 3600 |
 | `--warn S` | 600 | Quiet warning threshold in seconds |
 | `--idle S` | 1200 | Quiet stop threshold in seconds |
-| `--limit S` | unlimited | Total batch deadline in seconds |
+| `--limit S` | 14400 | Positive total batch deadline in seconds |
 
 Item, total, milestone and label are reporting metadata. They do not change
 the worker's permissions or the time budget.
 Qwen Code chooses its approval mode for every task. The runner does
 not set tool grants, exclusions, approval mode or plan mode.
 Keep `--unit` stable across corrections and recovery. Avoid sensitive text.
-`--limit` covers preflight after argument parsing and all parts and retries.
-It is cooperative. See [timing limits](safeguards.md) and the
+`--limit` covers preflight after argument parsing, all parts, checks and
+corrections. The default leaves the client's time limit intact. An explicit
+`--limit` also sends the remaining whole seconds via `--max-wall-time`,
+overriding the client setting. Native retries can use the full budget.
+The deadline is cooperative. See [timing limits](safeguards.md) and the
 [worker and check environments](configuration.md#client-environment).
 See [host guidance](../skill/references/codex-waiting.md) for resolving a cutoff.
 
@@ -140,8 +142,11 @@ The runner appends the phase. Hosts can [group events for chat](../skill/SKILL.m
 A finished worker still requires independent
 acceptance. A stopped worker needs review of its reason and retained edits.
 
-Guard stops report `reasoning_only`, `output_limit` or
-`repetitive_generation` with a reason to preserve edits and reassess. See
+Live punctuation repetition reports `repetitive_generation`. Preserve edits
+and reassess. Remove the retired `--verified-output-limit` from old commands.
+Qwen Code manages retries. The runner no longer reports retry stops or reads
+session files for API timings, context peaks or retry evidence. It retains
+worker timings and available result token and turn counts. See
 [safeguards](safeguards.md) for thresholds and [diagnostics](diagnostics.md)
 for client and recovery details.
 
@@ -225,5 +230,5 @@ exit nonzero. A profile owns its launcher, so omit `--launcher` with
 
 Argument validation errors such as `empty check`, `empty assignment`,
 `check timeout must be 1 to 3600 seconds` and
-`need 0 < warn < idle and a positive limit if specified` exit with a usage
+`need 0 < warn < idle and a positive limit` exit with a usage
 message. Correct the value and rerun.

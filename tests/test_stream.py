@@ -1,4 +1,4 @@
-"""Stream, completion and operator-cap regressions. Synthetic workers and telemetry only."""
+"""Stream and completion regressions using synthetic workers."""
 
 import io
 import json
@@ -7,6 +7,7 @@ import string
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 import uuid
 from contextlib import redirect_stdout
@@ -15,13 +16,6 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import run
-from retry_guard import (
-    OutputLimitGuard,
-    RepetitionGuard,
-    RetryGuard,
-    output_limit_evidence,
-    session_file,
-)
 
 
 def retry(**kw):
@@ -53,46 +47,7 @@ def completion(**kw):
     return msg
 
 
-class CapEvidenceTest(unittest.TestCase):
-    """The operator cap is a last-resort fallback, never an override."""
-
-    def test_precedence_and_strictness(self):
-        event = dict(model="local", output_token_count=5000)
-        self.assertEqual(output_limit_evidence(event, None, 5000), "token_count")
-        self.assertEqual(
-            output_limit_evidence(dict(event, finish_reason="length"), None, 5000), "finish_reason"
-        )
-        self.assertIsNone(output_limit_evidence(dict(event, finish_reason="stop"), None, 5000))
-        # A telemetry limit outranks the operator count in both directions.
-        self.assertEqual(
-            output_limit_evidence(dict(event, max_output_tokens=5000), None, 9999), "token_count"
-        )
-        self.assertIsNone(output_limit_evidence(dict(event, max_output_tokens=9999), None, 5000))
-        self.assertIsNone(output_limit_evidence(dict(event, max_tokens=9999), None, 5000))
-        for count in ("5000", 5000.0, True, None):
-            self.assertIsNone(output_limit_evidence(dict(event, output_token_count=count), None, 5000))
-        for limit in ("5000", 5000.0, True, 0, -1, None):
-            self.assertIsNone(output_limit_evidence(event, None, limit))
-
-    def test_only_the_exact_count_qualifies(self):
-        event = dict(model="local", output_token_count=5000)
-        self.assertEqual(output_limit_evidence(event, None, 5000), "token_count")
-        for count in (5001, 4999, 0, -5000):
-            self.assertIsNone(output_limit_evidence(dict(event, output_token_count=count), None, 5000))
-
-    def test_historic_mapping_without_operator_override(self):
-        event = dict(model="qwen4:35b", output_token_count=32768)
-        self.assertIsNone(output_limit_evidence(event, None))
-        self.assertIsNone(output_limit_evidence(event, None, 9999))
-        self.assertEqual(
-            output_limit_evidence(dict(event, output_token_count=9999), None, 9999), "token_count"
-        )
-        self.assertIsNone(output_limit_evidence(dict(model="unknown", output_token_count=5000), None))
-
-
-class TelemetryFixture(unittest.TestCase):
-    """A disposable home with one session telemetry sidecar and stream worker."""
-
+class StreamFixture(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
@@ -104,69 +59,23 @@ class TelemetryFixture(unittest.TestCase):
         env = patch.dict(os.environ, HOME=str(self.home))
         env.start()
         self.addCleanup(env.stop)
-        directory = session_file(self.session, "jsonl").parent
-        directory.mkdir(parents=True)
-        self.file = directory / (self.session + ".telemetry.json")
-
-    def record(self, key, model="local", count=5000):
-        request = dict(
-            executionId=key,
-            outcome="success",
-            phase="ended",
-            model=model,
-            promptId="p",
-            **{"event.name": "request_lifecycle"},
-        )
-        response = dict(
-            execution_id=key,
-            prompt_id="p",
-            status_code=200,
-            model=model,
-            duration_ms=1000,
-            output_token_count=count,
-            thoughts_token_count=0,
-            input_token_count=100,
-            **{"event.name": "qwen-code.api_response", "event.timestamp": "2000-01-01T00:00:00.000Z"},
-        )
-        return "".join(
-            json.dumps(dict(sessionId=self.session, systemPayload=dict(uiEvent=event))) + "\n"
-            for event in (request, response)
-        )
-
-    def write(self, *records):
-        with self.file.open("a") as stream:
-            stream.write("".join(records))
-
-    def signal(self, guard):
-        guard.observe(dict(retry(), session_id=self.session))
-        return guard.confirmed()
 
     def line(self, msg):
         return json.dumps(dict(msg, session_id=self.session)) + "\n"
 
-    def worker(self, lines, sleep=0, flush=None):
+    def worker(self, lines):
         if not any('"subtype": "init"' in line for line in lines):
             lines = [self.line(init("local")), *lines]
-        script = "import time\n" if sleep or flush else ""
-        script += f"sidecar = Path.home() / {str(self.file.relative_to(self.home))!r}\n"
-        script += "sidecar.parent.mkdir(parents=True, exist_ok=True)\n"
-        if self.file.exists():
-            script += f"sidecar.write_bytes({self.file.read_bytes()!r})\n"
-        script += f"for line in {lines!r}:\n    print(line, flush=True)\n"
-        if flush:
-            # A sidecar flush can land mid-stream, after the retry signals.
-            script += f"time.sleep(1)\nsidecar.open('a').write({flush!r})\n"
-        if sleep:
-            script += f"time.sleep({sleep})\n"
         path = self.home / f"worker-{uuid.uuid4().hex[:8]}.py"
-        path.write_text(f"from pathlib import Path\n{script}")
+        path.write_text(f"for line in {lines!r}:\n    print(line, flush=True)\n")
         return path
 
     def batch_args(self, **kw):
         base = dict(
-            limit=None,
+            deadline=time.monotonic() + 60,
             warn=600,
             idle=1200,
+            limit=None,
             launcher="qwen-project",
             investigate=True,
             final_check=[],
@@ -180,13 +89,11 @@ class TelemetryFixture(unittest.TestCase):
         base.update(kw)
         return SimpleNamespace(**base)
 
-    def run_batch(self, path, args, capture=None):
+    def run_batch(self, path, args):
         popen = subprocess.Popen
         out = io.StringIO()
 
         def fake(command, **kwargs):
-            if capture is not None:
-                capture.extend(command)
             return popen([sys.executable, "-B", str(path)], **kwargs)
 
         with (
@@ -202,81 +109,38 @@ class TelemetryFixture(unittest.TestCase):
             return batch, None, out
 
 
-class CapGuardTest(TelemetryFixture):
-    def setUp(self):
-        super().setUp()
-        self.state = dict(session=self.session, model="local")
-
-    def test_conflicting_reasons_veto_retry_even_with_verified_count(self):
-        self.write(self.record("a"), self.record("b"))
-        for extra in (
-            dict(finish_reason=None, stop_reason="stop"),
-            dict(finish_reason="length", stop_reason="stop"),
-            dict(stopReason="stop", finishReason="length"),
+class NativeRetryTest(StreamFixture):
+    def test_work_can_continue_after_compression_or_backoff_and_stream_restarts(self):
+        # Both native paths can precede an interrupted stream and multiple restarts.
+        thinking = dict(type="assistant", message=dict(content=[dict(type="thinking", thinking="work")]))
+        for notice in (
+            dict(type="system", subtype="chat_compressed", data=dict(triggerReason="repetitive_tool_calls")),
+            retry(attempt=1, maxRetries=10, delayMs=1),
         ):
-            guard = OutputLimitGuard(self.state, verified_limit=5000, verified_model="local")
-            for _ in range(2):
-                guard.observe(dict(retry(**extra), session_id=self.session))
-                self.assertFalse(guard.confirmed())
-            self.assertEqual(guard.retries, [])
-
-    def test_optional_metadata_refuses_fifo(self):
-        os.mkfifo(self.file)
-        self.assertEqual(run.metrics(self.session, "local", 0), {})
-
-    def test_native_project_key_counts_utf16_units(self):
-        for cwd, key in (("/project/📁", "-project---"), ("/A9/é_𝟘😀", "-A9-------"), ("/a.b", "-a-b")):
-            with patch.object(Path, "cwd", return_value=Path(cwd)):
-                for extension in ("jsonl", "telemetry.json"):
-                    self.assertEqual(session_file(self.session, extension).parents[1].name, key)
-
-    def test_runtime_location_and_project_are_specific(self):
-        with patch.dict(os.environ, QWEN_RUNTIME_DIR="~/runtime", QWEN_HOME="other"):
-            path = session_file(self.session, "telemetry.json")
-            self.assertTrue(path.is_relative_to(self.home / "runtime" / "projects"))
-            self.assertEqual(path.name, self.file.name)
-            self.write(self.record("wrong"))
-            self.assertFalse(path.exists())
-            self.assertEqual(run.metrics(self.session, "local", 0), {})
-            other = path.parents[2] / "unrelated" / "chats" / path.name
-            other.parent.mkdir(parents=True)
-            other.write_text(self.record("foreign"))
-            self.assertEqual(run.metrics(self.session, "local", 0), {})
-            path.parent.mkdir(parents=True)
-            path.write_text(self.record("correct"))
-            self.assertEqual(run.metrics(self.session, "local", 0)["api_responses"], 1)
-
-    def test_cap_applies_only_for_exact_model_match(self):
-        guard = OutputLimitGuard(self.state, verified_limit=5000, verified_model="local")
-        self.write(self.record("a"))
-        self.assertFalse(self.signal(guard))
-        self.write(self.record("b"))
-        self.assertFalse(self.signal(guard))  # File growth cannot distinguish a restart.
-        self.assertTrue(self.signal(guard))
-        self.assertEqual(self.state["output_limit_streak"], 2)
-        self.assertEqual(self.state["output_limit_evidence"], ["token_count"] * 2)
-
-    def test_cap_ignores_alternate_and_unverified_models(self):
-        self.write(self.record("a"), self.record("b"))
-        for verified in ("other", "Local", "local ", None):
-            with self.subTest(verified=verified):
-                guard = OutputLimitGuard(self.state, verified_limit=5000, verified_model=verified)
-                self.assertFalse(self.signal(guard))
-                self.assertFalse(self.signal(guard))
-                self.assertEqual(self.state["output_limit_streak"], 0)
-        self.assertNotIn("output_limit_evidence", self.state)
-
-    def test_missing_telemetry_is_not_fatal(self):
-        guard = OutputLimitGuard(self.state, verified_limit=5000, verified_model="local")
-        self.assertFalse(self.signal(guard))
-        self.write(self.record("a"))
-        self.assertFalse(self.signal(guard))
-        self.file.write_text('{"truncated":')
-        self.assertFalse(self.signal(guard))
-        self.assertNotIn("output_limit_evidence", self.state)
+            with self.subTest(notice=notice):
+                events = [
+                    notice,
+                    retry(),
+                    thinking,
+                    retry(),
+                    thinking,
+                    retry(),
+                    retry(),
+                    thinking,
+                    retry(),
+                    edit_request(),
+                    completion(),
+                ]
+                worker = self.worker(list(map(self.line, events)))
+                batch, error, out = self.run_batch(worker, self.batch_args(investigate=False))
+                self.assertIsNone(error)
+                self.assertEqual(batch.state["attempt"], 1)
+                self.assertEqual(batch.state["tool_requests"], {"edit": 1})
+                self.assertEqual(batch.state["summary_source"], "qwen")
+                self.assertEqual(json.loads(out.getvalue().splitlines()[-1])["event"], "review")
 
 
-class MalformedEventTest(TelemetryFixture):
+class MalformedEventTest(StreamFixture):
     """Malformed worker events must never crash a guard or fabricate evidence."""
 
     def setUp(self):
@@ -287,7 +151,7 @@ class MalformedEventTest(TelemetryFixture):
         return dict(type="stream_event", session_id=self.session, event=event)
 
     def test_guards_survive_corrupt_events(self):
-        retry_guard, limits = RetryGuard(self.state), OutputLimitGuard(self.state)
+        guard = run.RepetitionGuard(self.state)
         events = [
             "corrupt",
             ["corrupt"],
@@ -302,21 +166,15 @@ class MalformedEventTest(TelemetryFixture):
             {"type": "content_block_delta", "delta": {"type": "text_delta", "text": "x"}},
         ]
         for event in events:
-            retry_guard.observe(self.corrupt(event))
-            limits.observe(self.corrupt(event))
-            self.assertFalse(retry_guard.pending)
-            self.assertFalse(limits.retries)
+            self.assertFalse(guard.observe(self.corrupt(event)))
         for msg in [
             dict(type="assistant", session_id=self.session, message="corrupt"),
             dict(
                 type="assistant", session_id=self.session, message={"content": [{"type": "text", "text": 5}]}
             ),
         ]:
-            retry_guard.observe(msg)
-            limits.observe(msg)
-            self.assertFalse(limits.finish)
-        self.assertNotIn("reasoning_only", self.state)
-        self.assertNotIn("output_limit_evidence", self.state)
+            self.assertFalse(guard.observe(msg))
+        self.assertNotIn("repetitive_generation", self.state)
 
     def test_noise_tolerated_incomplete_messages_refused(self):
         lines = [
@@ -346,7 +204,7 @@ class MalformedEventTest(TelemetryFixture):
         self.assertEqual((batch.state["turns"], batch.state["tokens"]), (2, 42))
 
 
-class NativePermissionsTest(TelemetryFixture):
+class NativePermissionsTest(StreamFixture):
     def test_unavailability_requires_a_matching_failed_call_and_leading_diagnostic(self):
         text = (
             'Tool "list_directory" is a built-in tool that is disabled by default because '
@@ -630,7 +488,7 @@ class NativePermissionsTest(TelemetryFixture):
             self.assertNotIn("permission_issue", batch.state)
 
 
-class CompletionDefectTest(TelemetryFixture):
+class CompletionDefectTest(StreamFixture):
     """A malformed completion never reaches review."""
 
     def refuse(self, lines, reason):
@@ -869,69 +727,13 @@ class CompletionDefectTest(TelemetryFixture):
                 self.refuse([first, self.line(completion(**extra))], reason)
 
 
-class CapSupervisionTest(TelemetryFixture):
-    """The operator cap flows into detection only when the models match exactly."""
-
-    def test_two_native_notices_per_abandoned_attempt(self):
-        # Qwen Code 0.30.6 announces abandonment and the restart after
-        # backoff with different UUIDs. Only the first lists discarded calls.
-        self.write(self.record("a"))
-        lines = []
-        for key in ("a", "b"):
-            call = dict(type="tool_use", id=key, name="edit", input={})
-            message = dict(id=key, content=[call], stop_reason="tool_use")
-            result = dict(type="tool_result", tool_use_id=key, is_error=True)
-            lines.extend(
-                [
-                    self.line(dict(type="assistant", message=message)),
-                    self.line(dict(type="stream_event", event=dict(type="message_stop"))),
-                    self.line(dict(type="user", message=dict(content=[result]))),
-                    self.line(retry(discardedToolCalls=1)),
-                    self.line(retry()),
-                ]
-            )
-        batch, exc, _ = self.run_batch(
-            self.worker(lines, sleep=3, flush=self.record("b")),
-            self.batch_args(verified_output_limit=5000),
-        )
-        self.assertIsInstance(exc, run.OutputLimit)
-        self.assertEqual(batch.state["output_limit_evidence"], ["token_count"] * 2)
-
-    def test_cap_stops_matching_model_without_touching_worker_args(self):
-        self.write(self.record("a"))
-        lines = [self.line(init("local")), *(self.line(retry()) for _ in range(3))]
-        cmd = []
-        batch, exc, _ = self.run_batch(
-            self.worker(lines, sleep=4, flush=self.record("b")),
-            self.batch_args(verified_output_limit=5000),
-            capture=cmd,
-        )
-        self.assertIsInstance(exc, run.OutputLimit)
-        self.assertEqual(batch.state["output_limit_streak"], 2)
-        self.assertEqual(batch.state["output_limit_evidence"], ["token_count"] * 2)
-        self.assertNotIn("--verified-output-limit", cmd)
-        self.assertNotIn("5000", cmd)
-
-    def test_cap_ignores_alternate_model_and_completes(self):
-        self.write(self.record("a"), self.record("b"))
-        lines = [self.line(init("local")), self.line(retry()), self.line(retry()), self.line(completion())]
-        batch, exc, out = self.run_batch(
-            self.worker(lines, sleep=1), self.batch_args(verified_output_limit=5000, model="other")
-        )
-        self.assertIsNone(exc)
-        event = json.loads(out.getvalue().splitlines()[-1])
-        self.assertEqual((event["event"], event["qa_evidence"]), ("review", "none"))
-        self.assertNotIn("output_limit_evidence", batch.state)
-        self.assertEqual(batch.state["output_limit_streak"], 0)
-
-
 class RepetitionStreamTest(unittest.TestCase):
     """Long legitimate streams with resets never trip; exact boundaries still do."""
 
     def setUp(self):
         self.session = str(uuid.uuid4())
         self.state = dict(session=self.session, model="local")
-        self.guard = RepetitionGuard(self.state)
+        self.guard = run.RepetitionGuard(self.state)
 
     def delta(self, text, index=0):
         return self.guard.observe(

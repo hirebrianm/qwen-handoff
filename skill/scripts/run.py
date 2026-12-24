@@ -10,6 +10,7 @@ import shlex
 import shutil
 import signal
 import stat
+import string
 import subprocess as sp
 import sys
 import tempfile
@@ -24,16 +25,8 @@ import config
 import runtime
 import validation
 import workspace
-from retry_guard import (
-    UNAVAILABLE,
-    OutputLimitGuard,
-    RepetitionGuard,
-    RetryGuard,
-    metadata,
-    metrics,
-    session_file,
-)
 
+DEFAULT_LIMIT = 4 * 60 * 60
 SCHEMA = {
     "type": "object",
     "additionalProperties": False,
@@ -95,19 +88,65 @@ def _tool_shaped(block):
     )
 
 
-class ReasoningOnly(Stop):
-    def __init__(self):
-        super().__init__("reasoning_only: preserve edits, reassess and narrow recovery")
-
-
 class RepetitiveGeneration(Stop):
     def __init__(self):
         super().__init__("repetitive_generation: preserve edits and use fresh narrower recovery")
 
 
-class OutputLimit(Stop):
-    def __init__(self):
-        super().__init__("output_limit: preserve edits, reassess and narrow recovery")
+class RepetitionGuard:
+    """Count a single run in live main-worker thinking deltas, never message replays."""
+
+    LIMIT = 2048
+
+    def __init__(self, state):
+        self.state = state
+        self.reset()
+
+    def reset(self):
+        self.index = None
+        self.last = None
+        self.count = 0
+
+    def observe(self, msg):
+        session = self.state.get("session")
+        if not session or msg.get("session_id") != session or msg.get("parent_tool_use_id") is not None:
+            return False
+        event = msg.get("event")
+        if (
+            msg.get("type") != "stream_event"
+            or not isinstance(event, dict)
+            or event.get("type") != "content_block_delta"
+            or "content_block" in event
+        ):
+            self.reset()
+            return False
+        delta = event.get("delta")
+        index = event.get("index")
+        if (
+            type(index) is not int
+            or index < 0
+            or not isinstance(delta, dict)
+            or delta.get("type") != "thinking_delta"
+            or not isinstance(delta.get("thinking"), str)
+        ):
+            self.reset()
+            return False
+        if index != self.index:
+            self.reset()
+            self.index = index
+        for char in delta["thinking"]:
+            if char not in string.punctuation:
+                self.count = 0
+                self.last = None
+            else:
+                code = ord(char)
+                self.count = self.count + 1 if code == self.last else 1
+                self.last = code
+                if self.count == self.LIMIT:
+                    self.state.update(repetitive_generation=1, repeated_characters=self.count)
+                    self.reset()
+                    return True
+        return False
 
 
 def identity(deadline=float("inf")):
@@ -147,31 +186,6 @@ def progress_line(state, baseline, now):
     activity = _field(" ".join((str(state.get("label") or ""), str(state.get("phase") or "starting"))))
     zone = _field(now.tzname() or "local")
     return f"{now.hour % 12 or 12}:{now:%M} {'AM' if now.hour < 12 else 'PM'} {zone} | {_field(name)} | {step} | {activity}"
-
-
-def context_metrics(session):
-    """Best effort per-request usage from this Qwen session, never cumulative tokens."""
-    try:
-        path = session_file(session, "jsonl")
-        peak = window = calls = compactions = 0
-        with metadata(path) as events:
-            for line in events:
-                msg = json.loads(line)
-                if msg.get("sessionId") != session:
-                    continue
-                if msg.get("subtype") == "chat_compression":
-                    compactions += 1
-                if msg.get("type") != "assistant":
-                    continue
-                usage = msg.get("usageMetadata") or {}
-                peak = max(peak, int(usage.get("promptTokenCount") or 0))
-                window = int(msg.get("contextWindowSize") or window)
-                calls += sum("functionCall" in part for part in msg["message"]["parts"])
-        if peak or compactions:
-            return dict(peak_prompt=peak, window=window or None, tool_calls=calls, compactions=compactions)
-    except UNAVAILABLE:
-        pass
-    return {}
 
 
 GRACE_S = 2  # bounded grace between SIGTERM and SIGKILL of a running group
@@ -282,7 +296,7 @@ class Batch:
     def __init__(self, args, folder):
         self.args, self.folder = args, folder
         self.start = time.monotonic()
-        self.deadline = getattr(args, "batch_start", self.start) + args.limit if args.limit else float("inf")
+        self.deadline = args.deadline
         self.long_batch_reported = False
         self.state: dict = {"dir": str(folder), "pid": os.getpid(), "attempt": 0}
         for key in ("item", "total", "milestone", "label"):
@@ -511,16 +525,6 @@ class Batch:
         self.publish(phase=phase)
         warned = False
         last_turn = self.progress
-        limits = (
-            OutputLimitGuard(
-                self.state,
-                verified_limit=getattr(self.args, "verified_output_limit", None),
-                verified_model=getattr(self.args, "model", None),
-            )
-            if inference
-            else None
-        )
-        guard = RetryGuard(self.state, limits) if inference else None
         repetition = RepetitionGuard(self.state) if inference else None
         result, buf, self.result_defect = None, b"", False
         drain_until = None
@@ -651,13 +655,10 @@ class Batch:
                                         self.result_defect = True
                                     else:
                                         result = msg
-                            if repetition is None or guard is None or limits is None:
-                                raise Stop("missing inference guards")
-                            if repetition.observe(msg):
+                            if repetition is not None and repetition.observe(msg):
                                 if (self.folder / "STOP").exists():
                                     raise Stop("stop requested")
                                 raise RepetitiveGeneration()
-                            guard.observe(msg)
                             if kind in ("assistant", "user", "result"):
                                 last_turn = time.monotonic()
                             # Ignore transport retries, log chatter and keepalives.
@@ -669,15 +670,6 @@ class Batch:
                                 in ("content_block_delta", "content_block_start", "message_stop")
                             ):
                                 self.progress = time.monotonic()
-                    # Process the complete read first so progress, a final response or
-                    # a cancellation in the same buffer takes precedence.
-                    if guard and result is None and guard.confirmed() and not _exited(proc):
-                        self.remaining()
-                        raise ReasoningOnly()
-                    if limits and result is None and limits.confirmed() and not _exited(proc):
-                        if (self.folder / "STOP").exists():
-                            raise Stop("stop requested")
-                        raise OutputLimit()
                 finished = True
             finally:
                 interrupted = False
@@ -714,33 +706,18 @@ class Batch:
             "summary_source",
             "worker_status",
             "check_exit",
-            "api_telemetry",
             "client_mode",
             "permission_issue",
             "turns",
             "tokens",
             "session",
             "model",
-            "peak_prompt",
-            "window",
-            "tool_calls",
-            "compactions",
-            "api_peak_prompt",
-            "first_response_s",
-            "api_s",
-            "api_responses",
-            "output_limit_evidence",
-            "output_limit_streak",
             "repeated_characters",
-            "reasoning_ms",
-            "reasoning_tokens",
-            "retry_gap_s",
             "qwen_s",
         ):
             self.state.pop(name, None)
         self.state.update(
             attempt=attempt,
-            reasoning_only=0,
             repetitive_generation=0,
             checks_s=0,
             kind=self.args.kind if attempt == 1 else "correction",
@@ -792,13 +769,14 @@ class Batch:
             "--json-schema",
             json.dumps(SCHEMA),
         ]
-        if self.args.limit:
-            seconds = int(self.remaining())
-            if seconds < 1:
-                raise Stop("batch deadline too close to launch")
+        seconds = int(self.remaining())
+        if seconds < 1:
+            raise Stop("batch deadline too close to launch")
+        # An implicit supervisor deadline must leave the client's configured budget intact.
+        if self.args.limit is not None:
             cmd.extend(["--max-wall-time", str(seconds)])
         cmd.extend(["-p", "Perform the assignment supplied on stdin."])
-        started, wall = time.monotonic(), time.time()
+        started = time.monotonic()
         try:
             with file.open("rb") as prompt:
                 code, result = self.supervise(
@@ -806,10 +784,6 @@ class Batch:
                 )
         finally:
             self.state["qwen_s"] = round(time.monotonic() - started, 3)
-            session = self.state.get("session")
-            self.state.update(context_metrics(session))
-            self.state.update(metrics(session, self.state.get("model"), wall))
-            self.state["api_telemetry"] = "available" if "api_responses" in self.state else "unavailable"
         if self.combined_report:
             raise Stop(
                 "Qwen combined structured_output with another tool. An action may have been skipped. Preserve edits and report in a separate turn"
@@ -918,12 +892,6 @@ class Batch:
                     self.state["checks_s"] = round(time.monotonic() - checking, 3)
             except RepetitiveGeneration:
                 outcome = "repetitive_generation"
-                raise
-            except OutputLimit:
-                outcome = "output_limit"
-                raise
-            except ReasoningOnly:
-                outcome = "reasoning_only"
                 raise
             except Stop as exc:
                 self.state["reason"] = validation.diagnostic(str(exc))[:220]
@@ -1034,12 +1002,6 @@ def main():
     )
     parser.add_argument("--model", help="explicit Qwen Code model identifier")
     parser.add_argument(
-        "--verified-output-limit",
-        type=int,
-        metavar="POSITIVE_INT",
-        help="output token cap verified for --model, detection metadata only",
-    )
-    parser.add_argument(
         "--check",
         action="append",
         default=[],
@@ -1066,9 +1028,18 @@ def main():
     )
     parser.add_argument("--warn", type=int, default=600, help="quiet warning in seconds")
     parser.add_argument("--idle", type=int, default=1200, help="quiet stop in seconds")
-    parser.add_argument("--limit", type=int, help="optional batch deadline in seconds (default unlimited)")
+    parser.add_argument(
+        "--limit",
+        type=int,
+        help=f"total batch deadline in seconds (default {DEFAULT_LIMIT})",
+    )
     args = parser.parse_args()
-    args.batch_start = time.monotonic()
+    if not 0 < args.warn < args.idle or (args.limit is not None and args.limit <= 0):
+        parser.error("need 0 < warn < idle and a positive limit")
+    try:
+        args.deadline = time.monotonic() + (args.limit or DEFAULT_LIMIT)
+    except OverflowError:
+        parser.error("batch limit is too large")
     if (args.item is not None and args.item <= 0) or (
         args.total is not None and (args.item is None or args.total < args.item)
     ):
@@ -1078,7 +1049,6 @@ def main():
             parser.error("metadata must be 1-80 printable characters with nonblank content")
     args.caller_umask = os.umask(0o077)
     try:
-        args.deadline = args.batch_start + args.limit if args.limit else float("inf")
         current = checkout.identify(Path.cwd(), deadline=args.deadline)
         root = Path(current["root"])
         runtime.check_path(root)
@@ -1115,10 +1085,6 @@ def launch(parser, args, assignments, root, profile):
         parser.error(issue)
     if not 1 <= args.check_timeout <= 3600:
         parser.error("check timeout must be 1 to 3600 seconds")
-    if not 0 < args.warn < args.idle or (args.limit is not None and args.limit <= 0):
-        parser.error("need 0 < warn < idle and a positive limit if specified")
-    if args.verified_output_limit is not None and args.verified_output_limit <= 0:
-        parser.error("verified output limit must be a positive integer")
     if any(not shlex.split(c) for c in args.check + args.final_check):
         parser.error("empty check")
     if not all(assignments):

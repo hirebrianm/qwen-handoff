@@ -45,7 +45,9 @@ class LifecycleTest(unittest.TestCase):
         patcher = patch.object(run, "identity", return_value=("head", "main"))
         patcher.start()
         self.addCleanup(patcher.stop)
-        self.args = SimpleNamespace(limit=None, warn=60, idle=120, repairs=1, check_timeout=60)
+        self.args = SimpleNamespace(
+            deadline=time.monotonic() + 60, warn=60, idle=120, repairs=1, check_timeout=60
+        )
         self.batch = run.Batch(self.args, self.folder)
 
     def supervise(self, script, log="check.log"):

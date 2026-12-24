@@ -12,7 +12,9 @@ A fixed list suits bounded work with a known finish. For either plan, keep
 the current checkout, wait on the existing worker and relay native refusals
 immediately. Never retry a refusal or change client permissions for me.
 For open-ended work let Codex compute the remaining time before each launch
-and keep a private checkpoint. Handoff enforces the batch limit it receives.
+and keep a private checkpoint. Handoff defaults to four hours
+per batch. Use `--limit` for the remaining authorized seconds after reserves.
+Native retries can consume the full batch budget.
 Require Qwen to follow the approved verification plan after edits and
 Codex to review the diff. Reserve separate supervisor checks for extras.
 

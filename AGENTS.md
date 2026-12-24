@@ -21,6 +21,12 @@ Contributors and reviewers must apply the [design decisions](docs/architecture.m
   Relay refusals promptly. Attribute claims to Qwen. Ready means awaiting review.
   Never infer success or failure from uncertain evidence.
 
+Keep every batch bounded by the existing deadline. Qwen Code owns internal
+retries. Predictive retry supervision is retired because stream notices and
+request records cannot reliably explain client decisions. Do not reintroduce
+it without a future owner-approved architectural decision demonstrating a
+compelling need and reliable observable evidence.
+
 Prefer deletion, simplification, native capabilities, configuration and clearer prompts.
 Justify runtime costs with demonstrated needs. Document significant decisions and
 upstream limits in the architecture guide.
@@ -33,7 +39,7 @@ upstream limits in the architecture guide.
   on macOS or 3.11+ for Linux QA. Install pinned tools externally with
   `make install-tools`. Run `make check` and `make test`.
 - Preserve [safeguards](docs/safeguards.md), authorization, pause boundaries,
-  checkout identity, single-writer locking, STOP, deadlines, cleanup, warning and retry thresholds,
+  checkout identity, single-writer locking, STOP, deadlines, cleanup, warning, idle and repetition thresholds,
   bounded corrections and independent review. Never weaken controls or tests to pass.
 - Test offline with disposable homes, checkouts, workers, records and installs.
   Cover failures and partial edits. Leave operational systems, settings and

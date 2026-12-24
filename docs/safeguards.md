@@ -42,9 +42,16 @@ operator verification. Never signal a stale PID from an old status file.
 | `long_turn` | Three warning intervals, normally 1,800 seconds since turn activity while still streaming. Assess useful progress |
 | Inactivity | 1,200 seconds without progress. Stop and preserve edits |
 | `long_batch` | 7,200 seconds since batch start. Assess health once, continue if healthy |
-| Deadline | Optional positive `--limit` across preflight, parts, checks and retries, checked again before review |
+| Deadline | 14,400 seconds across preflight, parts, checks and corrections. Set a positive `--limit` in seconds to override it |
 
-The deadline is cooperative. Each brief uses a nonblocking open and must
+Every batch has a cooperative deadline, checked again before review.
+The default preserves the native time budget. An explicit `--limit`
+also passes the remaining whole seconds as `--max-wall-time`, overriding
+the native setting. Keep any stricter budget when choosing this value.
+With less than one second left the runner refuses to start a worker.
+No activity resets the deadline.
+
+Each brief uses a nonblocking open and must
 be a regular file within 1 MiB. Git queries have a ten-second cap reduced
 to remaining time. Make discovery and snapshots have separate scan limits
 bounded by the batch deadline. The runner rechecks before launching.
@@ -58,126 +65,25 @@ advance the progress clock. Retry chatter and stderr alone do not. The two
 per-process warnings share a single warning flag. The batch warning is separate.
 Status is refreshed periodically. A host wait yield does not end the batch.
 
-- **Reasoning only.** Two consecutive qualifying client retries after thinking
-  require distinct successful same-prompt API completions with positive output
-  entirely counted as thoughts. Visible work, tools and other disqualifying
-  evidence break the sequence. Slow responses and duplicate notifications
-  alone cannot trigger it.
-- **Abandoned output limit.** Two non-preserving abandoned retries must match
-  distinct successful completions for the same prompt. Explicit finish
-  evidence takes priority over exact token counts. A conflicting reason vetoes
-  the count fallback. Preserved continuations, delivered results and tool
-  boundaries interrupt the sequence. Partial streams can overlap a delayed
-  telemetry flush. The [retry evidence](../skill/scripts/retry_guard.py) is client-version dependent.
 - **Repetition.** A run of 2,048 identical consecutive ASCII punctuation
   characters in eligible live main-session thinking deltas in one block stops
   the worker. Text output, replayed messages, tool arguments and child sessions
   do not qualify. The guard records counts only.
 
-Both retry guards require distinct main-session notifications with a
-nonblank UUID, retry reason, `preserveText=false` and a nonnegative
-integer count of discarded calls. Reasoning-only retries require zero.
-Qwen Code 0.30.6 can announce abandonment and restart separately with
-different UUIDs. Its stream adapter emits neither the execution ID nor a
-restart flag. Even an empty successful response can produce both notices
-without an intervening message. The guards consume a following plain
-notice as a possible restart only after matching the request outcome.
-New output, discarded calls or explicit finish evidence distinguish a
-new abandonment. A replayed stream disconnect has just one notice.
+Qwen Code manages internal retries. Handoff no longer reads client session
+files or stops for inferred reasoning-only or output-limit retries.
+A long silent wait can still hit the idle limit. Repeated streaming can
+consume time and provider charges until the deadline. Choose a suitable
+`--limit` for unattended work and carry the remaining session budget
+across separate launches. Preserve edits and review before recovery.
+The [architecture decision](architecture.md#leave-internal-retries-to-qwen-code)
+requires future owner approval, compelling need and reliable observable
+evidence before reintroducing predictive retry supervision.
 
-Two bare notices and two completions alone cannot distinguish two
-abandonments from one abandonment, its restart and an early record for
-the next request. This holds even if the file grows between notices.
-The guards wait for further evidence. Two isolated single notices can
-therefore go undetected. A completely absent execution leaves no way
-to reconstruct its position from the other channel.
-
-Failed requests break the streak. The following are the observable
-patterns for Qwen Code 0.30.6 when another attempt follows. The API and
-lifecycle records share an execution ID. A successful transport can
-still be abandoned by the client.
-
-| Path | Telemetry order | Retry notices |
-| --- | --- | --- |
-| Internal retry before opening a stream | API error, error ending | None |
-| Exhausted connection reset replay | Same as internal retry | One plain |
-| Rate limit before or during streaming | API error before or after error ending | Numbered, then plain restart |
-| Stream cut, server replay or stalled tool arguments | Error ending then API error, or interrupted ending alone | One, possibly preserving partial output |
-| Media reduction or reactive compaction | Failed request, possibly additional client work | One, sometimes after compression |
-| Invalid or empty response in the outer loop | Success ending, API response | Abandonment, then plain restart |
-| Output escalation and its nested invalid responses | Success ending, API response | One per retry |
-| Output continuation and its nested retries | Success ending, API response | One preserving output |
-
-Fallback, an explicit compression notice and preserved output interrupt qualifying evidence.
-A cancellation or terminal error alone supplies no abandonment. Auxiliary
-responses marked `timing_excluded` consume no notice and contribute no
-API timing or retry evidence, even with the same model and prompt.
-The same exclusion applies to requests marked `permission_classifier`.
-Unmarked auxiliary errors and incomplete records can prevent alignment.
-
-A provider may direct a retry without exposing that decision in telemetry.
-No HTTP status establishes whether the client retried silently. The guards
-allow an ordinary identified connection failure to exhaust the seven-attempt
-inner loop in Qwen Code 0.30.6. Repeated waits can remain silent. Sparse
-records or payload recovery can also explain a plain replay. Neither a
-connection failure nor a restart can own a notice with fresh output.
-A numbered wait and an ordinary stream interruption each have their
-own notice. Sparse throttling records can identify a numbered wait.
-
-The guards keep competing interpretations of plain notices, including
-a nested retry with no streamed output. For example a recovery followed
-by a partial stream can resemble a silent failure followed by a disconnect.
-A later record can invalidate a pair but never establish an earlier
-abandonment. If the interpretations disagree on whether two attempts
-qualify, the guard waits. Ambiguity or missing records can prevent detection.
-See [execution order](architecture.md#correlate-retries-by-execution-order).
-
-Preserved continuations break the streak. Both guards match
-completions by position between the last break and the latest announced
-attempt. Later completions can expose ambiguity but cannot substitute
-for an announced abandonment. An unconfirmed tool
-boundary suspends the decision until the two sources agree.
-
-The guards wait for
-main-worker tool records to cover delivered results, matching distinct
-call IDs when available and counting records when IDs are absent.
-A failed tool result alone cannot distinguish a real failure from a
-call discarded before execution. A retry discloses discarded calls.
-New model output after a result starts a fresh turn. A tool-only message can carry the adapter's
-`tool_use` label even when the call never ran. Match its IDs and failed
-results to the discard count before carrying a streak forward. Explicit
-conflicting provider finish reasons still veto the stop.
-
-Identified child executions and child tool calls are excluded before
-matching, including when they overlap a main request.
-One new response cannot confirm two new retries. The runner pairs
-successful lifecycle endings with API responses by execution, model
-and prompt. When a request start is available, its identity must agree
-with the ending. A known successful ending with a missing API record
-reserves its position and breaks the streak. An unmatched start followed
-by a new start leaves the order uncertain until a tool boundary restores
-alignment. Boolean values cannot supply numeric counts.
-The second retry can still be confirmed
-when the two responses arrive in separate writes during backoff. A
-new thinking stream ends the pending reasoning decision. Visible work
-or completion breaks the streak. Without timely matching evidence the
-independent idle and deadline checks still apply.
-
-For optional metadata, the runner uses explicit `QWEN_RUNTIME_DIR`,
-then `QWEN_HOME`, then `~/.qwen`, with the current checkout's client
-project name and session UUID. The project name replaces each non-ASCII-alphanumeric
-UTF-16 code unit with a hyphen, so an emoji such as 📁 contributes two.
-The runner never searches other projects or reads
-client settings to guess paths. Native bootstrap or version differences
-can hide evidence. `api_telemetry=unavailable` means no usable API metrics.
-There is no built-in model cap. Only explicit limit reasons, telemetry
-limits or a verified exact-model operator cap support this detection.
-Populated conflicting finish or stop reasons veto it.
-
-Missing telemetry can disable completion-based evidence. Missing live thinking
-deltas disable repetition detection. The runner keeps operational counts locally,
-without exporting metrics. Client logs, prompts and check output can still be
-sensitive. Keep raw evidence private and separate QA from independent acceptance.
+Repetition detection requires live thinking deltas. The runner keeps
+operational counts locally. Client logs, prompts and check output can
+still be sensitive. Keep raw evidence private and separate QA from
+independent acceptance.
 
 ## Native access and validation
 

@@ -17,7 +17,7 @@ import validation
 NOTE = (
     "client compatibility is not verified here; manually confirm stream-json output, "
     "partial message deltas, structured results, native shell permissions, workspace trust and "
-    "any telemetry or verified output caps"
+    "headless --max-wall-time support"
 )
 
 

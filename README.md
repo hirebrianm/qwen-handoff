@@ -43,6 +43,12 @@ Upgrading from RC5? Review the [approval and investigation changes](docs/release
   runs only separately approved supervisor checks. It stops on recognized
   refusals or unavailable tools. Codex relays these promptly.
 
+Qwen Code manages its own retries. Every batch now has a four-hour
+deadline, including checks and corrections. Set `--limit SECONDS` for
+a different budget. Active retries can use the entire budget. Remove
+`--verified-output-limit` from older commands before upgrading.
+See [safeguards](docs/safeguards.md) for stop conditions and cleanup.
+
 ## Change verification without reinstalling
 
 When using a profile, put recurring development instructions in

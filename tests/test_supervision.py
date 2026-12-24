@@ -22,7 +22,10 @@ class SupervisionTest(unittest.TestCase):
             patch.object(run, "identity", return_value=("head", "main")),
             patch.object(run.time, "monotonic", return_value=1000.0),
         ):
-            self.batch = run.Batch(SimpleNamespace(warn=600, idle=1200, limit=None, repairs=1), self.folder)
+            self.batch = run.Batch(
+                SimpleNamespace(warn=600, idle=1200, deadline=1000.0 + run.DEFAULT_LIMIT, repairs=1),
+                self.folder,
+            )
 
     def timeline(self, ticks, reason):
         output = io.StringIO()
@@ -77,6 +80,7 @@ class SupervisionTest(unittest.TestCase):
     def test_stop_before_or_between_checks_keeps_observed_successes(self):
         batch = self.batch
         batch.start = run.time.monotonic()
+        batch.deadline = batch.start + 60
         batch.args.kind = "initial"
         batch.args.inspect_first = False
         batch.args.check_timeout = 10

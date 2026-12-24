@@ -2,10 +2,12 @@
 
 ## Unreleased
 
-- Share retry evidence across both guards. Keep silent provider retries
-  possible, use fresh output to distinguish attempts and require a pair
-  under every matching history. Exclude interleaved child and auxiliary
-  executions. A later completion cannot supply an earlier abandonment.
+- Retire predictive retry supervision. Leave reasoning-only and output-limit
+  retries to Qwen Code. Remove `--verified-output-limit` and session-file
+  metrics. Default `--limit` to 14,400 seconds across the whole batch and
+  preserve client time settings unless an explicit limit is given.
+- Write version 8 installation manifests without the retired module.
+  Support upgrade and rollback for version 7 installations.
 - Alert on explicit CodeModeOnly and agent policy refusals. Document
   permission alerts taking precedence over blocked reports.
 - Reject case variants of Git metadata in protected inputs. Check artifact
@@ -17,41 +19,22 @@
   Reject protected paths through `.git` consistently at preflight and launch.
 - Keep suspended children under supervision. Check terminal child codes and
   process-group support. Document Python 3.10+ on Linux and 3.13+ on macOS.
-
-- Exclude auxiliary compression responses from retry evidence and API
-  timing. Account for native transport exhaustion, payload recovery and
-  persistent capacity waits. Match discarded calls across message splits.
 - Detect combined actions and reports throughout a streamed turn. Surface
-  explicit hook denials immediately. Match Qwen's project keys for checkout
-  names containing characters outside the Basic Multilingual Plane.
+  explicit hook denials immediately.
 - Reject filesystem aliases of the source during maintenance. Keep the
   backup recoverable after failed promotion and report leftover staging.
 - Report missing Python support for process cleanup or workspace snapshots
   during Doctor preflight.
-
-- Account for ordinary replays after pre-stream transport exhaustion
-  alongside silent retries. Keep duplicate telemetry from displacing
-  a pending completion and reject child API evidence.
-
-- Match retry notices in execution order for both two-attempt guards.
-  A disconnect followed by an empty response and backoff no longer
-  hides a later qualifying pair. A restart alone cannot borrow an early
-  completion, even if telemetry grows between notices.
-
-- Refuse supervised launches when the host ignores `SIGCHLD`. Preserve
-  the output-limit streak until the client classifies discarded tool calls.
-
+- Refuse supervised launches when the host ignores `SIGCHLD`.
 - Record interrupts from worker and check launch through group termination and bounded reaping under
   the checkout lock. Report incomplete cleanup before resumption.
-- Account for late tool records, exclude preserved attempts and pair delayed
-  completions with their own finish reasons. Clarify where to find QA
-  evidence in the tutorial and when to hold acceptance.
+- Clarify where to find QA evidence in the tutorial and when to hold acceptance.
 - Share the post-cleanup audit across attempt and final records. Separate
   planned checks, starts, exits, launch errors and blocked worker reports.
 - Preserve refusal alerts with incomplete requests and redact uncertain
   attribution. Keep verification out of inspection and clarify ownership
   when extras are present.
-- Handle split retry telemetry, reject duplicate installer manifest fields
+- Reject duplicate installer manifest fields
   and leave notification preferences to the operator.
 
 - Add optional `verification` instructions in private user and project
@@ -64,7 +47,6 @@
 - Require a separate completion turn. Stop before extra checks or further
   parts if Qwen combines a tool action with `structured_output`.
 - Report disabled built-ins and refusals after leading blank text blocks.
-  Require consecutive, well-formed retry evidence before stopping a worker.
 - Check directory access before removing an installation or staging tree
   and before renaming managed entry points during upgrade and rollback.
 - Reject ambiguous registry responses before routing protected image builds.
@@ -75,7 +57,6 @@
 - Preserve the project umask, skip nonexecutables in PATH lookup, bound
   preflight reads and scans, observe protected investigation inputs and
   distinguish blocked reports from descriptions of permission tests.
-  Use project-specific runtime telemetry and explicit output limits.
 - Inspect staging during previews, fail incomplete walks and identify
   unverified backups. Validate image approvals before checking freshness.
   Keep bootstrap in the direct job. Remove unused test setup.

@@ -25,10 +25,15 @@ outside the automated suite.
 For a blocker, identify the candidate, affected platform or client, expected
 behavior, observation and impact. Retain a minimal reproduction with a
 control or cite the violated contract and show the conflict. Keep private
-evidence outside Git. For retry changes challenge both premature stops
-and missed qualifying pairs. Report ambiguous histories separately.
-Ignoring distinguishable evidence or confirming an uncertain outcome is
-a Handoff defect even when the protocol also has limitations.
+evidence outside Git.
+
+Reject predictive retry supervision unless a future owner-approved
+architectural decision demonstrates a compelling need and reliable
+observable evidence. Verify that native retries after compression,
+interrupted streams and configurable backoff allow further work and
+structured completion. Verify that continuous activity cannot extend
+the batch deadline. Exercise STOP, cancellation, group cleanup, refusal
+reporting, partial edits and assignment corrections independently.
 
 Use **HOLD FOR CORRECTIONS** for unresolved blockers. Retest the failure
 and its control after correction. Use **READY FOR HOSTED CI** when the
@@ -56,7 +61,9 @@ restart acceptance. Hosted verification and publication remain separate.
    hosted workflow exercises this minimum. Require
    clean status, the full regression count and CLI branch coverage.
 4. Rehearse [installation](installation.md), [RC5 migration](configuration.md#native-permissions-and-migration),
-   rollback and removal in a private disposable directory. Compare the
+   rollback and removal in a private disposable directory. Verify that
+   upgrading a version 7 manifest removes the retired module and rollback
+   restores it. Check the new version 8 inventory. Compare the
    installer, runtime, prompts and client assumptions with the last live
    acceptance. Record which evidence carries over and why. If behavior or
    the client environment changed, obtain separate authorization for

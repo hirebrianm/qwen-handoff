@@ -22,7 +22,7 @@ status requests and STOP. Keep routine logs private. Do not add project
 hooks or schedule reminders.
 
 Use the verified branch and stable `--item` and `--unit` values across
-retries. Supply `--total` only when known. Count acceptance after review.
+corrections and recovery. Supply `--total` only when known. Count acceptance after review.
 
 ## Start in the selected checkout
 
@@ -82,8 +82,10 @@ It leaves native access unchanged. Never promise enforced read-only access.
 If required, confirm the operator has arranged it independently before launch.
 Use `--validate-investigation` only for approved checks. With `--inspect-first`,
 defer formatting and testing until the edits have been reviewed and approved.
-For a time budget calculate
-a remaining `--limit` before each launch. Follow the
+Each batch has a four-hour deadline by default. Qwen Code manages internal
+retries and may consume the full budget. Never stop work based on inferred
+retry state. For a session cutoff calculate the remaining `--limit` in
+seconds before each launch. Follow the
 [waiting and deadline guidance](references/codex-waiting.md).
 Keep the foreground session open and relay material events. Do not launch
 a second worker after a host yield.

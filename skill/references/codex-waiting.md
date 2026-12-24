@@ -16,6 +16,11 @@ affect timing. A runner cannot reopen a closed conversation.
 
 ## Resolve and preserve the deadline
 
+Each batch defaults to 14,400 seconds. Explicit `--limit` seconds replace
+that default and override the client setting via `--max-wall-time`.
+Keep any stricter native limit. Native retries, parts, checks and corrections all consume
+that time. A new launch starts a new batch, so preserve the session cutoff.
+
 Resolve the requested date and zone with the user, including which day
 after midnight. Confirm the resolved cutoff with date, zone and offset.
 Clarify skipped or repeated hours. Use the host-side standard-library
@@ -25,16 +30,16 @@ a verified explicit UTC offset. Never guess an offset.
 
 1. Call `resolve(local_datetime, zone)` with an explicit naive date and
    time. Supply fold 0 or 1 only after verifying the intended occurrence.
-   Create `Budget.start(cutoff)` once or use None for no deadline. Keep
+   Create `Budget.start(cutoff)` once or use None for no session cutoff. Keep
    that object across the session. It converts absolute instants to
-   monotonic time. Never restart the clock for a retry.
+   monotonic time. Never restart the clock for a correction.
 2. Before each new launch call `limit(reserve=..., minimum=..., cap=...)`
    on that budget with realistic seconds based on validation, cleanup,
    independent review and checkpoint costs. Include all planned internal
    checks and corrections in the minimum. Keep any stricter cap. Pass the
    returned positive seconds as `--limit`, omit it for None and skip the
    launch on TimeoutError. Disable automatic repairs when time is tight.
-   The supervisor checks the same batch deadline before every retry.
+   The supervisor checks the same batch deadline before each worker launch.
    Quiet warnings never renew time. Do useful authorized work that fits
    even when the total is unknown. Never pad the session.
 3. STOP overrides all budgets. At cutoff interrupt safely if still needed,

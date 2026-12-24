@@ -100,10 +100,12 @@ also fails, preview rollback. The backup can contain either `SKILL.saved`
 or `SKILL.md`. A failed cleanup can leave staging files behind.
 With a verified backup use rollback, including when the live
 tree is missing. An incomplete or unfamiliar tree requires manual review.
-Do not discard unexpected files. New installations write a version 7 manifest.
+Do not discard unexpected files. New installations write a version 8 manifest.
+Upgrading from version 7 removes the retired retry module. Rollback
+restores the verified previous layout.
 Keep the root [LICENSE](../LICENSE) next to `install.py`. The installer
 verifies its SHA-256 and includes it in the installed directory. This
-installer recognizes the exact previous v1 through v6 layouts. Use the new
+installer recognizes the exact previous v1 through v7 layouts. Use the new
 installer for maintenance until rollback completes. See the
 [profile migration](configuration.md#native-permissions-and-migration)
 before starting a worker. All layouts reject changed files,
@@ -116,7 +118,7 @@ missing entries and unexpected contents.
    Check `status` against the physical destination. If a verified older
    backup occupies the slot, preserve it outside discovery before upgrading.
 2. From the verified RC6 archive, preview the upgrade and check the paths.
-   After approval, apply it and verify the 15-file installation.
+   After approval, apply it and verify the 14-file installation.
 
    ```sh
    python3 -I -B install.py upgrade --dest "$DEST"

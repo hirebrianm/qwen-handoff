@@ -199,8 +199,7 @@ class DoctorTest(unittest.TestCase):
             "structured results",
             "native shell permissions",
             "workspace trust",
-            "telemetry",
-            "verified output caps",
+            "--max-wall-time",
         ):
             self.assertIn(keyword, output)
         self.assertEqual(self.git("status", "--porcelain", capture_output=True, text=True).stdout, "")

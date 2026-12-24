@@ -12,6 +12,7 @@ import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from unittest.mock import patch
 
 import checkout
 import run
@@ -538,6 +539,9 @@ class RunnerTest(unittest.TestCase):
             shlex.quote(str(retry)),
         )
         self.assertEqual((event["event"], event["repairs"]), ("review", 1))
+        args = json.loads((self.repo / "worker.json").read_text())
+        remaining = int(args[args.index("--max-wall-time") + 1])
+        self.assertTrue(0 < remaining <= 60)
         for attempt, outcome in enumerate(("checks_failed", "checks_passed"), 1):
             record = json.loads((Path(event["dir"]) / f"pass-1-{attempt}.json").read_text())
             self.assertEqual(record["progress_line"].split(" | ")[2], "#8")
@@ -1063,6 +1067,23 @@ class RunnerTest(unittest.TestCase):
         self.assertEqual((event["part"], event["repairs"], event["parts_completed"]), (1, 0, 0))
         self.assertNotIn("permission_during_qa", event)
         self.assertIn("example.py", event["changed_paths"])
+
+    def test_batch_always_has_a_finite_budget(self):
+        for value in ("0", "-1"):
+            self.assertIn("positive limit", self.invoke(*self.model, "--limit", value, code=2))
+        self.assertFalse((self.repo / "worker.json").exists())
+        self.invoke(*self.model, *self.check)
+        args = json.loads((self.repo / "worker.json").read_text())
+        self.assertNotIn("--max-wall-time", args)
+        with (
+            patch.object(sys, "argv", ["run.py", str(self.brief), *self.model]),
+            patch.object(os, "umask"),
+            patch.object(run.time, "monotonic", return_value=1000),
+            patch.object(checkout, "identify", side_effect=run.Stop("preflight")) as identify,
+            self.assertRaisesRegex(run.Stop, "preflight"),
+        ):
+            run.main()
+        self.assertEqual(identify.call_args.kwargs["deadline"], 1000 + 14400)
 
     def test_implementation_leaves_approval_to_client(self):
         self.invoke(*self.model, *self.check)

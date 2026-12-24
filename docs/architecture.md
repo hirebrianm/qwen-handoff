@@ -105,88 +105,40 @@ A checkout lock prevents competing supervisors. Identity checks catch a
 changed checkout. Snapshots expose retained edits and changes to approved
 inputs. Use the same post-cleanup observation for the attempt and final
 report, and identify unavailable evidence explicitly. Keep STOP and
-refusal handling ahead of diagnostics. Optional retry evidence belongs
-in the existing event loop with a short lifetime. Continuous scanning,
-transcript replay and background services would add cost and expose
-private data without proving correctness.
+refusal handling ahead of diagnostics. Use the foreground stream for progress,
+tool boundaries and structured results. Scanning private transcripts or
+running a separate monitor would add cost and expose sensitive data.
 
 An interrupt during launch or termination must leave the lock in place until
 bounded group signaling and reaping finish. Otherwise a surviving
 descendant could write during the next assignment.
 
-### Correlate retries by execution order
+### Leave internal retries to Qwen Code
 
-Only Qwen Code decides when to retry. A retry UUID identifies a notice.
-The execution ID joins lifecycle and API records within telemetry.
-Neither identifies the matching record on the other channel. Buffering
-makes the order in which the runner reads those channels unreliable.
+The owner retired predictive retry supervision. Reasoning-only and
+output-limit termination depended on joining stream notices with
+asynchronous client records. Compression, interrupted streams and
+configurable backoff can produce similar notices for different reasons.
+Matching them required assumptions about hidden client and provider
+decisions. It could interrupt productive work or miss repeated failures,
+and each client change increased maintenance cost.
 
-Both guards share an ordered window of main-worker notices and a single
-parse of each observed telemetry snapshot. Keep only request metadata.
-Filter identified child executions and auxiliary responses by execution ID
-before pairing starts and endings. Compression can be marked
-`timing_excluded` only on its last record. The client's
-`permission_classifier` requests also supply no main-worker retry evidence.
+Do not infer retry state from HTTP status, token counts, notification
+sequences or assumed exhaustion thresholds. A native restart can separate
+tool turns for completion checks. It says nothing about whether to stop.
+Do not reintroduce predictive retry supervision without a future
+owner-approved architectural decision demonstrating a compelling need
+and reliable observable evidence.
 
-An API error before the lifecycle ending can be silent. HTTP status
-cannot prove a replay because provider retry directives are absent from
-the log. Fresh output rules out a pre-stream replay or a restart owning
-that notice. A replayed stream disconnect consumes one notice. A numbered
-wait can have a plain restart. The client's failure category constrains
-which notices can match. For sparse events without that category, 429
-identifies throttling. It cannot establish whether a retry happened.
-
-Track the possible notice positions in execution order. An outer abandonment
-can have a plain restart. Escalation and nested retries each announce once.
-Merge equivalent positions, retaining the shortest qualifying streak for
-each guard. The first complete alignment bounds the result. Later executions
-may expose a conflicting interpretation but cannot supply a missing hit.
-Stop only if every complete alignment has two qualifying abandonments.
-When records lag, recheck the same window on the existing polling schedule.
-
-The parser uses linear space in the number of request records. For each
-execution the matcher can visit up to a constant multiple of the number of
-notices in the tool turn. The transport count saturates and only the last
-two qualifying responses matter. There is no transcript or background task.
-
-Use tool call IDs to match delivered results across the two streams.
-Wait for the retry notification to identify calls discarded before
-execution. Their synthetic error results have no corresponding tool log.
-
-#### Why the connection count still matters
-
-In Qwen Code 0.30.6 the main streaming call uses the seven-attempt default
-of `retryWithBackoff`. Inner retries emit no ordinary stream notice.
-The attempt number in the client's internal logging is absent from the
-session lifecycle and API records used here. Stream JSON omits the
-transport diagnostic, restart marker and escalation flag. Neither elapsed
-time nor the order of file reads can recover them.
-
-Consider a plain retry followed by two retries with fresh thinking
-after a tool result. In both cases the log shows connection errors,
-one stream cut and two completions meeting the usage threshold. The
-[paired regression](../tests/test_retry_protocol.py) varies where the
-connection loop ended.
-
-| Observed connection errors | Native sequence consistent with the notices | Decision |
-| --- | --- | --- |
-| Six ordinary failures | The seventh call opened a stream. Its cut owns the plain notice. Both framed notices abandon distinct completions. | Stop on the pair |
-| Seven ordinary failures | Exhaustion can own the plain notice. A partial stream cut can own the first framed notice. The last completion may be ahead of stdout. | Withhold the stop |
-
-Allowing any connection failure to consume a plain notice loses the first
-pair. Treating every failure as silent can stop productive work in the
-second case. The bound admits another possible interpretation only when
-the main request is identified and the failure is an ordinary transport
-error. It never proves exhaustion, prescribes a retry, counts toward
-either two-abandonment threshold or sets a delay.
-Sparse records, payload recovery and persistent capacity waits have
-different observable possibilities.
-
-When changing supported clients, recheck the streaming call, inner limit,
-event ordering and exposed fields against both cases. Remove this
-version-specific constraint when native evidence distinguishes the
-histories directly. Document any remaining ambiguity rather than tuning
-the count to a provider or reconstructing hidden policy.
+Use the existing monotonic deadline for every batch. The four-hour
+default gives a healthy worker time to continue after the two-hour
+warning while bounding continuous activity. Enforce the default in the
+supervisor so it cannot override a shorter client setting. An explicit
+`--limit` also sets the native wall time for each launch. Preflight,
+parts, approved checks and corrections share the time. Internal retries can consume it all. Separate launches
+need a host-managed remaining budget. STOP, cancellation, refusal,
+inactivity, observable punctuation repetition and checkout safeguards
+remain independent of retry policy. See [safeguards](safeguards.md).
 
 ### Evaluate a proposed change
 

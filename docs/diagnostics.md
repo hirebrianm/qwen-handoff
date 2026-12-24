@@ -88,6 +88,7 @@ Do not expose private arguments, change permissions or retry a refusal.
 ## Exercise the client
 
 Use a trusted disposable project with your intended Qwen Code configuration.
+For explicit deadlines confirm headless `--max-wall-time` support.
 Confirm the model route, native read and edit operations, a deliberate QA
 failure, a successful fix and structured output with fresh developer QA.
 Check a real permission denial. The [tutorial](tutorial.md) gives a small
@@ -109,7 +110,7 @@ example. Host sandbox approvals and client permissions remain separate.
 | Repeated formatting failure | Inspect the bytes, especially the final newline. Use the project's formatter on affected files, review changes and rerun QA. Stop a repeated loop. |
 | Successful QA but no structured completion | Preserve the changes. Verify client support for streamed JSON, partial messages and structured output. Request a focused recovery. |
 | Missing or frequent updates | Use `--item` and [group related events](../skill/SKILL.md#report-useful-progress). Keep routine phases private. |
-| Limited telemetry | Review the private pass record and any extra check logs. Missing client telemetry can disable retry detection. |
+| Batch deadline | Inspect retained edits and incomplete checks. Native retries can consume the full budget. Review the remaining time before launching a correction. |
 
 ## Operator recovery
 

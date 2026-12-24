@@ -125,6 +125,11 @@ See [validation](validation.md) for ownership and review.
 
 ## Native permissions and migration
 
+Remove `--verified-output-limit` from launchers and saved commands.
+Qwen Code manages retries. The default four-hour batch deadline leaves
+the client time limit intact. If specifying `--limit`, confirm the launcher
+accepts `--max-wall-time` and preserve any stricter native budget.
+
 **Do not simply remove a rejected setting.** The old private path copied
 only part of the native configuration. It could miss a deny rule or a
 blocking hook. Switching to native discovery can also enable previously
