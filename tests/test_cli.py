@@ -1160,6 +1160,7 @@ class RunnerTest(unittest.TestCase):
         )
         facts = self.home / "facts"
         facts.write_text("Observed mismatch")
+        facts.chmod(0o600)
         for kind in ("initial", "correction", "recovery"):
             for flags, code in ((["--inspect-first"], 1), (["--investigate"], 0), ([], 0)):
                 with self.subTest(kind=kind, flags=flags):
