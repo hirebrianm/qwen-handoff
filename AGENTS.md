@@ -27,7 +27,8 @@ Record significant decisions and rationale in the architecture guide.
 
 - Keep runtime under `skill/`, tests outside it and the opt-in installer at the root.
   Use Python 3.10+ and its standard library. New dependencies require approval.
-- Install pinned tools outside the checkout via `make install-tools` (Python 3.11+).
+- Use Python 3.13+ on macOS for process control. Install pinned tools outside
+  the checkout via `make install-tools` (Python 3.11+ on Linux).
   Use Git, Make, ripgrep and OpenSSL. See [development](docs/development.md) and `make help`.
   Run `make check` (syntax) and `make test` (regressions).
 - Preserve [safeguards](docs/safeguards.md), authorization, pause boundaries, checkout identity,

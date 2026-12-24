@@ -90,10 +90,26 @@ def permission_issue(block, requested=None):
         "structured_output",
     ) and re.fullmatch(
         rf'Tool "{requested}" not found in registry\. Tools must use the exact names that are registered\.'
-        r"(?: Did you mean one of: [^\n]+\?)?",
+        r'(?: Did you mean (?:one of: [^\n]+|"[^"\n]+")\?)?',
         text.rstrip(),
     ):
         return requested, "tool unavailable"
+    # These native errors omit the tool name. Bind them to the failed shell
+    # request before reporting them, without guessing from the client mode.
+    if requested == "run_shell_command":
+        if text.startswith(
+            "Plan mode blocked this shell command because it was classified as state-modifying."
+        ):
+            return requested, "blocked by client plan mode"
+        if text.startswith(
+            (
+                "Plan mode could not determine whether this shell command is read-only, "
+                "and no approval surface is available.",
+                "Plan-mode shell approval is no longer valid because the mode, permission policy, "
+                "or exact invocation changed.",
+            )
+        ):
+            return requested, "needs confirmation"
     for pattern, reason in (
         (r'Qwen Code could not ask the user to confirm "([^"]+)"', "needs confirmation"),
         (r'"([^"]+)" is not listed in the active core tools allowlist', "tool unavailable"),

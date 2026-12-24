@@ -20,8 +20,20 @@ DEFAULT_BASE = ".local/state/qwen-handoff"
 
 def platform_issue():
     """Check the running interpreter, since POSIX bindings vary between builds."""
-    if not all(hasattr(os, key) for key in ("waitid", "P_PID", "WNOWAIT", "WEXITED")):
-        return "safe worker cleanup requires waitid with WNOWAIT"
+    required = (
+        "waitid",
+        "P_PID",
+        "WNOWAIT",
+        "WEXITED",
+        "WNOHANG",
+        "CLD_EXITED",
+        "CLD_KILLED",
+        "CLD_DUMPED",
+        "killpg",
+    )
+    for key in required:
+        if not hasattr(os, key):
+            return f"safe worker cleanup requires waitid with WNOWAIT and process groups (missing os.{key})"
     if not hasattr(os, "fwalk"):
         return "workspace snapshots require fwalk"
     return None

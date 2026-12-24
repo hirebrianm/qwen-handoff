@@ -4,7 +4,9 @@ GitLab is authoritative. GitHub Actions uses the same offline `make qa` with
 independent provisioning, read-only repository token access and no
 persisted checkout credentials. Its checkout is writable. Branch pushes
 and pull requests can each trigger Actions. The table below covers GitLab.
-Neither workflow needs inference.
+Neither workflow needs inference. GitLab uses a Python 3.12 base and
+GitHub uses Ubuntu 24.04's system Python. Neither exercises Python 3.10.
+Run the [minimum-version checks](release.md#candidate-checklist) separately on Linux.
 
 ## Ordinary pushes
 

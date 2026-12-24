@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Check competing nested retries before stopping on an apparent pair.
+  Count pre-stream HTTP 408 and 409 against the native transport budget.
+- Report single registry suggestions and plan-mode shell refusals.
+  Reject protected paths through `.git` consistently at preflight and launch.
+- Keep suspended children under supervision. Check terminal child codes and
+  process-group support. Document Python 3.10+ on Linux and 3.13+ on macOS.
+
 - Exclude auxiliary compression responses from retry evidence and API
   timing. Account for native transport exhaustion, payload recovery and
   persistent capacity waits. Match discarded calls across message splits.

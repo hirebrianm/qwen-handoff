@@ -112,6 +112,19 @@ class InstallTest(unittest.TestCase):
     def snapshot(self):
         return {p: (p.stat().st_mode, p.read_bytes() if p.is_file() else None) for p in self.home.rglob("*")}
 
+    def test_missing_process_control_refuses_before_mutation(self):
+        before = self.snapshot()
+        for command in ("install", "upgrade"):
+            for key in ("waitid", "WNOWAIT", "CLD_EXITED", "CLD_DUMPED", "CLD_KILLED", "killpg"):
+                with (
+                    self.subTest(command=command, key=key),
+                    patch.object(self.install, "os", spec=[name for name in dir(os) if name != key]),
+                ):
+                    code, _, err = self.run_cli([command, "--dest", str(self.dest), "--apply"])
+                    self.assertNotEqual(code, 0)
+                    self.assertIn(f"os.{key}", err)
+                    self.assertEqual(self.snapshot(), before)
+
     def test_duplicate_manifest_fields_refused_before_cleanup(self):
         self.assertEqual(self.apply_install()[0], 0)
         args = ["--dest", str(self.dest)]

@@ -22,7 +22,8 @@ Copyright 2026 Brian McGowan
    Git and Python versions and tool lock. Follow [development setup](development.md).
    Run `make test-gates`, then `make qa` and `make build`. Full QA includes
    the fast checks and one covered test run. Run `make build` and
-   `make test` separately with Python 3.10. Require
+   `make test` separately on Linux with `PYTHON=python3.10`. Neither
+   hosted workflow exercises this minimum. Require
    clean status, the full regression count and CLI branch coverage.
 4. Rehearse [installation](installation.md), [RC5 migration](configuration.md#native-permissions-and-migration),
    rollback and removal in a private disposable directory. Compare the

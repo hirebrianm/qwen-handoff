@@ -17,6 +17,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import workspace
 
 CONFIG_ROOT = ".config/qwen-handoff"
 USER_FILE = "user.json"
@@ -310,14 +311,8 @@ def _validate_project(node, label):
             raise _error(label, "protect", "expected a list")
         for path in values:
             name = _string(path, label, "protect")
-            if (
-                name.startswith("/")
-                or "\\" in name
-                or posixpath.normpath(name) != name
-                or ".." in name.split("/")
-                or name == "."
-            ):
-                raise _error(label, "protect", "expected normalized checkout-relative paths")
+            if not workspace.valid_input(name):
+                raise _error(label, "protect", "expected normalized checkout-relative paths outside .git")
         profile["protect"] = values
     return profile
 

@@ -359,9 +359,43 @@ sys.exit(0)
         with patch.object(run.os, "waitid", side_effect=ChildProcessError):
             with self.assertRaisesRegex(run.Stop, "lost ownership"):
                 run._exited(proc)
-        with patch.object(run.os, "waitid", return_value=SimpleNamespace(si_pid=12345)) as waitid:
+        event = SimpleNamespace(si_pid=12345, si_code=os.CLD_EXITED)
+        with patch.object(run.os, "waitid", return_value=event) as waitid:
             self.assertTrue(run._exited(proc))
         self.assertEqual(waitid.call_args, call(os.P_PID, 12345, os.WEXITED | os.WNOHANG | os.WNOWAIT))
+
+    def test_only_terminal_child_events_count_as_exit(self):
+        proc = SimpleNamespace(pid=12345)
+        for code, terminal in (
+            (os.CLD_STOPPED, False),
+            (os.CLD_CONTINUED, False),
+            (os.CLD_TRAPPED, False),
+            (os.CLD_KILLED, True),
+            (os.CLD_DUMPED, True),
+        ):
+            event = SimpleNamespace(si_pid=proc.pid, si_code=code)
+            with self.subTest(code=code), patch.object(run.os, "waitid", return_value=event):
+                self.assertEqual(run._exited(proc), terminal)
+
+    def test_suspended_leader_remains_owned_until_resumed(self):
+        proc = sp.Popen(
+            [sys.executable, "-IBc", "import os, signal; os.kill(os.getpid(), signal.SIGSTOP)"],
+            start_new_session=True,
+        )
+        try:
+            deadline = time.monotonic() + 5
+            while True:
+                info = os.waitid(os.P_PID, proc.pid, os.WSTOPPED | os.WNOWAIT | os.WNOHANG)
+                if info and info.si_pid == proc.pid:
+                    break
+                self.assertLess(time.monotonic(), deadline)
+                time.sleep(0.01)
+            self.assertFalse(run._exited(proc))
+            os.killpg(proc.pid, signal.SIGCONT)
+            self.assertEqual(proc.wait(timeout=5), 0)
+        finally:
+            if proc.returncode is None:
+                run.cleanup(proc)
 
     def test_reaped_pid_never_signalled(self):
         proc = MagicMock(pid=12345)

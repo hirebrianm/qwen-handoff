@@ -94,12 +94,29 @@ class DoctorTest(unittest.TestCase):
 
     def test_required_python_bindings(self):
         self.assertIsNone(doctor.runtime.platform_issue())
-        for key in ("waitid", "WNOWAIT", "fwalk"):
+        for key in (
+            "waitid",
+            "WNOWAIT",
+            "WNOHANG",
+            "CLD_EXITED",
+            "CLD_KILLED",
+            "CLD_DUMPED",
+            "killpg",
+            "fwalk",
+        ):
             with patch.object(doctor.runtime, "os", spec=[name for name in dir(os) if name != key]):
                 result = list(doctor.preflight())
                 self.assertEqual(len(result), 1)
                 self.assertEqual(result[0][0], "fail")
                 self.assertIn(key, result[0][1])
+
+    def test_protected_paths_match_launch_rules(self):
+        for path in (".git/config", "nested/.git/HEAD", "src/../config", "src//config"):
+            with self.subTest(path=path):
+                self.profile(protect=[path])
+                self.assertIn("protect", self.invoke("--profile", "demo", code=1))
+        self.profile(protect=[".github/workflows/build.yml", "nested/.gitignore"])
+        self.invoke("--profile", "demo", code=0)
 
     def test_legacy_guidance_warning_does_not_block_or_disclose(self):
         self.profile(guidance="Keep this private. Run mcp__scoped__make_qa.")

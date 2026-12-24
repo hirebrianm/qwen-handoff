@@ -503,8 +503,21 @@ def main(argv=None):
     if args.command in ("install", "upgrade"):
         if not shutil.which("git"):
             refuse("missing prerequisite on PATH: git")
-        if not all(hasattr(os, key) for key in ("waitid", "P_PID", "WNOWAIT", "WEXITED", "fwalk")):
-            refuse("requires POSIX waitid with WNOWAIT and fwalk")
+        required = (
+            "waitid",
+            "P_PID",
+            "WNOWAIT",
+            "WEXITED",
+            "WNOHANG",
+            "CLD_EXITED",
+            "CLD_KILLED",
+            "CLD_DUMPED",
+            "killpg",
+            "fwalk",
+        )
+        for key in required:
+            if not hasattr(os, key):
+                refuse(f"missing os.{key} in this Python build. Use Python 3.10+ on Linux or 3.13+ on macOS")
     if not args.dest:
         parser.error("--dest is required")
     try:

@@ -38,8 +38,12 @@ def attempt(action, number, reasoning):
         data = dict(reason="retry", preserveText=False, discardedToolCalls=0) | extra
         emit("system", subtype="retry", uuid=str(uuid.UUID(int=number * 10 + len(messages))), data=data)
 
-    if action in ("internal", "replay", "server", "media"):
+    if action in ("internal", "replay", "server", "media", "timeout", "conflict"):
         error = {"event.name": "qwen-code.api_error", **api, "failure_reason": "network_error"}
+        if action == "timeout":
+            error.update(status_code=408, failure_reason="timeout")
+        if action == "conflict":
+            error.update(status_code=409, failure_reason="invalid_request")
         if action == "server":
             error.update(status_code=500, failure_reason="server_error")
         if action == "media":
@@ -73,7 +77,7 @@ def attempt(action, number, reasoning):
             retry()
         return [start, end, error] if action == "limited" else [start, error, end], messages
 
-    tokens = {"short": 5, "empty": 0}.get(action, CAP)
+    tokens = {"short": 5, "empty": 0, "bare": 50, "unmetered": 0}.get(action, CAP)
     response = {
         "event.name": "qwen-code.api_response",
         **api,
@@ -83,7 +87,7 @@ def attempt(action, number, reasoning):
         "thoughts_token_count": tokens if reasoning and action != "short" else 0,
     }
     records = [start, dict(end, outcome="success"), response]
-    if action != "empty":
+    if action not in ("empty", "bare"):
         block = dict(type="thinking", thinking="work")
         if action in ("tool", "text_tool", "discard"):
             block = dict(type="tool_use", id=key, name="edit", input={})
@@ -189,6 +193,47 @@ class RetryProtocolTest(unittest.TestCase):
         for failure, cut in product(("internal", "server"), ("cut", "interrupted", "overload")):
             for count in (1, 2):
                 self.check_singles(["tool", failure, *([cut] * count)])
+
+    def test_responses_http_errors_share_the_transport_budget(self):
+        for failure in ("timeout", "conflict"):
+            for suffix in (["cut"], ["internal"] * 5 + ["replay"], ["conflict", "timeout", "interrupted"]):
+                prefix = ["tool", failure, *suffix]
+                self.check_singles(prefix)
+                self.check_prefix(prefix, native=True)
+
+    def test_escalation_and_nested_invalid_responses(self):
+        # After a tool, the adapter hides MAX_TOKENS. Escalation and each
+        # subsequent invalid response emit one ordinary retry. Streamed
+        # thought fragments and provider usage can arrive independently.
+        for reasoning, mode in product((False, True), ("ordered", "ahead", "late", "buffered")):
+            for history, expected in (
+                (("hit", "bare", "unmetered"), None),
+                (("hit", "internal", "bare", "hit", "unmetered"), None),
+                (("hit", "timeout", "bare", "hit", "unmetered"), None),
+                (("hit", "bare", "hit"), None),
+                (("hit", "bare", "hit", "hit"), 4 if reasoning else None),
+                # A zero count fits either an empty nested abandonment or
+                # unmetered escalation after a restart. A leading completion
+                # cannot decide between them. A further retry can.
+                (("hit", "empty", "hit", "hit"), None),
+                (("hit", "empty", "hit", "hit", "hit"), 5),
+                (("hit", "unmetered", "empty", "hit", "hit"), 5),
+                (("hit", "unmetered", "conflict", "empty", "hit", "hit"), 6),
+                (("hit", "unmetered", "empty", "short", "hit"), None),
+            ):
+                with self.subTest(history=history, reasoning=reasoning, mode=mode):
+                    steps = self.steps(("tool", *history), reasoning, native=True)
+                    steps[1:] = [(records, messages[:-1]) for records, messages in steps[1:]]
+                    self.exercise(steps, reasoning, mode, expected)
+                    self.exercise([*steps[:-1], (steps[-1][0], [])], reasoning, mode, None)
+
+            # The same four notices and counts as hit/empty/hit/hit can
+            # be an outer retry and restart, an unmetered escalation and
+            # just one nested retry, with the next completion already on disk.
+            steps = self.steps(("tool", "hit", "unmetered", "hit", "hit"), reasoning, native=True)
+            steps[2:] = [(records, messages[:-1]) for records, messages in steps[2:]]
+            self.exercise([*steps[:-1], (steps[-1][0], [])], reasoning, mode, None)
+            self.exercise(steps, reasoning, mode, 4)
 
     def test_auxiliary_record_does_not_erase_a_pending_main_completion(self):
         for reasoning in (False, True):

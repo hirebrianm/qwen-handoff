@@ -154,8 +154,9 @@ python3 -I -B /absolute/path/to/install.py COMMAND --dest /absolute/.../qwen-han
   leaf `qwen-handoff` inside an owned private parent directory.
 - Preview is the default. `--apply` performs the mutation.
 - `--version` prints the skill version and exits.
-- Install and upgrade verify Git and POSIX `waitid` with `WNOWAIT`
-  and `fwalk` support in Python. See [installation](installation.md).
+- Install and upgrade check Git and the Python bindings for process groups,
+  non-reaping exit checks and filesystem traversal. Use Python 3.10+ on
+  Linux or 3.13+ on macOS. See [installation](installation.md).
 
 ## config.py
 

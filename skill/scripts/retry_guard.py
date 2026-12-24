@@ -305,7 +305,10 @@ def _pre_stream(error, attempt, numbered):
         return None, _TRANSPORT_ATTEMPTS - 1
     if _rate_limited(error):
         return _PRE_BACKOFF, attempt % _TRANSPORT_ATTEMPTS
-    if (type(code) is int and 500 <= code < 600) or (code is None and reason in ("network_error", "timeout")):
+    # ResponsesHttpError.shouldRetry includes request timeout and conflict.
+    if (type(code) is int and (code in (408, 409) or 500 <= code < 600)) or (
+        code is None and reason in ("network_error", "timeout")
+    ):
         # Ordinary inner failures are silent. Only exhaustion can reach
         # the outer replay loop and consume a plain notice.
         return (None, attempt) if attempt < _TRANSPORT_ATTEMPTS else (_REPLAY, 0)
@@ -453,6 +456,9 @@ class _RetryWindow:
         end = len(notices)
         attempts = 0
         prompt = None
+        restarts = 0
+        nested = False
+        previous = None
 
         def advance(i, restart=False):
             i += 1
@@ -461,13 +467,24 @@ class _RetryWindow:
         for item in self.turn(path):
             if not positions:
                 return ()
+            success = isinstance(item, dict) and item["event.name"] == "qwen-code.api_response"
             if end in positions:
-                # Telemetry can lead stdout. Nothing after the last notice
-                # can resolve a choice between different announced tails.
                 if len(positions) > 1:
                     return ()
+                # Escalation and all its nested retries announce only once.
+                # Each folded restart in this run could instead belong to a
+                # separate completion. Check those possible tails in order.
+                # Early telemetry can veto a match, never supply a new one.
+                if restarts and events:
+                    if not success or previous is None or previous["prompt_id"] != item["prompt_id"]:
+                        return ()
+                    if not qualify(item, signals[-1]):
+                        return ()
+                    if len(events) == 2 and not qualify(previous, signals[-2]):
+                        return ()
+                    restarts -= 1
+                    previous = item
                 continue  # Still check for tool boundaries and lost alignment.
-            success = isinstance(item, dict) and item["event.name"] == "qwen-code.api_response"
             if not success:
                 events.clear()
             if isinstance(item, tuple):
@@ -481,18 +498,27 @@ class _RetryWindow:
             else:
                 attempts = 0
             if item is None:
+                # A silent transport retry breaks the streak without
+                # changing which loop owns the surrounding notices.
                 continue
+            if not success and item is not _PRE_STREAM and item is not _PRE_BACKOFF:
+                restarts = 0
+                nested = False
             if item is _REPLAY:
                 positions = {i + 1 for i in positions if notices[i] == "plain"}
                 continue
             if item is _PRE_STREAM or item is _PRE_BACKOFF:
                 # Sparse records may describe an internal failure or an
                 # outer retry. Neither can own a notice carrying new output.
-                positions |= {
+                advanced = {
                     advance(i, notices[i] == "backoff")
                     for i in positions
                     if notices[i] == "backoff" or (item is _PRE_STREAM and notices[i] == "plain")
                 }
+                if advanced:
+                    restarts = 0
+                    nested = False
+                    positions |= advanced
                 continue
             if not success and item.get("outcome") != "success":
                 # Replayed stream failures always announce. Only numbered
@@ -521,6 +547,17 @@ class _RetryWindow:
                     positions = paired | {i for i in positions if notices[i] == "boundary" or i >= after}
             if success and len(positions) == 1:
                 cursor = next(iter(positions))
+                if notices[cursor] == "boundary":
+                    restarts = 0
+                    nested = False
+                elif cursor + 1 < end and not nested:
+                    if notices[cursor + 1] == "plain":
+                        restarts += 1
+                    elif notices[cursor + 1] == "attempt":
+                        # A fresh frame instead of an outer restart identifies
+                        # the single-notice loop for subsequent successes.
+                        nested = True
+                previous = item
                 evidence = qualify(item, signals[cursor - floor]) if cursor >= floor else None
                 if not evidence or (events and item["prompt_id"] != events[-1][0]["prompt_id"]):
                     events.clear()
@@ -528,7 +565,7 @@ class _RetryWindow:
                     events.append((item, evidence))
             else:
                 events.clear()
-            positions = {advance(i, notices[i] != "boundary") for i in positions}
+            positions = {advance(i, not nested and notices[i] != "boundary") for i in positions}
         return events
 
 

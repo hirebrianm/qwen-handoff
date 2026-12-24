@@ -214,18 +214,17 @@ def snapshot(root, inputs=(), *, deadline=float("inf")):
     return state
 
 
+def valid_input(name: str) -> bool:
+    """Protected inputs must be exact checkout paths outside Git metadata."""
+    return "\\" not in name and all(part not in ("", ".", "..", ".git") for part in name.split("/"))
+
+
 def policy(state, extra):
     """Freeze the validation infrastructure for the entire assignment."""
     paths = set(extra)
     for name in paths:
-        if (
-            not name
-            or name.startswith("/")
-            or "\\" in name
-            or os.path.normpath(name) != name
-            or any(part in ("", ".", "..", ".git") for part in name.split("/"))
-        ):
-            raise ValueError("scope requires normalized checkout-relative file names")
+        if not valid_input(name):
+            raise ValueError("scope requires normalized checkout-relative file names outside .git")
     return {
         "inputs": sorted(paths),
         "infra": digest(protected(state, extra)),

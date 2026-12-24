@@ -7,7 +7,8 @@ through the exact setup, a failing test and a corrected implementation.
 
 ## Developer setup
 
-- Python example only, use Python 3.11+ and create a dedicated external
+- For the Python tutorial use Python 3.11+ on Linux or 3.13+ on macOS.
+  Create a dedicated external
   virtual environment. Run these setup commands once in a trusted shell.
   Export the same PATH in your Codex session and CI job. The tools must
   be available to subprocesses without interactive shell initialization.

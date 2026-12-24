@@ -7,9 +7,11 @@ installer tests must create their own byte-identical source.
 
 ## Setup and operation
 
-Run `make install-tools PYTHON=python3.12` with a trusted interpreter that
-has venv and pip, or use the default python3 if it is 3.11 or newer.
-PyMarkdown and coverage require that newer interpreter. The default
+For full QA use Python 3.11+ on Linux or 3.13+ on macOS with venv and pip.
+PyMarkdown and coverage require at least 3.11. Check the
+[runtime bindings](installation.md) as well. Run `make install-tools`
+with a trusted python3 or select one explicitly, for example
+`make install-tools PYTHON=python3.13`. The default
 environment is `~/.cache/qwen-handoff/qa-v1`. Set `QA_ENV` consistently
 to choose an unused absolute path under a private external directory.
 Keep Git, Make, ripgrep, OpenSSL and timezone data available.
@@ -67,7 +69,7 @@ Use `make test-gates` to exercise injected failures in disposable copies.
 ## Reproduce the development gates
 
 Use a clean trusted source clone. Runtime installation and model access
-are unnecessary. With Python 3.11+ and the prerequisites above, choose
+are unnecessary. With the prerequisites above, choose
 a new private location and run the following from the clone root.
 
 ```sh

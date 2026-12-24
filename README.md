@@ -101,9 +101,11 @@ flowchart TD
 ## Quick start
 
 1. Start with a [verified source archive](docs/installation.md#verify-the-source)
-   or a clone at the reviewed commit. Use macOS
-   or Linux with Python 3.10+, Git and Codex. The tutorial
-   additionally uses Python 3.11+, Make and a private Ruff installation.
+   or a clone at the reviewed commit. Use Python 3.10+ on Linux or
+   3.13+ on macOS, Git and Codex. Check the
+   [required Python capabilities](docs/installation.md).
+   The tutorial also needs Make, a private Ruff installation and
+   Python 3.11+ on Linux.
    [Choose a provider and install Qwen Code](docs/providers.md).
    Verify [native shell permissions](docs/configuration.md#client-environment)
    with client 0.30.6 before unattended work.

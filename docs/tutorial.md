@@ -11,8 +11,8 @@ before delegation. Run each assignment once. Stop at unexpected errors.
 
 ## 1. Check prerequisites
 
-Use macOS or Linux with Python 3.11+ for this exercise (runtime minimum
-3.10), Git, Make, Codex and a compatible Qwen Code installation.
+Use Python 3.11+ on Linux or 3.13+ on macOS for this exercise.
+You also need Git, Make, Codex and a compatible Qwen Code installation.
 Check the [platform requirements](installation.md). From the source root
 start with new paths. Keep tool directories outside the project.
 

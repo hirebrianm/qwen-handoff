@@ -189,8 +189,12 @@ def _exited(proc):
         info = os.waitid(os.P_PID, pid, os.WEXITED | os.WNOHANG | os.WNOWAIT)
     except ChildProcessError as exc:
         raise Stop("lost ownership of supervised process") from exc
-    # macOS reports no event as None or a zero si_pid.
-    return info is not None and info.si_pid == pid
+    # Darwin can also return a stopped child even with WEXITED alone.
+    return (
+        info is not None
+        and info.si_pid == pid
+        and info.si_code in (os.CLD_EXITED, os.CLD_KILLED, os.CLD_DUMPED)
+    )
 
 
 def _group_live(pid):

@@ -8,7 +8,8 @@ python3 -I -B /path/to/skill/scripts/doctor.py --model MODEL_ID --launcher /abso
 ```
 
 The doctor checks that the running Python exposes `waitid` with `WNOWAIT`
-and `fwalk`. Some builds omit these even on a supported OS. Use the same
+and terminal child codes, `killpg` and `fwalk`. Check the
+[platform requirements](installation.md) if a binding is missing. Use the same
 interpreter for preflight and launch. Read-only Git queries check checkout identity and HEAD.
 Doctor also checks
 retired routing fields, model selection, launcher and any configured
@@ -46,7 +47,11 @@ denial. Wait for the operator to resolve the issue before resuming.
 A failed test or lint error remains ordinary developer feedback.
 
 The runner recognizes common Qwen Code 0.30.6 error messages and checks
-native `permission_denials` at completion. The brief also asks Qwen to
+native `permission_denials` at completion. A missing core tool can have
+zero, one or several registry suggestions. A failed shell request can
+report that plan mode blocked a write, lacked an approval surface or
+rejected a stale approval. The runner never grants access or changes mode.
+The brief also asks Qwen to
 use a blocked result starting with `Permission blocked: TOOL`.
 A ready summary describing a permission test is insufficient. Structured
 denials and failed native refusal messages take precedence, including

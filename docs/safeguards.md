@@ -15,8 +15,11 @@ writes. Protect existing changes before delegation and inspect them afterwards.
 Identify the exact active batch from its status, PID, project and phase. Create
 an empty `STOP` in that batch only. The supervision loop checks for it during
 worker and check execution. Verify termination before starting anything else.
-Children start in a new session. The runner requires POSIX waitid with
-WNOWAIT. Leave `SIGCHLD` at its default disposition. If the host ignores
+Children start in a new session. The runner uses
+[POSIX waitid with WNOWAIT](installation.md) to observe exits without
+reaping. Only normal exit, signal death or a core dump counts as termination.
+A suspended worker remains subject to STOP and deadlines.
+Leave `SIGCHLD` at its default disposition. If the host ignores
 it, the runner refuses to launch a worker or supervisor check because
 automatic reaping can release the leader PID too early. The host must
 leave reaping to the runner. It retains the PID until signaling finishes, including after
@@ -113,7 +116,8 @@ Unmarked auxiliary errors and incomplete records can prevent alignment.
 
 When the start and API error identify the same main request, the guards
 use Qwen Code 0.30.6's seven-attempt inner loop. Ordinary pre-stream
-transport failures are silent before exhaustion. Persistent capacity
+transport failures, including HTTP 408 and 409, are silent before
+exhaustion. Persistent capacity
 waits on 429 or 529 can reuse the last attempt. Payload recovery can
 bypass this loop. A replay can own a bare notice but cannot own fresh output.
 The guards keep possible notice positions and use numbered backoff,
@@ -122,9 +126,15 @@ stream interruption still has its own retry immediately after backoff.
 Ordinary notices omit both the internal retry budget and the escalation
 flag. With sparse records several bare replays can look like silent failures followed
 by an empty abandonment and restart. A single escalation can also look
-like a replay. The guards prefer a complete pair to isolated notices
-within it. Competing positions can suppress detection even for a later
-pair until a tool turn restores alignment. This is best-effort evidence.
+like a replay. The guards prefer a complete abandonment and restart
+within a sparse prefix. A plain restart can also represent a separate
+nested response without streamed output. If another observed completion
+fits that history and contradicts the qualifying streak, the guards
+withhold the stop. An early completion alone cannot establish a pair.
+A fresh frame where a restart would be required identifies single notices
+for the rest of that run. Ambiguity can delay or suppress detection.
+With missing or delayed telemetry a nested sequence can still look
+identical to two ordinary abandonments. This is best-effort evidence.
 
 For stream errors the guards use the client's default rate-limit codes
 429, 503, 1302 and 1305 before considering a statusless rate-limit,
@@ -136,8 +146,8 @@ numbered backoff, the guards cannot confirm a match.
 
 Preserved continuations break the streak. Both guards match
 completions by position between the last break and the latest announced
-attempt. Later completions cannot displace that evidence even when the
-telemetry file updates before the worker stream. An unconfirmed tool
+attempt. Later completions can expose ambiguity but cannot substitute
+for an announced abandonment. An unconfirmed tool
 boundary suspends the decision until the two sources agree.
 
 The guards wait for

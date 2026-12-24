@@ -381,6 +381,9 @@ class NativePermissionsTest(TelemetryFixture):
         message = template.format("edit")
         for name, tid, failed, text, alert in (
             ("edit", "e", True, message, True),
+            ("edit", "e", True, message + ' Did you mean "structured_output"?', True),
+            ("edit", "e", True, message + ' Did you mean one of: "glob", "read_file"?', True),
+            ("edit", "e", True, message + ' Did you mean "glob"? quoted output', False),
             ("run_shell_command", "e", True, template.format("run_shell_command"), True),
             ("run_shell_command", "e", True, message, False),
             ("edit", "other", True, message, False),
@@ -399,6 +402,43 @@ class NativePermissionsTest(TelemetryFixture):
                 batch, error, _ = self.run_batch(self.worker(lines), self.batch_args())
                 self.assertEqual(error is not None, alert)
                 self.assertEqual("permission_issue" in batch.state, alert)
+
+    def test_plan_mode_refusals_require_a_failed_shell_request(self):
+        blocked = (
+            "Plan mode blocked this shell command because it was classified as state-modifying. "
+            "Do not retry it through wrappers or obfuscation; continue read-only investigation "
+            "and include the action in the plan."
+        )
+        ask = (
+            "Plan mode could not determine whether this shell command is read-only, "
+            "and no approval surface is available. The command was not run; Plan mode remains active."
+        )
+        stale = (
+            "Plan-mode shell approval is no longer valid because the mode, permission policy, "
+            "or exact invocation changed. Submit a new tool call."
+        )
+        shell = "run_shell_command"
+        for name, tid, failed, content, reason in (
+            (shell, "e", True, blocked, "blocked by client plan mode"),
+            (shell, "e", True, ask, "needs confirmation"),
+            (shell, "e", True, stale, "needs confirmation"),
+            (shell, "other", True, blocked, None),
+            ("edit", "e", True, ask, None),
+            (shell, "e", False, blocked, None),
+            (shell, "e", True, "quoted: " + ask, None),
+        ):
+            with self.subTest(name=name, tid=tid, failed=failed, content=content):
+                use = edit_request(name)
+                use["message"]["content"][0]["id"] = "e"
+                result = dict(type="tool_result", tool_use_id=tid, is_error=failed, content=content)
+                answer = dict(type="user", message=dict(content=[result]))
+                lines = list(map(self.line, [use, answer, completion()]))
+                batch, error, out = self.run_batch(self.worker(lines), self.batch_args())
+                self.assertEqual(error is not None, reason is not None)
+                self.assertEqual(
+                    batch.state.get("permission_issue"), reason and dict(tool=shell, reason=reason)
+                )
+                self.assertNotIn(content, out.getvalue())
 
     def test_refusal_survives_malformed_or_conflicting_requests(self):
         edit = dict(type="tool_use", id="e", name="edit", input={})

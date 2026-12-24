@@ -119,6 +119,13 @@ failures from exhaustion. This is a version-specific interpretation of
 evidence. It never changes the client's retry settings. Recheck it on
 client upgrades. Ignore auxiliary responses marked `timing_excluded`.
 
+After output escalation the nested loop emits one notice per retry.
+An empty nested response can look exactly like a plain outer restart.
+Each possible restart shifts the final two records by one. Check those
+alternative tails in the same scan. A conflicting tail vetoes a stop.
+Never promote an extra record to proof of abandonment since telemetry
+can run ahead of stdout. No timer or token estimate supplies the missing ID.
+
 For sparse or ambiguous failures keep possible positions in the existing
 scan, merging equal positions after each request. Only a unique position
 can supply evidence. With ambiguous failures the work per request can grow

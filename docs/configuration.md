@@ -108,6 +108,8 @@ duplicates yourself. To switch from legacy Make, move required steps into
 `verification`, add e.g. `"protect": ["Makefile", "rules.mk", "ci/check"]`
 for actual dependencies and remove **all** full Make entries from both
 `checks` and `final_checks`. Text alone triggers no Make input discovery.
+Each `protect` entry must be a normalized checkout-relative path with
+forward slashes and no `.git` component. Doctor and launch apply the same rule.
 Review investigation checks separately. Run doctor again before delegation.
 Move unconditional checks from user and project `guidance` to the
 appropriate `verification` block. Leave conventions in guidance because

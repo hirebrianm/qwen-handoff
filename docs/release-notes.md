@@ -18,7 +18,9 @@ writes and commands without prompting, including during investigations.
   Combining an action with a report interrupts the handoff even when
   the client splits the turn across assistant messages.
 - Both [retry guards](safeguards.md) match notices in request order across
-  silent transport retries, exhausted replays, empty responses and backoff.
+  silent transport retries (including HTTP 408 and 409), exhausted replays,
+  empty responses and backoff. A possible nested retry can invalidate a
+  match that assumes an ordinary restart.
   Auxiliary compression responses are excluded. Two qualifying
   abandonments are still required. Indistinguishable
   replay, escalation and restart notices can prevent detection.
@@ -27,7 +29,8 @@ writes and commands without prompting, including during investigations.
   native permissions. Add `--validate-investigation` for approved checks.
   If access must be limited, configure Qwen or the operating system.
 - A recognized [native refusal or unavailable core tool](diagnostics.md#permission-reports)
-  stops the batch without retry. Codex relays it immediately. The final
+  stops the batch without retry. This includes single registry suggestions
+  and plan-mode shell refusals. Codex relays it immediately. The final
   record reports retained work. Routine updates can group related items.
   A running host is required to post chat messages.
 - Legacy full Make entries still go to Qwen before any text default.
@@ -38,7 +41,7 @@ writes and commands without prompting, including during investigations.
 
 ## Install or upgrade
 
-Use macOS or Linux with Python 3.10+, Git, Codex and a compatible Qwen Code
+Use Python 3.10+ on Linux or 3.13+ on macOS, Git, Codex and a compatible Qwen Code
 client. Verify the source archive against the approved digest and follow
 [installation](installation.md) or [the RC5 upgrade steps](installation.md#from-rc5-to-rc6).
 Then ask Codex to **Use $qwen-handoff for this project**. Start with

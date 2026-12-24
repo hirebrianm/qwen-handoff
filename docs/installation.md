@@ -2,9 +2,14 @@
 
 This is a release candidate. Start with a disposable destination and a
 trusted checkout. Review the source before running any installer. Require
-Python 3.10+, POSIX directory locking, fwalk and waitid with WNOWAIT and Git
-supporting absolute rev-parse paths. Use [doctor](diagnostics.md)
-for model, client and project checks. The installer does not fetch anything.
+Git supporting absolute rev-parse paths and POSIX directory locking.
+Use CPython 3.10+ on Linux or 3.13+ on macOS. Python added
+[macOS waitid support](https://docs.python.org/3.13/library/os.html#os.waitid)
+in 3.13. Check the actual build. It must expose `os.fwalk`, `os.killpg`,
+`os.waitid` with `P_PID`, `WNOWAIT`, `WEXITED` and `WNOHANG`, and the
+terminal child codes `CLD_EXITED`, `CLD_KILLED` and `CLD_DUMPED`.
+Use the same interpreter for installation, [doctor](diagnostics.md)
+and launch. The installer does not fetch anything.
 
 ## Verify the source
 
