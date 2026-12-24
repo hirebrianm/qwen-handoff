@@ -62,7 +62,8 @@ corrections. The default leaves the client's time limit intact. An explicit
 overriding the client setting. Native retries can use the full budget.
 The deadline is cooperative. See [timing limits](safeguards.md) and the
 [worker and check environments](configuration.md#client-environment).
-See [host guidance](../skill/references/codex-waiting.md) for resolving a cutoff.
+The host checks [scheduling targets](../skill/references/codex-waiting.md#schedule-the-next-assignment)
+before dispatch. Passing a target as `--limit` would interrupt the active batch.
 
 ### Selection rules
 
@@ -143,7 +144,7 @@ A finished worker still requires independent
 acceptance. A stopped worker needs review of its reason and retained edits.
 
 The Codex host includes [allowance readings](../skill/SKILL.md#codex-allowance-reporting)
-in its final session report. The CLI neither collects nor logs them.
+in its final session report only when available. The CLI neither collects nor logs them.
 
 Live punctuation repetition reports `repetitive_generation`. Preserve edits
 and reassess. Remove the retired `--verified-output-limit` from old commands.

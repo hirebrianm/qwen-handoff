@@ -14,6 +14,28 @@ Never wake the model solely for a routine update. Handle
 warnings promptly and surface issues that need action. Host limits can
 affect timing. A runner cannot reopen a closed conversation.
 
+## Schedule the next assignment
+
+Distinguish a target for ending dispatch from a hard stop on work.
+Treat “stop by” as binding. Clarify ambiguous timing before relying on
+permission to continue past a stated time.
+
+Before dispatch, compare the scope and complexity with similar completed
+assignments. Use durations already known from the session. Existing
+`duration_s` values cover individual attempts, including supervisor checks.
+Allow for differences in hardware, model, provider, inference speed, project
+size and QA cost. With little history, choose a cohesive, independently
+testable change and leave room for uncertainty. Reassess at the next
+dispatch using what actually took time.
+
+When a target applies, launch one assignment at a time. The runner processes
+`--next` parts automatically, so keep independent work out of that queue.
+At or after the target, launch nothing new. Let the active assignment
+finish implementation, formatting, full QA and bounded in-scope corrections
+within its existing limits. Review the evidence and checkpoint. If more
+work needs a fresh launch, record the gap and stop. Never claim validation
+without evidence.
+
 ## Resolve and preserve the deadline
 
 Each batch defaults to 14,400 seconds. Explicit `--limit` seconds replace
@@ -22,7 +44,7 @@ Keep any stricter native limit. Native retries, parts, checks and corrections al
 that time. A new launch starts a new batch, so preserve the session cutoff.
 
 Resolve the requested date and zone with the user, including which day
-after midnight. Confirm the resolved cutoff with date, zone and offset.
+after midnight. Confirm the resolved target or deadline with date, zone and offset.
 Clarify skipped or repeated hours. Use the host-side standard-library
 [budget helper](../scripts/budget.py) in a persistent host calculation.
 It needs system IANA zone data. A missing zone requires clarification or
@@ -30,21 +52,27 @@ a verified explicit UTC offset. Never guess an offset.
 
 1. Call `resolve(local_datetime, zone)` with an explicit naive date and
    time. Supply fold 0 or 1 only after verifying the intended occurrence.
-   Create `Budget.start(cutoff)` once or use None for no session cutoff. Keep
-   that object across the session. It converts absolute instants to
+   Create `Budget.start(cutoff)` once for a hard deadline. Use
+   `Budget.start(None)` if there is only a scheduling target or no cutoff.
+   Keep that object across the session. It converts absolute instants to
    monotonic time. Never restart the clock for a correction.
 2. Before each new launch call `limit(reserve=..., minimum=..., cap=...)`
-   on that budget with realistic seconds based on validation, cleanup,
-   independent review and checkpoint costs. Include all planned internal
-   checks and corrections in the minimum. Keep any stricter cap. Pass the
+   on that budget. Use `minimum` to decide whether the work fits, including
+   discovery, edits, formatting, QA, checks and likely corrections.
+   Reserve time for launch overhead, cleanup, review and checkpointing.
+   Use `cap` only for an actual batch limit. Never turn an estimate or
+   target into a timeout.
+   Preserve any stricter authorized or native limit. Pass the
    returned positive seconds as `--limit`, omit it for None and skip the
-   launch on TimeoutError. Disable automatic repairs when time is tight.
+   launch on TimeoutError. Account for the default batch limit even when
+   the helper returns None. Leave room for any enabled repairs.
    The supervisor checks the same batch deadline before each worker launch.
    Quiet warnings never renew time. Do useful authorized work that fits
    even when the total is unknown. Never pad the session.
-3. STOP overrides all budgets. At cutoff interrupt safely if still needed,
-   confirm process and lock cleanup, preserve edits and mark incomplete
-   review or validation clearly. Record a durable owner-only checkpoint
+3. STOP and cancellation override all budgets. At the hard deadline
+   interrupt safely if still needed. Confirm process and lock cleanup,
+   preserve edits and mark incomplete review or validation clearly.
+   Record a durable owner-only checkpoint
    outside the project with actual time and zone, cutoff, branch, HEAD,
    checkout identity, scope, accepted items, unit, current item and attempt,
    unresolved edits, evidence paths, blockers and the next safe step.

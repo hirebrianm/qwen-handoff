@@ -34,8 +34,8 @@ Upgrading from RC5? Review the [approval and investigation changes](docs/release
 
 - **You and Codex** agree on the design and acceptance cases. Codex delegates
   a coherent change, waits for the result and reviews the diff. The final
-  session report includes [five-hour and weekly Codex allowances](docs/faq.md#cost-and-speed)
-  when available.
+  session report includes only [allowance readings](docs/faq.md#cost-and-speed)
+  the Codex host exposes.
 - **Qwen Code** uses its native search, edit and shell tools. Its configuration
   controls approvals. An investigation requests findings and can still write.
 - **Your project** defines formatting, lint and tests. Qwen runs the
@@ -50,6 +50,11 @@ deadline, including checks and corrections. Set `--limit SECONDS` for
 a different budget. Active retries can use the entire budget. Remove
 `--verified-output-limit` from older commands before upgrading.
 See [safeguards](docs/safeguards.md) for stop conditions and cleanup.
+
+For [session planning](skill/references/codex-waiting.md#schedule-the-next-assignment),
+Codex uses the scope and duration of similar work to decide what fits.
+A scheduling target stops new assignments while productive work finishes
+within existing limits. A hard deadline stops work even if QA is incomplete.
 
 ## Change verification without reinstalling
 

@@ -27,24 +27,24 @@ corrections and recovery. Supply `--total` only when known. Count acceptance aft
 
 ## Codex allowance reporting
 
-At the start of each supervised session and again just before the final
-report, note the **five-hour** and **weekly** percentages remaining and
-any reset times already available from the Codex host. Keep the same
-starting readings across assignments, corrections and host yields.
-Never poll, wait for readings or let reporting delay, interrupt or block work.
+Only at supervised session start and completion, including an early stop,
+note the allowance labels, percentages and reset information already exposed
+by the Codex host. Never assume a subscription or window, invent readings
+or estimate from tokens. Never poll. Reporting must never delay, interrupt
+or block work.
 
-In the final report, including when work stops early, give the start,
-end and observed consumption for each window separately. Explain that
-concurrent activity on the same account may contribute.
+Omit windows without readings. If none are available, omit the entire
+section. Otherwise show only observed start and end values, labeled as
+used or remaining. Mention that concurrent account activity may contribute.
 
-- For comparable readings, report the starting balance minus the ending
-  balance in percentage points.
-- Use available reset times to check whether a window reset during the
-  session. If it did, label the reset and report consumption as unavailable,
-  even if the ending balance is lower. If the balance rose without a
-  confirmed reset, flag a possible reset and leave consumption unavailable.
-- Mark missing readings and any comparison they prevent as unavailable.
-  Keep the readings you have. Never invent values or estimate from tokens.
+- Compare matching windows on the same basis. For remaining percentages
+  subtract end from start. For used percentages subtract start from end.
+  Report percentage points at the coarser displayed precision. For equal
+  rounded readings, say “no visible change” because small changes may be hidden.
+- With only one reading, show it without a change. Check for resets even
+  when usage appears to have risen. Flag a reset if confirmed, or a possible
+  reset if remaining allowance rose or reported usage fell unexpectedly.
+  Omit the change across resets, suspected resets or incompatible readings.
 
 ## Start in the selected checkout
 
@@ -64,6 +64,21 @@ concurrent activity on the same account may contribute.
    Never remove a setting or change accounts to get past a refusal.
 4. Inspect the baseline, including untracked files. Preserve existing edits and
    any necessary backups outside the checkout. Use one active writer.
+
+## Schedule assignments
+
+Before each dispatch, use the complexity and elapsed time of comparable
+work when available. Allow for discovery, implementation, formatting,
+full QA, corrections and independent review. Avoid fixed time slices.
+If time is tight, narrow the scope or defer the work. Never rush Qwen or
+weaken validation to fit an estimate.
+
+At a **scheduling target**, stop dispatching new assignments. Let productive
+work reach a validated checkpoint with the required QA and independent review.
+Keep inactivity, repetition and process cleanup safeguards in force.
+An **explicit hard deadline**, STOP or cancellation always takes precedence,
+even mid-assignment. Never silently extend a limit. Follow the
+[scheduling and deadline guidance](references/codex-waiting.md#schedule-the-next-assignment).
 
 ## Delegate one behavior
 
@@ -106,8 +121,8 @@ Use `--validate-investigation` only for approved checks. With `--inspect-first`,
 defer formatting and testing until the edits have been reviewed and approved.
 Each batch has a four-hour deadline by default. Qwen Code manages internal
 retries and may consume the full budget. Never stop work based on inferred
-retry state. For a session cutoff calculate the remaining `--limit` in
-seconds before each launch. Follow the
+retry state. For a hard session deadline calculate the remaining `--limit`
+before each launch. Never pass a scheduling target as `--limit`. Follow the
 [waiting and deadline guidance](references/codex-waiting.md).
 Keep the foreground session open and relay material events. Do not launch
 a second worker after a host yield.
@@ -154,7 +169,7 @@ part, correction or individual commit does not end the session.
 Keep the final pair out of recurring profile checks. If final QA fails,
 report it and resolve it within the approved scope before claiming success.
 Report the actual checks, branch, HEAD and any unfinished work concisely.
-Include the [Codex allowance comparison](#codex-allowance-reporting).
+Include [Codex allowance readings](#codex-allowance-reporting) only when available.
 
 ## License
 

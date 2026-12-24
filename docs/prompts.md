@@ -11,9 +11,10 @@ A prompt can end with a fixed list of items or a time budget.
 A fixed list suits bounded work with a known finish. For either plan, keep
 the current checkout, wait on the existing worker and relay native refusals
 immediately. Never retry a refusal or change client permissions for me.
-For open-ended work let Codex compute the remaining time before each launch
-and keep a private checkpoint. Handoff defaults to four hours
-per batch. Use `--limit` for the remaining authorized seconds after reserves.
+For open-ended work, distinguish a hard deadline from a
+[scheduling target](../skill/references/codex-waiting.md#schedule-the-next-assignment).
+Handoff defaults to four hours per batch. For a hard deadline, recompute
+the remaining authorized seconds after reserves before each launch.
 Native retries can consume the full batch budget.
 Require Qwen to follow the approved verification plan after edits and
 Codex to review the diff. Reserve separate supervisor checks for extras.
@@ -95,8 +96,9 @@ client or operating system. Relay permission issues immediately.
 
 ## 11. Work to an explicit local deadline
 
-> Work until [date, time and time zone].
-> Stop at the deadline even if incomplete.
+> Start no new assignments at or after [target date, time and time zone].
+> Allow the current assignment to finish full QA and review within its limits.
+> Stop all work by [hard deadline date, time and time zone] even if incomplete.
 > Record what is done and what remains in the checkpoint.
 
 ## 12. Handoff with a durable private checkpoint
@@ -112,9 +114,10 @@ client or operating system. Relay permission issues immediately.
 
 ## 13. Session allowance report
 
-> In the final report, show the starting and ending Codex allowances and
-> observed percentage points used for the five-hour and weekly windows.
-> Flag resets, missing readings and possible contributions from other account activity.
+> Use only Codex allowance readings visible at session start and completion.
+> Omit unobserved windows and skip the section if none are visible.
+> Show comparable changes in percentage points at the displayed precision.
+> Flag resets and possible contributions from other account activity.
 > Never poll or pause work for readings. Report promptly even during quiet hours.
 
 ## 14. Independent review and report
