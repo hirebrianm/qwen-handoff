@@ -2,9 +2,9 @@
 
 ## Unreleased
 
-- Keep both retry guards aligned after unnumbered stream failures, including
-  when a rate limit or preserved continuation follows. Deduplicate
-  rate-limit errors and failed request endings by execution ID.
+- Keep both retry guards aligned across silent pre-stream retries,
+  interrupted streams, rate limits and preserved continuations. Match
+  API errors to failed request endings by execution ID.
 - Keep rate-limit restarts out of successful response counts. Match both
   retry guards to announced attempts when telemetry arrives early.
 - Count a repeated native restart notice with its abandoned attempt so a

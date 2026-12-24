@@ -143,19 +143,63 @@ class GuardTest(GuardFixture):
                 self.assertFalse(self.attempt("one"))
                 self.assertTrue(self.attempt("two"))
 
-    def failed_request(self, key, outcome="error", status=None):
+    def failed_request(self, key, outcome="error", status=None, *, internal=False):
         base = {"event.name": "request_lifecycle", "executionId": key, "model": "local", "promptId": "p"}
-        self.write(dict(base, phase="started"), dict(base, phase="ended", outcome=outcome))
-        if outcome == "error":
-            error = {
-                "event.name": "qwen-code.api_error",
-                "execution_id": key,
-                "prompt_id": "p",
-                "model": "local",
-            }
-            if status is not None:
-                error["status_code"] = status
-            self.write(error)
+        self.write(dict(base, phase="started"))
+        end = dict(base, phase="ended", outcome=outcome)
+        if outcome != "error":
+            self.write(end)
+            return
+        error = {
+            "event.name": "qwen-code.api_error",
+            "execution_id": key,
+            "prompt_id": "p",
+            "model": "local",
+        }
+        if status is not None:
+            error["status_code"] = status
+        if internal:
+            self.write(error, end)
+        else:
+            self.write(end, error)
+
+    def test_internal_backoff_breaks_streak_without_consuming_retries(self):
+        for guard, late in product((RetryGuard, run.OutputLimitGuard), (False, True)):
+            with self.subTest(guard=guard, late=late):
+                self.native_guard(guard)
+                self.assertFalse(self.attempt("prior"))
+                self.failed_request("silent1", status=503, internal=True)
+                self.failed_request("silent2", status=503, internal=True)
+                self.assertFalse(self.attempt("one"))
+                self.assertFalse(self.send(thinking()))
+                if late:
+                    self.assertFalse(self.send(retry()))
+                    self.record("two")
+                    with patch("retry_guard.time.monotonic", return_value=time.monotonic() + 1):
+                        self.assertTrue(self.guard.confirmed())
+                else:
+                    self.record("two")
+                    self.assertTrue(self.send(retry()))
+
+    def test_internal_failure_does_not_displace_announced_stream_failures(self):
+        for guard in (RetryGuard, run.OutputLimitGuard):
+            with self.subTest(guard=guard):
+                self.native_guard(guard)
+                self.failed_request("silent", status=503, internal=True)
+                self.failed_request("rate", status=429)
+                self.send(retry(attempt=1))
+                self.send(retry())
+                self.failed_request("stream", status=503)
+                self.send(thinking())
+                self.send(retry())
+                self.record("small", output_token_count=1)
+                self.record("one")
+                self.record("future")
+                for _ in range(2):
+                    self.send(thinking())
+                    self.assertFalse(self.send(retry()))
+                self.send(thinking())
+                self.assertTrue(self.send(retry()))
 
     def test_transport_failure_before_rate_limit_or_continuation(self):
         for guard, outcome, boundary, late in product(

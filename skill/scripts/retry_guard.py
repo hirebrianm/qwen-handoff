@@ -154,19 +154,22 @@ def responses(session, model, path=None, *, strict=False):
                 ended = None
             elif name in ("qwen-code.tool_call", "qwen-code.api_error"):
                 started = ended = None
-                # A sparse rate-limit record can account for a numbered
-                # retry but cannot establish an unnumbered failure on its own.
-                sparse = (
+                # Qwen logs a pre-stream error before the failed ending.
+                # Internal backoff breaks the streak but has no stdout slot.
+                # Stream failures arrive end-first and were counted above.
+                if (
                     strict
                     and name == "qwen-code.api_error"
-                    and event.get("status_code") == 429
                     and event.get("subagent_id") is None
                     and event.get("model", model) == model
                     and (key is None or (_identifier(key) and key not in seen))
-                )
-                if sparse and key is not None:
-                    seen[key] = "failure"
-                yield event if (strict and name == "qwen-code.tool_call") or sparse else None
+                ):
+                    if key is not None:
+                        seen[key] = "failure"
+                    # Even a sparse 429 can match a numbered restart.
+                    yield event if event.get("status_code") == 429 else None
+                else:
+                    yield event if strict and name == "qwen-code.tool_call" else None
     if strict and ended is not None:
         yield None
 
