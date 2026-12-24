@@ -8,6 +8,36 @@ require separate owner decisions. The project uses the
 
 Copyright 2026 Brian McGowan
 
+## Acceptance criteria
+
+Apply the [design decisions](architecture.md#design-decisions) to the exact
+candidate. Classify findings by evidence and impact, including findings
+outside the automated suite.
+
+| Classification | Evidence and disposition |
+| --- | --- |
+| Material release blocker | Reproduce a material failure in supported use or demonstrate a violation of a documented contract. Hold for correction and retain the evidence. |
+| Nonblocking defect | A confirmed, bounded defect leaves release commitments and safeguards intact. Record the impact and any workaround. |
+| Optional improvement | A design refinement or convenience addresses no demonstrated defect. Consider separately. |
+| Upstream limitation | The native protocol or platform omits a capability or leaves outcomes indistinguishable. Document the limit and the safe response. |
+| Unsupported hypothesis | Neither a supported reproduction nor a contract violation is established. State what evidence would change the assessment and move on. |
+
+For a blocker, identify the candidate, affected platform or client, expected
+behavior, observation and impact. Retain a minimal reproduction with a
+control or cite the violated contract and show the conflict. Keep private
+evidence outside Git. For retry changes challenge both premature stops
+and missed qualifying pairs. Report ambiguous histories separately.
+Ignoring distinguishable evidence or confirming an uncertain outcome is
+a Handoff defect even when the protocol also has limitations.
+
+Use **HOLD FOR CORRECTIONS** for unresolved blockers. Retest the failure
+and its control after correction. Use **READY FOR HOSTED CI** when the
+applicable local checks below pass on the accepted tree and no blocker
+remains. Identify any unverified checks and their limits. A missing
+required result leaves that stage incomplete. Optional improvements,
+documented irreducible ambiguity and unsupported hypotheses do not
+restart acceptance. Hosted verification and publication remain separate.
+
 ## Candidate checklist
 
 1. Review the full diff, [changelog](../CHANGELOG.md), attribution and

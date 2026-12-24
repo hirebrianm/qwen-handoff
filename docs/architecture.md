@@ -46,17 +46,28 @@ timeouts see [safeguards](safeguards.md).
 
 ## Design decisions
 
-These decisions govern development and independent review of Qwen Handoff.
-They create no conventions for projects that use it. Keep the shared
-[contributor instructions](../AGENTS.md) at this repository's root,
-outside the installed payload. A client can discover the same instructions
-as a reviewer without another copy to maintain.
+Qwen Handoff is a lightweight delegation and supervision tool. Contributors
+and reviewers must evaluate each change against these principles. Keep
+the runtime independent of language, project, provider and model.
+
+Root [AGENTS.md](../AGENTS.md) is the single source of project instructions.
+Codex reads it directly. Qwen Code 0.30.6 searches for both `QWEN.md` and
+`AGENTS.md` by default in trusted projects. A custom `context.fileName`
+can change discovery. Check that it includes `AGENTS.md` if instructions
+are missing. Keep the guide outside the installed payload. Consumer
+projects choose their own conventions.
 
 ### Give each decision one owner
 
-Codex owns scope, authorization, review, Git and acceptance. Qwen Code
-owns its environment, tools, hooks and access decisions. Handoff owns the
-foreground process, checkout checks and communication of observed events.
+Codex owns architecture, authorized assignments, independent review, Git
+and acceptance. Qwen Code owns its environment, settings, tools, hooks,
+permissions, approvals, provider behavior and retry policy. Handoff
+coordinates workers, manages process lifecycles, checks checkout identity
+and reports observable evidence.
+
+Observe native behavior. Never reimplement client decision policy, override
+a decision, substitute tools or enforce a second permission model.
+Agree with the owner before changing responsibilities or restoring retired behavior.
 Copying settings into a private client home or forcing an approval mode
 could change the effective account, tool availability or permissions.
 That is why private routing and simulated read-only modes were retired.
@@ -66,13 +77,16 @@ is uncertain.
 
 ### Deliver the approved plan once
 
-Projects choose their own tools. A private verification block or an
-assignment tells Qwen what to format, lint, test and correct. Changing
-the plan should cost one text edit. Keeping it out of general guidance
+Projects choose their development conventions and verification commands.
+A private verification block or an assignment tells Qwen what to format,
+lint, test and correct. Qwen runs full QA after the last edit of each
+development part and attempt or reports a blocker. Changing the plan
+should cost one text edit. Keeping it out of general guidance
 also keeps checks out of investigation and inspection. The legacy full
 Make entry selects the worker for compatibility. Other approved commands
-are separate supervisor work. Repeating full QA routinely costs time
-and can repeat side effects.
+are separate supervisor work. Give coherent assignments and group routine
+updates to minimize Codex interaction. Repeating full QA routinely costs
+time and can repeat side effects.
 
 Shell text and tool requests cannot establish what ran on the final
 files. A client can skip a sibling action when it accepts a report.
@@ -81,6 +95,9 @@ credit, writer tracking, shell-output heuristics and generic Make flag
 and target-order policies. The project can guard its recipes. Handoff
 attributes the report to Qwen and records direct supervisor observations.
 Codex checks the actual changes and evidence before accepting work.
+Missing or conflicting evidence proves neither success nor failure.
+A protocol violation can interrupt a pass while the underlying QA result
+remains unknown.
 
 ### Spend supervision only where it changes a decision
 
@@ -113,12 +130,11 @@ before pairing starts and endings. Compression can be marked
 
 An API error before the lifecycle ending can be silent. HTTP status
 cannot prove a replay because provider retry directives are absent from
-the log. Fresh output rules out both a silent request's ownership of
-that notice and a restart. A streamed disconnect must consume a notice.
-A numbered wait can have a plain restart. Use Qwen Code 0.30.6's seven
-connection attempts only to allow an exhausted replay for an identified
-ordinary transport failure. Sparse failures and payload recovery can also
-explain plain notices. Recheck these observations on client upgrades.
+the log. Fresh output rules out a pre-stream replay or a restart owning
+that notice. A replayed stream disconnect consumes one notice. A numbered
+wait can have a plain restart. The client's failure category constrains
+which notices can match. For sparse events without that category, 429
+identifies throttling. It cannot establish whether a retry happened.
 
 Track the possible notice positions in execution order. An outer abandonment
 can have a plain restart. Escalation and nested retries each announce once.
@@ -137,13 +153,52 @@ Use tool call IDs to match delivered results across the two streams.
 Wait for the retry notification to identify calls discarded before
 execution. Their synthetic error results have no corresponding tool log.
 
+#### Why the connection count still matters
+
+In Qwen Code 0.30.6 the main streaming call uses the seven-attempt default
+of `retryWithBackoff`. Inner retries emit no ordinary stream notice.
+The attempt number in the client's internal logging is absent from the
+session lifecycle and API records used here. Stream JSON omits the
+transport diagnostic, restart marker and escalation flag. Neither elapsed
+time nor the order of file reads can recover them.
+
+Consider a plain retry followed by two retries with fresh thinking
+after a tool result. In both cases the log shows connection errors,
+one stream cut and two completions meeting the usage threshold. The
+[paired regression](../tests/test_retry_protocol.py) varies where the
+connection loop ended.
+
+| Observed connection errors | Native sequence consistent with the notices | Decision |
+| --- | --- | --- |
+| Six ordinary failures | The seventh call opened a stream. Its cut owns the plain notice. Both framed notices abandon distinct completions. | Stop on the pair |
+| Seven ordinary failures | Exhaustion can own the plain notice. A partial stream cut can own the first framed notice. The last completion may be ahead of stdout. | Withhold the stop |
+
+Allowing any connection failure to consume a plain notice loses the first
+pair. Treating every failure as silent can stop productive work in the
+second case. The bound admits another possible interpretation only when
+the main request is identified and the failure is an ordinary transport
+error. It never proves exhaustion, prescribes a retry, counts toward
+either two-abandonment threshold or sets a delay.
+Sparse records, payload recovery and persistent capacity waits have
+different observable possibilities.
+
+When changing supported clients, recheck the streaming call, inner limit,
+event ordering and exposed fields against both cases. Remove this
+version-specific constraint when native evidence distinguishes the
+histories directly. Document any remaining ambiguity rather than tuning
+the count to a provider or reconstructing hidden policy.
+
 ### Evaluate a proposed change
 
-Identify a specific failure or unmet user need. Compare removal, an
-existing native capability, a private setting and clearer instructions
-before adding runtime work. For a necessary new mechanism, document who
-owns the decision, which observation supports it, what happens when that
-observation is missing, and the ongoing cost across supported platforms.
-Exercise a failing case and a successful control. Independent review
-should revisit these tradeoffs if the client protocol changes. Retain
-the original failure case when replacing a safeguard.
+Every runtime mechanism has a maintenance cost. Identify a demonstrated
+failure or concrete user need. Unsupported scenarios alone do not justify
+complexity. Consider deletion, simplification, native capabilities,
+configuration and clearer prompts before adding runtime work. For a new
+mechanism, document who owns the decision, which observation supports
+it, what happens when that observation is missing and the ongoing cost
+across supported platforms.
+Exercise a failing case and a successful control. Retain the original
+failure case when replacing a safeguard. Reviewers must challenge
+duplication, unnecessary restrictions and assumptions about native
+behavior. Record significant decisions and genuine upstream limitations
+here and apply the [release criteria](release.md#acceptance-criteria).

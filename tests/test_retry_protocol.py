@@ -197,6 +197,19 @@ class RetryProtocolTest(unittest.TestCase):
             for count in (1, 2):
                 self.check_singles(["tool", failure, *([cut] * count)])
 
+    def test_connection_exhaustion_changes_ownership_of_the_plain_notice(self):
+        # Both histories emit plain, framed, framed. In the second, the
+        # first frame belongs to the cut and the last response is ahead.
+        prefix = ["tool"] + ["internal"] * 6
+        for reasoning, exhausted in product((True, False), repeat=2):
+            with self.subTest(reasoning=reasoning, exhausted=exhausted):
+                failures = ["replay", "partial"] if exhausted else ["cut"]
+                steps = self.steps([*prefix, *failures, "hit", "hit"], reasoning, native=True)
+                steps[-2:] = [(records, messages[:-1]) for records, messages in steps[-2:]]
+                if exhausted:
+                    steps[-1] = (steps[-1][0], [])
+                self.exercise(steps, reasoning, "ahead", None if exhausted else len(steps) - 1)
+
     def test_responses_http_errors_share_the_transport_budget(self):
         for failure in ("timeout", "conflict"):
             for suffix in (["cut"], ["internal"] * 5 + ["replay"], ["conflict", "timeout", "interrupted"]):
