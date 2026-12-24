@@ -29,6 +29,28 @@ Use `make fmt` deliberately on this project's Python files and review
 the diff. Formatting in consumer projects follows their own conventions.
 Use `make test-gates` to exercise injected failures in disposable copies.
 
+## Branch management
+
+Qwen Handoff integrates changes on `main`. Give each development branch a
+descriptive name, such as `docs/branch-management`. Avoid reusing historical
+names. Reserve tags for releases and significant project milestones.
+
+The repository owner handles merges, pushes, tagging and publication.
+Codex can prepare authorized local commits and provide copyable commands
+after verifying the working tree, branch tips and ancestry. Push only to
+GitLab. The configured mirror updates GitHub.
+
+Prefer a fast-forward merge to keep the reviewed commit and tree intact.
+If the branches have diverged, review the integration result before accepting
+it. If the candidate commit changes, repeat the [release checklist](release.md#candidate-checklist).
+
+- **On GitLab**, retain merged branches so their names continue to identify
+  the original work. Delete a remote branch only at the owner's explicit request.
+- **Locally**, refresh `origin/main` from GitLab. Remove a development branch
+  only after verifying that its tip is an ancestor of `origin/main` and that
+  the [GitLab pipeline](ci.md) passed for that exact `main` commit. Preserve
+  unmerged or unpublished work. Never force-delete a branch during routine cleanup.
+
 ## Scope
 
 - Ruff targets 3.10. Lint selects syntax, import, whitespace, correctness,

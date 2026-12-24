@@ -59,8 +59,12 @@ projects choose their own conventions.
 
 ### Give each decision one owner
 
-Codex owns architecture, authorized assignments, independent review, Git
-and acceptance. Qwen Code owns its environment, settings, tools, hooks,
+Codex owns architecture, authorized assignments, independent review and
+acceptance. In this repository, Codex handles authorized local Git work.
+The owner handles merges, pushes, tagging and publication under the
+[branch management policy](development.md#branch-management).
+
+Qwen Code owns its environment, settings, tools, hooks,
 permissions, approvals, provider behavior and retry policy. Handoff
 coordinates workers, manages process lifecycles, checks checkout identity
 and reports observable evidence.

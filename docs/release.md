@@ -85,9 +85,11 @@ restart acceptance. Hosted verification and publication remain separate.
    interruption and separate turns. Check for duplicate full Make QA.
    Review external provider links
    and avoid claims of untested hosted compatibility.
-7. Before tagging, verify the authoritative pipeline and public mirror
-   checks for the exact candidate commit. Push only to GitLab and allow
-   configured mirroring to update GitHub. Check the reviewed image digest
+7. Follow the [branch management policy](development.md#branch-management)
+   for integration and branch retention. Before the owner tags the release,
+   verify the GitLab pipeline and GitHub mirror checks for the exact candidate commit.
+   Push only to GitLab and let the configured mirror update GitHub.
+   Check the reviewed image digest
    and one compatible QA job against the [CI runbook](ci.md). If the
    commit changes, repeat acceptance and regenerate both archives.
    Publish only the verified tar and checksum as candidate assets.

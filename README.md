@@ -142,8 +142,8 @@ neither a worker installation nor model access.
   and [architecture](docs/architecture.md)
 - [Safeguards](docs/safeguards.md), [diagnostics](docs/diagnostics.md)
   and [provider and cost questions](docs/faq.md)
-- [Contributor setup](docs/development.md), [project instructions](AGENTS.md)
-  and [CI](docs/ci.md)
+- [Contributor setup](docs/development.md), [branch management](docs/development.md#branch-management),
+  [project instructions](AGENTS.md) and [CI](docs/ci.md)
 - [Release notes](docs/release-notes.md), [changelog](CHANGELOG.md)
   and [release checklist](docs/release.md)
 

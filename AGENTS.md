@@ -9,7 +9,7 @@ inference require separate authorization.
 Keep Handoff lightweight and independent of project, language, provider and model.
 Contributors and reviewers must apply the [design decisions](docs/architecture.md#design-decisions).
 
-- Codex owns architecture, assignments, independent review, Git and acceptance.
+- Codex owns architecture, assignments, independent review, authorized local Git work and acceptance.
   Minimize Codex interaction and duplicate work. Run only approved supervisor checks.
 - Projects define conventions and verification. Qwen follows editable instructions
   for formatting, linting, tests and corrections. Qwen runs full project QA after the
@@ -48,7 +48,18 @@ upstream limits in the architecture guide.
 - Document defaults, trust boundaries and limitations. Label proposals.
   For option, default or command changes update README, Unreleased changelog
   and [CLI reference](docs/cli.md) together. Match `skill/VERSION`.
+
+## Git and branch management
+
+Follow the [branch management policy](docs/development.md#branch-management).
+
 - Preserve user work, Git identity and remotes. Review the diff. Stage only
   intended files when authorized. Check staged whitespace and run `make qa`
   before acceptance. Apply the [release criteria](docs/release.md#acceptance-criteria).
-  Commit only when authorized. Never publish automatically.
+  Commit locally only when authorized.
+- Leave merges, pushes, tagging and publication to the repository owner.
+  Provide verified, copyable commands when requested.
+- Recommend local cleanup only after verifying that `origin/main` contains
+  every branch commit and GitLab CI passed for that revision of `main`.
+  Preserve unpublished work. Never force-delete branches during routine
+  cleanup. Retain remote branches unless the owner explicitly requests deletion.
