@@ -268,7 +268,12 @@ class _RetryWindow:
                 self.tool_ids.update(tid for tid, _ in self.pending_tools if tid is not None)
                 self.floor = self.expected = self.observed = 0
                 self.pending_tools.clear()
-        if isinstance(data, dict) and data.get("reason") == "retry" and "attempt" not in data:
+        if isinstance(data, dict) and data.get("reason") == "retry":
+            if "attempt" in data:
+                # A numbered transport failure and its plain restart share
+                # one boundary. Neither produced a successful API response.
+                self.announced = self.framed = type(data["attempt"]) is int and data["attempt"] > 0
+                return True
             # Empty attempts have no message boundary. Keep their signals
             # for distinct API records without demanding a record per notice.
             if not repeated:
@@ -284,6 +289,10 @@ class _RetryWindow:
         blocks = payload.get("content") if isinstance(payload, dict) else None
         if msg.get("type") == "tool_result":
             blocks = [msg]
+        elif msg.get("type") == "user" and payload is None:
+            # A bare boundary can match only by position.
+            self.pending_tools.append((None, False))
+            return False
         if not isinstance(blocks, list) or not blocks:
             return False
         errors_only = True
@@ -302,7 +311,8 @@ class _RetryWindow:
             self.queue_results(msg)
         self.floor = self.expected
 
-    def tail(self):
+    def tail(self, signals=1):
+        """Match only the announced positions, even when telemetry leads stdout."""
         session = self.state["session"]
         path = session_file(session, "telemetry.json")
         stat = path.stat()
@@ -310,9 +320,18 @@ class _RetryWindow:
         if version == self.last_read:
             return ()
         self.last_read = version
+        upper = self.expected
+        # Two bare notices may be a restart. Allow a second position only
+        # when the first response was observed separately, never on read-ahead.
+        if signals == 2 and upper == self.floor + 1 and self.observed == upper:
+            upper += 1
         events: deque[dict] = deque(maxlen=2)
         count = anonymous = 0
-        tool_ids = set()
+        tool_ids: set[str] = set()
+
+        def aligned():
+            return len(tool_ids) + anonymous >= self.tools and (not tool_ids or self.tool_ids <= tool_ids)
+
         for item in responses(session, self.state["model"], path, strict=True):
             if item is None:
                 # A gap breaks consecutiveness, not the ordinal of this turn.
@@ -322,6 +341,10 @@ class _RetryWindow:
                 events.clear()
                 if item.get("parent_call_id") is not None:
                     continue
+                # A later tool turn may already be on disk. Wait for its
+                # delivery instead of rebasing current retries onto that turn.
+                if aligned():
+                    return ()
                 tid = item.get("call_id")
                 if _identifier(tid):
                     tool_ids.add(tid)
@@ -330,9 +353,9 @@ class _RetryWindow:
                 count = 0
                 continue
             count += 1
-            if count > self.floor:
+            if self.floor < count <= upper:
                 events.append(item)
-        if len(tool_ids) + anonymous < self.tools or (tool_ids and not self.tool_ids <= tool_ids):
+        if not aligned():
             return ()
         self.observed = count
         return events
@@ -617,19 +640,9 @@ class OutputLimitGuard:
             if not model:
                 return False
             fallback = self.verified_limit if self.verified_model == model else None
-            previous = self.window.observed
-            events = self.window.tail()
+            events = self.window.tail(len(self.retries))
             if not events:
                 return False
-            # With only one possible notice pair and no message boundary,
-            # two already-buffered completions cannot distinguish a restart
-            # from a second attempt. Wait for another independent signal.
-            if (
-                len(events) == 2
-                and self.window.expected == self.window.floor + 1
-                and previous != self.window.expected
-            ):
-                self.retries = self.retries[:1]
             streak: list[dict] = []
             evidence = []
             # Drop unflushed retries from the right before pairing. Otherwise

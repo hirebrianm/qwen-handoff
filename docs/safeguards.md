@@ -81,8 +81,12 @@ a pair of notices can represent one or two attempts, and the output-limit
 guard still requires two distinct qualifying completions. If both records
 are already present when a bare pair is first observed, the guard waits
 for another retry signal.
-Transport attempts and continuations do not count. A break excludes
-earlier completions, including delayed evidence for preserved retries.
+A numbered transport retry and its plain restart add no successful
+completion. Preserved continuations break the streak. Both guards match
+completions by position between the last break and the latest announced
+attempt. Later completions cannot displace that evidence even when the
+telemetry file updates before the worker stream. An unconfirmed tool
+boundary suspends the decision until the two sources agree.
 The runner counts preserved attempts within a turn and rechecks the
 latest uninterrupted sequence as telemetry arrives. The guards wait for
 main-worker tool records to cover delivered results, matching distinct

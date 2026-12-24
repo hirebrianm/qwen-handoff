@@ -143,6 +143,79 @@ class GuardTest(GuardFixture):
                 self.assertFalse(self.attempt("one"))
                 self.assertTrue(self.attempt("two"))
 
+    def test_rate_limit_restart_consumes_no_completion(self):
+        for guard, restart, buffered in product(
+            (RetryGuard, run.OutputLimitGuard), (False, True), (False, True)
+        ):
+            with self.subTest(guard=guard, restart=restart, buffered=buffered):
+                self.native_guard(guard)
+                self.assertFalse(self.attempt("before"))
+                for n in (1, 2):
+                    self.write({"event.name": "qwen-code.api_error", "status_code": 429})
+                    self.assertFalse(self.send(retry(attempt=n, maxRetries=3, delayMs=1000)))
+                    if restart:
+                        self.assertFalse(self.send(retry()))
+                if buffered:
+                    self.record("first")
+                    self.record("second")
+                for key in ("first", "second"):
+                    if not buffered:
+                        self.record(key)
+                    self.assertFalse(self.send(thinking()))
+                    self.assertEqual(self.send(retry()), key == "second")
+
+    def test_only_announced_positions_supply_retry_evidence(self):
+        for guard, first, buffered in product(
+            (RetryGuard, run.OutputLimitGuard), (False, True), (False, True)
+        ):
+            with self.subTest(guard=guard, first=first, buffered=buffered):
+                self.native_guard(guard)
+                # The third completion belongs to a continuation whose
+                # notification has not yet reached the supervisor.
+                for key, qualifies in (("a", first), ("b", True), ("future", not first)):
+                    self.record(key, output_token_count=9 if qualifies else 1)
+                for i in range(2):
+                    self.guard.observe(dict(thinking(), session_id=self.session))
+                    self.guard.observe(dict(retry(), session_id=self.session))
+                    if not buffered and i == 0:
+                        self.assertFalse(self.guard.confirmed())
+                self.assertEqual(self.guard.confirmed(), first)
+                if not first:
+                    self.assertFalse(self.send(retry(preserveText=True, isContinuation=True)))
+                    self.assertFalse(self.attempt("c"))
+                    self.assertTrue(self.attempt("d"))
+
+    def test_future_tool_turn_waits_for_delivery(self):
+        for guard, named in product((RetryGuard, run.OutputLimitGuard), (False, True)):
+            with self.subTest(guard=guard, named=named):
+                self.native_guard(guard)
+                self.record("a", output_token_count=1)
+                self.record("b")
+                tool = {"event.name": "qwen-code.tool_call"}
+                if named:
+                    tool["call_id"] = "next"
+                self.write(tool)
+                self.record("c")
+                self.record("d")
+                for _ in range(2):
+                    self.send(thinking())
+                    self.assertFalse(self.send(retry()))
+                self.tool_result("next")
+                for i in range(2):
+                    self.send(thinking())
+                    self.assertEqual(self.send(retry()), i == 1)
+
+    def test_later_response_waits_for_its_retry_notice(self):
+        for guard in (RetryGuard, run.OutputLimitGuard):
+            with self.subTest(guard=guard):
+                self.native_guard(guard)
+                self.record("a", output_token_count=1)
+                self.record("b")
+                self.record("c")
+                for i in range(3):
+                    self.assertFalse(self.send(thinking()))
+                    self.assertEqual(self.send(retry()), i == 2)
+
     def test_restart_notice_is_not_another_abandoned_response(self):
         for partial, ahead in product((False, True), (False, True)):
             with self.subTest(partial=partial, ahead=ahead):

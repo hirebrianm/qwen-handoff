@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Keep rate-limit restarts out of successful response counts. Match both
+  retry guards to announced attempts when telemetry arrives early.
 - Count a repeated native restart notice with its abandoned attempt so a
   second output-limit completion can stop the worker on time.
 
