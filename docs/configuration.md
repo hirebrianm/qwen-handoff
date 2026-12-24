@@ -109,9 +109,14 @@ duplicates yourself. To switch from legacy Make, move required steps into
 for actual dependencies and remove **all** full Make entries from both
 `checks` and `final_checks`. Text alone triggers no Make input discovery.
 Review investigation checks separately. Run doctor again before delegation.
-Move unconditional QA instructions out of both guidance fields because
-they remain additive in all modes. Investigation and inspection omit
-verification even with approved investigation checks.
+Move unconditional checks from user and project `guidance` to the
+appropriate `verification` block. Leave conventions in guidance because
+it reaches every mode unchanged. Investigation and inspection omit
+developer verification even with approved investigation checks.
+Inspection also defers formatting and testing until separate approval.
+With extras, name any additional developer duties in the brief if no
+worker block applies. An extra never satisfies a required developer
+check. A supervisor-only plan needs no duplicate developer command.
 See [validation](validation.md) for ownership and review.
 
 ## Native permissions and migration

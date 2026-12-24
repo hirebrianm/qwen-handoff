@@ -54,6 +54,10 @@ languages. A missing event cannot prove the absence of a refusal. The
 client may report a problem only at completion. With no active host,
 consult the private records. The runner cannot open a chat itself.
 
+Conflicting identities produce a redacted alert with an unknown tool.
+A malformed request by itself does not establish a refusal. Check for
+a separate native denial before treating the handoff as a protocol error.
+
 The same alert channel reports `tool unavailable` when a failed core
 tool request matches the client's registry lookup error or a built-in
 reports that it is disabled. The runner checks the start of the failed
@@ -63,7 +67,7 @@ and impact without inferring the cause. Preserve edits, stop and review
 the native setup with the operator. Do not substitute another tool.
 
 For example, a useful operator message is
-`2:15 PM CST | feature/example | #4 | Qwen needs confirmation for make qa. Edits retained. QA pending.`
+`feature/example | #4 | Qwen needs confirmation for make qa. Edits retained. QA pending.`
 Include the tool, reported mode, known safe target and effect on QA.
 Check the launcher, native rules and host permissions with the operator.
 Do not expose private arguments, change permissions or retry a refusal.

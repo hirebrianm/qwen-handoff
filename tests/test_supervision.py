@@ -2,6 +2,7 @@
 
 import io
 import json
+import shlex
 import tempfile
 import unittest
 from contextlib import redirect_stdout
@@ -72,6 +73,45 @@ class SupervisionTest(unittest.TestCase):
             (self.folder / "STOP").touch()
             with self.assertRaisesRegex(run.Stop, "stop requested"):
                 self.batch.remaining()
+
+    def test_stop_before_or_between_checks_keeps_observed_successes(self):
+        batch = self.batch
+        batch.start = run.time.monotonic()
+        batch.args.kind = "initial"
+        batch.args.inspect_first = False
+        batch.args.check_timeout = 10
+        batch.state.update(part=1, parts=1)
+        marker = self.folder / "observed"
+        stop = self.folder / "STOP"
+        for completed in (0, 1):
+            batch.state.pop("checks_passed", None)
+            stop.unlink(missing_ok=True)
+            marker.write_text("")
+
+            def boundary(*args, limit=completed):
+                if batch.state.get("checks_passed") == limit:
+                    stop.touch()
+                return run.Batch.remaining(batch)
+
+            with (
+                patch.object(batch, "develop"),
+                patch.object(batch, "remaining", side_effect=boundary),
+                patch.object(run, "identity", return_value=batch.baseline),
+                self.assertRaisesRegex(run.Stop, "stop requested"),
+            ):
+                batch.part(
+                    "brief",
+                    [
+                        shlex.join(["/bin/sh", "-c", f"echo {i} >> {shlex.quote(str(marker))}"])
+                        for i in range(2)
+                    ],
+                )
+            record = json.loads((self.folder / "pass-1-1.json").read_text())
+            self.assertEqual(marker.read_text(), "0\n" * completed)
+            self.assertEqual(record["outcome"], "interrupted")
+            self.assertEqual(record["checks_passed"], completed)
+            self.assertEqual(record["checks_started"], completed)
+            self.assertNotIn("check_exit", record)
 
     def test_quiet_then_idle(self):
         self.assertEqual(

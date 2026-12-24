@@ -70,7 +70,11 @@ Transport attempts and continuations do not count. The runner pairs
 successful lifecycle endings with API responses by execution, model
 and prompt. When a request start is available, its identity must agree
 with the ending. Missing responses break consecutiveness. Boolean values
-cannot supply numeric counts. A delayed flush can still confirm a pair.
+cannot supply numeric counts. The second retry can still be confirmed
+when the two responses arrive in separate writes during backoff. A
+new thinking stream ends the pending reasoning decision. Visible work
+or completion breaks the streak. Without timely matching evidence the
+independent idle and deadline checks still apply.
 
 For optional metadata, the runner uses explicit `QWEN_RUNTIME_DIR`,
 then `QWEN_HOME`, then `~/.qwen`, with the current checkout's client

@@ -5,6 +5,19 @@ governs delegated work in a consuming checkout and [docs/cli.md](docs/cli.md)
 is the operator-facing reference. Developing this project does not authorize
 delegation or live inference.
 
+## Design and independent review
+
+Apply the [architecture decisions](docs/architecture.md#design-decisions)
+to this toolkit only. Keep supervision simple, portable and cheap to run
+and maintain. Preserve native client ownership, prompt-driven verification
+and separate responsibilities. Before adding behavior, ask whether it
+belongs in Handoff, whether the client already provides it, and whether
+deletion, configuration or a clearer brief would suffice. Explain the
+user benefit and record significant tradeoffs in the architecture document.
+Reviewers should challenge added complexity and check retired behavior stays retired.
+
+## Contributor safeguards
+
 - Keep the foreground supervisor, client retry evidence and verification instructions
   small and distinct. Keep runtime files under `skill/`, the opt-in installer
   at the repository root, project guidance in private profiles and

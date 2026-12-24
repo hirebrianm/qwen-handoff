@@ -393,6 +393,50 @@ class NativePermissionsTest(TelemetryFixture):
                 self.assertEqual(error is not None, alert)
                 self.assertEqual("permission_issue" in batch.state, alert)
 
+    def test_refusal_survives_malformed_or_conflicting_requests(self):
+        edit = dict(type="tool_use", id="e", name="edit", input={})
+        bad = dict(edit, id="report", name="structured_output", input=None)
+        registry = 'Tool "edit" not found in registry. Tools must use the exact names that are registered.'
+        denied = 'This "edit" invocation was denied by permission rules. Matching deny rule: private-rule'
+        failed = dict(type="tool_result", tool_use_id="e", is_error=True, content=registry)
+        terminal = completion(permission_denials=[dict(tool_name="edit", tool_use_id="e")])
+
+        def use(*blocks, **kw):
+            return dict(type="assistant", message=dict(content=blocks), **kw)
+
+        def reply(**kw):
+            return dict(type="user", message=dict(content=[failed | kw]))
+
+        for records, expected in (
+            ([use(edit, bad), terminal], "edit"),
+            ([use(bad, edit), reply()], "edit"),
+            ([use(bad, edit), completion()], None),
+            ([use(edit), use(dict(edit, name="read_file")), reply()], "unknown"),
+            ([use(edit), reply(is_error=False), reply()], "edit"),
+            ([use(edit), use(dict(edit, name="read_file"), parent_tool_use_id="child"), reply()], "edit"),
+            ([use(edit), reply(content=denied, tool_name="read_file")], "unknown"),
+            ([use(edit), reply(content=denied, id="other")], "unknown"),
+            ([use(dict(edit, name="run_shell_command")), reply(content=denied)], "unknown"),
+            ([use(dict(edit, name="read_file")), terminal], "unknown"),
+            ([use(dict(edit, name=None)), reply()], "unknown"),
+            ([reply(tool_use_id=None)], "edit"),
+            ([use(edit), reply(content="quoted: " + denied), completion()], None),
+        ):
+            with self.subTest(records=records):
+                batch, error, out = self.run_batch(
+                    self.worker(list(map(self.line, records))), self.batch_args()
+                )
+                self.assertEqual(out.getvalue().count('"event": "permission"'), int(bool(expected)))
+                self.assertNotIn("private-rule", out.getvalue())
+                if expected:
+                    self.assertIsNotNone(error)
+                    self.assertEqual(batch.state["permission_issue"]["tool"], expected)
+                    self.assertNotIn('"event": "review"', out.getvalue())
+                elif bad in records[0]["message"]["content"]:
+                    self.assertIsNotNone(error)
+                else:
+                    self.assertIsNone(error)
+
     def test_permission_notice_without_qa_or_item(self):
         for text in (
             """Tool "edit" was not run: it needs the user's confirmation""",

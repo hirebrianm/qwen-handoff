@@ -10,8 +10,7 @@ replays and extra checks just to report time.
 Wake the host on a `permission` event, a blocker, STOP or a decision that
 needs review. Forward access issues immediately. Keep routine phase events private. Follow the
 [reporting guidance](../SKILL.md#report-useful-progress) for chat.
-For a healthy long item, summarize new information at a natural opportunity
-around 30 minutes. Never wake the model solely for an update. Handle
+Never wake the model solely for a routine update. Handle
 warnings promptly and surface issues that need action. Host limits can
 affect timing. A runner cannot reopen a closed conversation.
 

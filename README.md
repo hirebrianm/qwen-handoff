@@ -68,6 +68,11 @@ before switching. Text alone cannot identify Make inputs, so preserve
 relevant files with `protect`. Without a profile, state the approved
 plan in the assignment. See [examples](examples/README.md).
 
+Inspection defers formatting and tests until approval. The
+[attempt record](docs/cli.md#outcomes) distinguishes planned checks,
+launches and results. When a final scan is unavailable, inspect retained
+edits directly.
+
 A worker can report success inaccurately. Review the diff and actual
 project evidence before acceptance. Send the completion report in its
 own turn because the client can skip other calls alongside it.

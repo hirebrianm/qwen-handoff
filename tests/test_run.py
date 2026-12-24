@@ -301,6 +301,49 @@ class GuardTest(GuardFixture):
         self.record("b")
         self.assertTrue(self.guard.confirmed())
 
+    def test_split_flush_only_confirms_during_same_backoff(self):
+        for boundary in (
+            None,
+            thinking(),
+            dict(type="user"),
+            dict(type="result"),
+            dict(type="system", subtype="model_fallback"),
+            dict(type="assistant", message=dict(content=[dict(type="text", text="progress")])),
+        ):
+            with self.subTest(boundary=boundary):
+                self.file.write_text("")
+                self.guard = RetryGuard(self.state)
+                self.send(thinking())
+                self.assertFalse(self.send(retry()))
+                self.send(thinking())
+                self.record("a")
+                signal = retry()
+                self.assertFalse(self.send(signal))
+                self.assertTrue(self.guard.pending)
+                with patch("retry_guard.responses", side_effect=AssertionError):
+                    self.assertFalse(self.send(signal))
+                if boundary:
+                    self.assertFalse(self.send(boundary))
+                self.record("b")
+                self.assertEqual(self.guard.confirmed(), boundary is None)
+                self.assertFalse(self.guard.pending)
+                self.assertFalse(self.guard.confirmed())
+
+    def test_split_flush_requires_a_second_qualifying_response(self):
+        self.send(thinking())
+        self.assertFalse(self.send(retry()))
+        self.send(thinking())
+        self.record("a")
+        self.assertFalse(self.send(retry()))
+        self.record("a")
+        self.assertFalse(self.guard.confirmed())
+        self.record("unrelated", model="other")
+        self.assertFalse(self.guard.confirmed())
+        self.record("b")
+        self.assertFalse(self.guard.confirmed())
+        self.send(dict(type="user"))
+        self.assertFalse(self.attempt("c"))
+
     def test_progress_before_late_telemetry(self):
         self.assertFalse(self.attempt("a"))
         self.send(thinking())
@@ -654,9 +697,14 @@ class OutputLimitTest(GuardFixture):
             (self.home / "STOP").touch()
             return True
 
-        with patch.object(run.OutputLimitGuard, "confirmed", side_effect=race):
-            cmd = [sys.executable, "-B", "-c", "import time; print('{}', flush=True); time.sleep(5)"]
-            with self.assertRaisesRegex(run.Stop, "stop requested"):
+        cmd = [sys.executable, "-B", "-c", "import time; print('{}', flush=True); time.sleep(5)"]
+        for guard in (run.OutputLimitGuard, run.RetryGuard):
+            (self.home / "STOP").unlink(missing_ok=True)
+            with (
+                self.subTest(guard=guard),
+                patch.object(guard, "confirmed", side_effect=race),
+                self.assertRaisesRegex(run.Stop, "stop requested"),
+            ):
                 batch.supervise(cmd, "qwen", self.home / "stderr", inference=True)
 
     def test_worker_cleanup_with_immediate_third_request(self):

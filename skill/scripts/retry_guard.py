@@ -228,7 +228,7 @@ class RetryGuard:
             self.retry_ids.add(uid)
             if self.thinking:
                 self.pending = True
-                self.streak += 1
+                self.streak = min(self.streak + 1, 2)
                 self.last_read = None
                 self.thinking = False
             # Repeated retry notifications without new output are not completions.
@@ -317,7 +317,9 @@ class RetryGuard:
                         self.state.get("reasoning_tokens", 0) + item["output_token_count"]
                     )
                     self.state["reasoning_ms"] = self.state.get("reasoning_ms", 0) + item["duration_ms"]
-                    self.pending = False
+            # At retry two the first response may have only just arrived.
+            # Keep waiting for a changed file until progress or the pair settles it.
+            self.pending = self.streak == 2 and not consecutive
         except UNAVAILABLE:
             return False
         if consecutive:

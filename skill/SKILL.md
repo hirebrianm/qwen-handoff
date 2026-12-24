@@ -16,23 +16,13 @@ inference, publishing, changing client permissions or resuming stopped work.
 
 ## Report useful progress
 
-Announce the first item. Delegate a cohesive outcome with its tests and
-documentation. Aim for 15 to 40 minutes of useful work when practical.
-Finish short tasks promptly. Keep routine QA, retries and review steps
-private. Combine acceptance with the next launch. Group short items in
-one update with their numbers, outcomes and the accepted count. Keep
-overnight work visible too. Follow the user's preferred cadence.
+Report scope, progress, material changes and unfinished work. Follow the
+operator's communication preferences. Respond promptly to blockers,
+status requests and STOP. Keep routine logs private. Do not add project
+hooks or schedule reminders.
 
-Report a blocker, a decision that needs the user or a material change of
-plan immediately. Answer status requests and honor STOP promptly. Close
-with a concise summary, including unfinished work.
-
-Use the actual local clock, zone and branch, for example
-`8:12 PM CST | feature/example | #7 | Correcting a failing boundary case`.
-Pass `--item 7` and a stable `--unit` every time. Use `--total` and `#7/12`
-only when known. Keep the number on retries. Count acceptance after review.
-Silent hours suppress audio only. Respect sleep and user notification preferences.
-Do not add project hooks or schedule reminders.
+Use the verified branch and stable `--item` and `--unit` values across
+retries. Supply `--total` only when known. Count acceptance after review.
 
 ## Start in the selected checkout
 
@@ -68,11 +58,12 @@ Keep unconditional checks out of additive guidance. Without a profile put
 the approved plan in the assignment. Avoid duplicating configured instructions.
 Protect relied-on validation files explicitly when using text alone.
 
-Require Qwen to finish edits, run the approved checks in the foreground,
-read results and repeat verification after in-scope fixes on every part
-and attempt. Quick checks cannot replace full QA. Respect test-only scope.
-Require a blocked report for missing plans or skipped, unavailable,
-cancelled or failing checks. Wait for the last tool result and send
+For developer verification, require Qwen to finish edits, run its approved
+checks in the foreground, read results and repeat verification after
+in-scope fixes on every part and attempt. Quick checks cannot replace full
+QA. Respect test-only scope. Require a blocked report for missing required
+plans or skipped, unavailable, cancelled or failing checks. Leave
+supervisor-only checks to the supervisor. Wait for the last tool result and send
 `structured_output` alone in a separate turn. A combined handoff requires
 attention because Qwen Code can skip a sibling action.
 
@@ -89,7 +80,9 @@ python3 -I -B "$S/run.py" "$BRIEF" --profile example --unit greeting --item 7
 For findings use `--investigate` and state the intended scope in the brief.
 It leaves native access unchanged. Never promise enforced read-only access.
 If required, confirm the operator has arranged it independently before launch.
-Use `--validate-investigation` only for approved checks. For a time budget calculate
+Use `--validate-investigation` only for approved checks. With `--inspect-first`,
+defer formatting and testing until the edits have been reviewed and approved.
+For a time budget calculate
 a remaining `--limit` before each launch. Follow the
 [waiting and deadline guidance](references/codex-waiting.md).
 Keep the foreground session open and relay material events. Do not launch
@@ -103,8 +96,8 @@ a second worker after a host yield.
   formatter on affected files and rerun QA. Inspect the diff.
 - On a stop request create an empty `STOP` in the active batch directory.
   Verify exit, cleanup and retained changes. A user stop overrides all budgets.
-- Relay a `permission` event to the operator immediately, even during quiet
-  hours. Include time, branch, item, tool, reported mode, impact on QA and
+- Relay a `permission` event to the operator immediately. Include the
+  branch, item, tool if known, reported mode, impact on QA and
   any safe target known from the brief. Distinguish confirmation, denial
   and tool unavailability. Never infer why a tool is missing or substitute another.
   Omit private arguments and settings. Follow up on a blocked result with

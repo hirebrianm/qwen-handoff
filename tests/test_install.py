@@ -109,12 +109,43 @@ class InstallTest(unittest.TestCase):
     def manifest(self, root=None):
         return json.loads((root or self.dest).joinpath(MANIFEST).read_text())
 
-    def test_removal_preflight_preserves_install_backup_and_staging(self):
-        def snapshot():
-            return {
-                p: (p.stat().st_mode, p.read_bytes() if p.is_file() else None) for p in self.home.rglob("*")
-            }
+    def snapshot(self):
+        return {p: (p.stat().st_mode, p.read_bytes() if p.is_file() else None) for p in self.home.rglob("*")}
 
+    def test_duplicate_manifest_fields_refused_before_cleanup(self):
+        self.assertEqual(self.apply_install()[0], 0)
+        args = ["--dest", str(self.dest)]
+        self.assertEqual(self.run_cli(["upgrade", *args, "--apply"])[0], 0)
+        shutil.copytree(self.dest, self.stage)
+        for root in (self.dest, self.stage, self.backup):
+            path = root / MANIFEST
+            original = path.read_bytes()
+            data = json.loads(original)
+            raw = json.dumps(data)
+            for key, value, bad in (
+                ("version", data["version"], False),
+                ("product", data["product"], "other"),
+                ("scripts/run.py", data["files"]["scripts/run.py"], "0" * 64),
+                ("skill_version", data["skill_version"], data["skill_version"]),
+            ):
+                good_field = json.dumps({key: value})[1:-1]
+                other = json.dumps({key: bad})[1:-1]
+                self.assertEqual(raw.count(good_field), 1)
+                for pair in ((good_field, other), (other, good_field)):
+                    with self.subTest(root=root, key=key, first=pair[0]):
+                        path.write_text(raw.replace(good_field, ",".join(pair)))
+                        before = self.snapshot()
+                        for flags in ([], ["--apply"]):
+                            self.assertNotEqual(self.run_cli(["rollback", *args, *flags])[0], 0)
+                            self.assertEqual(self.snapshot(), before)
+                        if root == self.dest:
+                            self.assertEqual(self.run_cli(["status", *args])[0], 1)
+                            self.assertNotEqual(self.run_cli(["uninstall", *args, "--apply"])[0], 0)
+                            self.assertEqual(self.snapshot(), before)
+            path.write_bytes(original)
+        self.assertEqual(self.run_cli(["rollback", *args, "--apply"])[0], 0)
+
+    def test_removal_preflight_preserves_install_backup_and_staging(self):
         self.assertEqual(self.apply_install()[0], 0)
         args = ["--dest", str(self.dest)]
         self.assertEqual(self.run_cli(["upgrade", *args, "--apply"])[0], 0)
@@ -139,11 +170,11 @@ class InstallTest(unittest.TestCase):
                             return False
                         return access(path, mode)
 
-                    before = snapshot()
+                    before = self.snapshot()
                     with patch.object(os, "access", permitted):
                         for flags in ([], ["--apply"]):
                             self.assertNotEqual(self.run_cli([action, *args, *flags])[0], 0)
-                            self.assertEqual(snapshot(), before)
+                            self.assertEqual(self.snapshot(), before)
                 finally:
                     directory.chmod(0o700)
 
@@ -175,9 +206,6 @@ class InstallTest(unittest.TestCase):
                 self.assertIn("present, unverified", self.run_cli(["status", "--dest", str(self.dest)])[1])
 
     def test_traversal_error_preserves_every_file(self):
-        def snapshot():
-            return {p: p.read_bytes() for p in self.home.rglob("*") if p.is_file()}
-
         self.apply_install()
         scan = os.scandir
         for action in ("status", "upgrade", "uninstall", "rollback"):
@@ -190,11 +218,11 @@ class InstallTest(unittest.TestCase):
                     raise OSError("injected incomplete traversal")
                 return scan(path)
 
-            before = snapshot()
+            before = self.snapshot()
             with patch.object(os, "scandir", incomplete):
                 args = [] if action == "status" else ["--apply"]
                 self.assertNotEqual(self.run_cli([action, "--dest", str(self.dest), *args])[0], 0)
-            self.assertEqual(snapshot(), before)
+            self.assertEqual(self.snapshot(), before)
 
     def test_version_flag_prints_skill_version(self):
         code, out, err = self.run_cli(["--version"])

@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Share the post-cleanup audit across attempt and final records. Separate
+  planned checks, starts, exits, launch errors and blocked worker reports.
+- Preserve refusal alerts with incomplete requests and redact uncertain
+  attribution. Keep verification out of inspection and clarify ownership
+  when extras are present.
+- Handle split retry telemetry, reject duplicate installer manifest fields
+  and leave notification preferences to the operator.
+
 - Add optional `verification` instructions in private user and project
   profiles. Allow development with the approved plan in the assignment.
   Preserve legacy full Make ownership and separate supervisor checks.

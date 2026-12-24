@@ -74,6 +74,8 @@ if status in ("denied", "denied-format"):
     print(event_line(dict(type="result",subtype="success",is_error=False,terminal_reason="completed",
           permission_denials=[denial],structured_result=dict(status="blocked",summary="Permission blocked for QA"))))
     sys.exit(0)
+if status == "vanished":
+    (Path.home()/"bin"/"probe").unlink()
 if status == "branch":
     subprocess.run(["git", "switch", "-q", "-c", "unexpected"], check=True)
 if status == "head":
@@ -541,6 +543,48 @@ class RunnerTest(unittest.TestCase):
             self.assertEqual(record["progress_line"].split(" | ")[2], "#8")
             self.assertEqual((record["item"], record["unit"], record["outcome"]), (8, "sample", outcome))
 
+            self.assertEqual(record["checks_started"], 1)
+            self.assertEqual(record.get("check_exit"), 1 if attempt == 1 else None)
+            self.assertEqual(record["checks_passed"], attempt - 1)
+        self.assertNotIn("check_exit", event)
+
+    def test_no_edit_stop_and_unstarted_or_interrupted_checks(self):
+        probe = self.tools / "probe"
+        marker = self.home / "marks"
+        probe.write_text(
+            '#!/bin/sh\necho "$1" >> "$HOME/marks"\n'
+            'if [ "$1" = stop ]; then echo retained > partial; '
+            'for folder in "$HOME"/.local/state/qwen-handoff/*/assignments/batch-*; do '
+            'if [ -f "$folder/check-1-1-2.log" ]; then : > "$folder/STOP"; fi; done; fi\n'
+        )
+        probe.chmod(0o700)
+        options = [
+            x for arg in ("first", "stop", "never") for x in ("--check", shlex.join([str(probe), arg]))
+        ]
+        for scenario, started, passed, outcome in (
+            ("cancel", 0, 0, "interrupted"),
+            ("ready", 2, 1, "interrupted"),
+            ("vanished", 0, 0, "check_launch_error"),
+        ):
+            marker.write_text("")
+            (self.repo / "worker.json").unlink(missing_ok=True)
+            event = self.invoke(*self.model, *options, scenario=scenario, code=1)
+            record = json.loads((Path(event["dir"]) / "pass-1-1.json").read_text())
+            self.assertEqual(marker.read_text().splitlines(), ["first", "stop"][:started])
+            self.assertEqual(record["outcome"], outcome)
+            self.assertEqual(len(record["commands"]), 3)
+            for data in (event, record):
+                self.assertEqual((data["checks_started"], data["checks_passed"]), (started, passed))
+                self.assertNotIn("check_exit", data)
+                if scenario == "cancel":
+                    self.assertEqual(data["changed_paths"], [])
+                elif scenario == "ready":
+                    self.assertIn("partial", data["changed_paths"])
+                    self.assertEqual((self.repo / "partial").read_text(), "retained\n")
+                else:
+                    self.assertEqual(data["failure_category"], "check_launch")
+                    self.assertIn("worker.json", data["changed_paths"])
+
     def test_metadata_validation(self):
         for args in (
             ["--item", "0"],
@@ -720,6 +764,8 @@ class RunnerTest(unittest.TestCase):
         self.profile("extra", model="demo", checks=check)
         (text,) = prompts("extra")
         self.assertNotIn("COMMON PLAN", text)
+        self.assertIn("solely to the supervisor", text)
+        self.assertIn("developer check is required but its plan is missing", text)
         self.profile("extra", model="demo", checks=check, verification=updated)
         (text,) = prompts("extra", "--investigate", "--validate-investigation", scenario="analysis")
         self.assertNotIn(updated, text)
@@ -751,6 +797,11 @@ class RunnerTest(unittest.TestCase):
 
         event = self.invoke(*self.model, "--next", self.brief, *self.check, legacy=False)
         self.assertEqual((event["parts_completed"], event["checks_passed"]), (2, 1))
+        for p in Path(event["dir"]).glob("assignment-*.md"):
+            text = p.read_text()
+            self.assertIn("Never guess", text)
+            self.assertIn("plan is missing, report blocked", text)
+            self.assertEqual(text.count(self.brief.read_text()), 1)
 
     def test_text_plan_respects_explicit_protection_without_parsing_make(self):
         (self.repo / "Makefile").write_text("qa:\n\t@true\n")
@@ -851,6 +902,7 @@ class RunnerTest(unittest.TestCase):
                 self.assertIn(guidance, prompt)
                 self.assertEqual(prompt.count("make qa"), 1)
                 self.assertEqual("make lint" in prompt, extra)
+                self.assertEqual(order.read_text().splitlines(), ["lint", "qa"] + ["lint"] * extra)
                 self.assertEqual(event["checks_passed"], int(extra))
 
         order.write_text("")
@@ -1099,6 +1151,45 @@ class RunnerTest(unittest.TestCase):
         self.assertIn("run_shell_command", prompt)
         self.assertNotRegex(prompt.replace(str(self.home), ""), r"(?i)\bgo\b|gofmt|\bvet\b")
 
+    def test_mode_specific_instructions_reach_stdin(self):
+        self.profile(
+            model="test",
+            guidance="Retain names",
+            verification="Run approved tests",
+            checks=[[str(self.tools / "make"), "qa"]],
+        )
+        facts = self.home / "facts"
+        facts.write_text("Observed mismatch")
+        for kind in ("initial", "correction", "recovery"):
+            for flags, code in ((["--inspect-first"], 1), (["--investigate"], 0), ([], 0)):
+                with self.subTest(kind=kind, flags=flags):
+                    self.invoke(
+                        "--profile",
+                        "demo",
+                        "--kind",
+                        kind,
+                        "--context-file",
+                        str(facts),
+                        *flags,
+                        legacy=False,
+                        code=code,
+                    )
+                    prompt = (self.repo / "prompt").read_text()
+                    for line in ("Retain names", "Observed mismatch", "Send structured_output alone"):
+                        self.assertEqual(prompt.count(line), 1)
+                    self.assertNotIn("Run approved tests", prompt)
+                    self.assertEqual(prompt.count("make qa"), int(not flags))
+                    self.assertEqual("Test the exact regression" in prompt, not flags and kind != "initial")
+                    if flags:
+                        for line in (
+                            "Developer verification",
+                            "formatter",
+                            "Include regression tests",
+                            "foreground",
+                        ):
+                            self.assertNotIn(line, prompt)
+                        self.assertIn("separate approval" if code else "without scheduled validation", prompt)
+
     def test_inspect_first_retains_edits_without_qa(self):
         event = self.invoke(*self.model, "--inspect-first", code=1)
         self.assertEqual(event["event"], "attention")
@@ -1132,6 +1223,17 @@ class RunnerTest(unittest.TestCase):
                 self.assertTrue(event["progress_line"].endswith(" | #3 | stopped"))
                 self.assertEqual(event["event"], "attention")
                 self.assertIn(reason, event["reason"])
+                folder = Path(event["dir"])
+                record = json.loads((folder / "pass-1-1.json").read_text())
+                self.assertEqual(
+                    event, dict(json.loads((folder / "status.json").read_text()), event="attention")
+                )
+                for key in ("changed_paths", "changed_count", "audit_incomplete", "checks_started"):
+                    self.assertEqual(record.get(key), event.get(key))
+                self.assertEqual(record["checks_started"], 0)
+                self.assertEqual(
+                    record["outcome"], "worker_reported_blocked" if scenario == "blocked" else "interrupted"
+                )
                 if scenario == "stop":
                     self.assertIn("example.py", event["changed_paths"])
                 if scenario in ("head", "branch"):

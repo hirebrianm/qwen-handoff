@@ -147,6 +147,12 @@ def dest_lock(parent):
 
 
 def load_manifest(root):
+    def unique(pairs):
+        fields = dict(pairs)
+        if len(fields) != len(pairs):
+            raise ValueError("duplicate manifest field")
+        return fields
+
     path = root / MANIFEST
     try:
         info = path.lstat()
@@ -161,8 +167,8 @@ def load_manifest(root):
     ):
         refuse(f"manifest must be an owner-only regular file: {path}")
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+        data = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique)
+    except (OSError, ValueError, RecursionError):
         refuse(f"unreadable manifest: {path}")
     if not isinstance(data, dict):
         refuse(f"unrecognized manifest: {path}")

@@ -96,6 +96,16 @@ See [host guidance](../skill/references/codex-waiting.md) for resolving a cutoff
   records `investigation_complete`. `checks_passed` as a pass outcome
   means the applicable supervisor commands returned zero. Its numeric
   field counts successful supervisor commands on that attempt only.
+- Each pass lists planned supervisor `commands`. The last attempt's
+  `checks_started` counts successful process launches and `checks_passed`
+  counts confirmed successes. A nonzero `check_exit` records the observed
+  return code, negative for a signal. Only a positive exit produces
+  `checks_failed`. An executable launch error gives `check_launch_error`.
+  A stop or signal interrupts the attempt. Unstarted commands have no result.
+- A valid report has `worker_status` of `ready` or `blocked`. A blocked
+  report ends the pass as `worker_reported_blocked`. Interrupted work can
+  lack a worker report. If `audit_incomplete` is true, retained changes are
+  unknown. Inspect the checkout directly.
 - Final `qa_evidence` is `checks_only` for supervisor checks or `none`
   without them. Neither confirms worker execution. `tool_requests`
   counts main tool requests, including calls that might never execute.
@@ -105,7 +115,7 @@ See [host guidance](../skill/references/codex-waiting.md) for resolving a cutoff
   message interrupts the handoff. No extra checks, automatic repair
   or subsequent parts follow. Review retained edits before recovery.
 - A `permission` event signals a native refusal, need for confirmation or
-  recognized tool unavailability. A `tool unavailable` reason does not
+  recognized tool unavailability. Conflicting attribution gives `unknown`. A `tool unavailable` reason does not
   establish which setting or policy caused it.
   Relay it promptly, even without `--item`. The event includes `permission_issue`
   and may include `client_mode`. The batch stops
@@ -119,9 +129,8 @@ See [host guidance](../skill/references/codex-waiting.md) for resolving a cutoff
   logs and assignment records. Create an empty `STOP` file in the batch
   directory to request a stop. Confirm termination before resuming.
 
-With `--item`, each phase emits a `progress` event. Status and events include `progress_line`, for
-example `7:42 PM CST | feature/example | #7/17 | tests finished`. The timestamp
-uses the host timezone. The branch describes the verified launch identity,
+With `--item`, each phase emits a `progress` event. Status and events include
+`progress_line` with the host's local timestamp and zone. The branch describes the verified launch identity,
 or `detached-` plus the short commit. A branch change stops the batch.
 The host supplies the number, optional total and optional activity label.
 The runner appends the phase. Hosts can [group events for chat](../skill/SKILL.md#report-useful-progress).

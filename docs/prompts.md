@@ -3,13 +3,9 @@
 Use these prompts in Codex after selecting $qwen-handoff. Supply the specific task and paths first.
 Codex plans and reviews while Qwen implements.
 The supervisor delivers Qwen's report, runs approved extras and tracks deadlines.
-Only Codex or the operator can coordinate sessions, check available allowance
-and arrange optional notifications. The supervisor enforces a supplied
-batch limit. It has no subscription monitor, scheduler or notification service.
-Use private checkpoints and require explicit resumption. Report local time,
-actual branch and stable item numbers even on corrections. For example,
-`9:15 AM CST | feature/demo | #3/6 | checking a fix` or
-`9:42 AM CST | feature/demo | #3 | investigating` for an open plan.
+Only Codex or the operator can coordinate sessions and check available
+allowance. Use private checkpoints and require explicit resumption.
+Keep the verified branch and stable item number on corrections.
 
 A prompt can end with a fixed list of items or a time budget.
 A fixed list suits bounded work with a known finish. For either plan, keep
@@ -45,7 +41,8 @@ Codex to review the diff. Reserve separate supervisor checks for extras.
 ## 4. Persistent engineering guidance
 
 > Propose private project guidance. After approval save it in the profile guidance field.
-> Cover conventions, build commands, and known pitfalls.
+> Cover conventions and known pitfalls. Put required checks in
+> `verification` so they stay out of investigation and inspection.
 > Never store secrets or personal details.
 
 ## 5. Architecture discussion before coding
@@ -96,17 +93,15 @@ client or operating system. Relay permission issues immediately.
 
 ## 11. Work to an explicit local deadline
 
-> Work until 6:00 PM today in America/Chicago only.
+> Work until [date, time and time zone].
 > Stop at the deadline even if incomplete.
 > Record what is done and what remains in the checkpoint.
 
-## 12. Overnight handoff with a durable private checkpoint
+## 12. Handoff with a durable private checkpoint
 
-> Work until 7:00 AM tomorrow in America/Chicago on the approved backlog only.
-> Stay in this checkout. Group routine updates into 15 to 40 minute intervals.
-> Include every item number and outcome. Report blockers immediately.
-> Keep audio silent while I sleep. Respect my local quiet hours, for example
-> 11:00 PM to 8:00 AM. Continue visible progress. Use the actual time, zone, branch and stable item number.
+> Work on the approved backlog until the agreed deadline.
+> Stay in this checkout. Include item numbers and outcomes.
+> Report blockers immediately.
 > Let Qwen run QA and fix failures. Reserve the final QA and build for the
 > whole session if time permits. Do not repeat them after each assignment.
 > Checkpoint privately after each accepted item and before the deadline.

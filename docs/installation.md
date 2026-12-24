@@ -62,7 +62,8 @@ Status verifies the active tree and labels a present backup unverified.
 Use rollback preview to check recovery before relying on it. Installation
 copies an explicit set of skill files with a private SHA-256 manifest.
 Invoke scripts with `python3 -I -B` to avoid creating bytecode in the tree.
-The manifest checks local consistency. It cannot establish provenance. The operator must trust
+The installer rejects duplicate fields, including repeated file names,
+before acting on a manifest. The manifest checks local consistency. It cannot establish provenance. The operator must trust
 the source, parent directory, same-user processes and installed copy.
 
 ## Upgrade, rollback and removal

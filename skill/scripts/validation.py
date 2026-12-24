@@ -58,6 +58,11 @@ def permission_issue(block, requested=None):
     if block.get("is_error") is not True:
         return None
     text = (result_text(block) or "").strip().removeprefix("[tool_call bridge refused] ").lstrip()
+    # A missing or ambiguous identity can still carry a native diagnostic.
+    # An explicit, unrelated ID is insufficient for a registry match.
+    if requested == "" or (requested is None and not block.get("tool_use_id")):
+        if named := re.match(r'Tool "([a-z_]+)" ', text):
+            requested = named[1]
     prefix = f'Tool "{requested}" '
     if requested in ("list_directory", "todo_write") and text.startswith(prefix):
         detail = text.removeprefix(prefix)
@@ -107,6 +112,18 @@ def permission_issue(block, requested=None):
     return None
 
 
+def tool_key(session, parent, tid):
+    if (
+        isinstance(session, str)
+        and session.strip()
+        and (parent is None or (isinstance(parent, str) and parent.strip()))
+        and isinstance(tid, str)
+        and tid.strip()
+    ):
+        return session, parent, tid
+    return None
+
+
 def tool_name(block):
     name = block.get("name")
     if (
@@ -118,7 +135,7 @@ def tool_name(block):
         or block.get("tool_name", name) != name
         or "is_error" in block
     ):
-        raise ValueError("ambiguous tool request: malformed name or arguments")
+        return None
     return name
 
 
