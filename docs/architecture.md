@@ -103,9 +103,19 @@ Missing or conflicting evidence proves neither success nor failure.
 A protocol violation can interrupt a pass while the underlying QA result
 remains unknown.
 
+### Report at session boundaries
+
+Only the host knows when supervision began, which assignments passed
+independent review and which local commits belong to the session. Codex
+uses that context and available per-attempt worker timings for the
+[automatic engineering report](../skill/SKILL.md#finish-the-session).
+A batch can end before the session does. Host allowance readings cover
+the account and can include concurrent activity. Keep reporting and
+notification preferences out of the runner. No polling is needed.
+
 ### Spend supervision only where it changes a decision
 
-A checkout lock prevents competing supervisors. Identity checks catch a
+An advisory checkout lock excludes cooperating supervisors. Identity checks catch a
 changed checkout. Snapshots expose retained edits and changes to approved
 inputs. Use the same post-cleanup observation for the attempt and final
 report, and identify unavailable evidence explicitly. Keep STOP and

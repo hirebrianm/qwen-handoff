@@ -42,7 +42,7 @@ GitLab. The configured mirror updates GitHub.
 
 Prefer a fast-forward merge to keep the reviewed commit and tree intact.
 If the branches have diverged, review the integration result before accepting
-it. If the candidate commit changes, repeat the [release checklist](release.md#candidate-checklist).
+it. If the release commit changes, repeat the [release checklist](release.md#release-checklist).
 
 - **On GitLab**, retain merged branches so their names continue to identify
   the original work. Delete a remote branch only at the owner's explicit request.

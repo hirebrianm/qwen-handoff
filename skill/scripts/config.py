@@ -283,7 +283,7 @@ def _validate_project(node, label):
         raise ValueError("retired formatter field: describe the approved formatter in verification")
     if fields.keys() & {"read_files", "search_dirs"}:
         raise ValueError(
-            "retired read_files/search_dirs limits: retain RC3 or review native permissions in a new profile"
+            "retired read_files/search_dirs limits: review native permissions before creating a new profile"
         )
     _known(label, "root", fields, {"version", *SHARED_FIELDS, *PROJECT_FIELDS})
     if "version" not in fields:
@@ -292,7 +292,7 @@ def _validate_project(node, label):
         raise _error(
             label,
             "version",
-            "native tools require project version 2 after access review. Keep the previous profile for RC3",
+            "native tools require project version 2 after access review. Keep the old profile for rollback",
         )
     if "identity" not in fields:
         raise _error(label, "root", "is missing required field identity")

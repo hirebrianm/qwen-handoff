@@ -14,7 +14,8 @@ requires duplicating worker commands in supervisor checks.
    the last change, including in each correction, repair and recovery.
    Quick checks never replace full QA. Without an approved plan report
    the gap. If required checks are skipped, unavailable, cancelled or
-   still failing, preserve the work and report blocked.
+   still failing after two in-scope fixes, preserve the work and report
+   blocked. Stop sooner if further fixes would exceed scope or time.
 2. Wait for the last tool result. Send `structured_output` alone in a
    separate turn. Report what ran, outcomes, warnings and remaining gaps.
    On a permission refusal stop immediately.

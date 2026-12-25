@@ -16,11 +16,19 @@ inference, publishing, changing client permissions or resuming stopped work.
 
 ## Report useful progress
 
-Report scope, progress, material changes and unfinished work. Follow the
-operator's communication preferences. Respond promptly to blockers,
-status requests and STOP. Quiet hours suppress audio only. Never delay
-or suppress a report. Keep routine logs private. Do not add project hooks
-or schedule reminders.
+When supervision begins, record the actual start instant, local date,
+time and zone before preflight. Note [available allowances](#codex-allowance-reporting).
+Keep these with the session context across assignments and interruptions.
+A worker launch or host yield does not restart the clock.
+
+Group routine updates by outcome. Report scope, progress and unfinished
+work. Relay blockers and refusals immediately. Respond promptly to status
+requests and STOP. Keep routine logs private.
+
+Follow the operator's notification preferences. Audio is off by default.
+Assume no platform, device, command, sound or schedule. Quiet hours suppress
+audio only. Never queue skipped audio or delay alerts, reports or completion.
+Keep preferences in private host instructions. Do not add hooks or reminders.
 
 Use the verified branch and stable `--item` and `--unit` values across
 corrections and recovery. Supply `--total` only when known. Count acceptance after review.
@@ -53,7 +61,8 @@ it with prose. The weekly row is an example only.
 
 Below the table, give each known next reset date and time in the operator's
 local time zone, labeled by window and zone. Mention that concurrent
-activity on the same account may contribute to consumption.
+activity on the same account may contribute. Never attribute the full observed
+change to the session alone.
 
 ## Start in the selected checkout
 
@@ -64,10 +73,10 @@ activity on the same account may contribute to consumption.
    checkout with the project path. Review project instructions, build targets,
    validation commands and effects. Propose a private profile only if useful.
    Preserve existing settings. Use the selected profile's exact identity.
-3. Run `scripts/doctor.py --profile NAME` in the checkout. Confirm client
+3. Run `scripts/doctor.py --profile NAME` in the checkout, or use
+   `--model ID` with the intended launcher for standalone work. Confirm client
    account, endpoint, hooks, global instructions and native permissions with a small authorized trial before
-   unattended work. Review stale global and project guidance for obsolete
-   shell bans or QA server instructions. Leave all permission decisions,
+   unattended work. Review global and project guidance for conflicts. Leave all permission decisions,
    tool selection and approval modes to Qwen Code. Never add grants.
    If private routing is rejected, stop for explicit operator migration.
    Never remove a setting or change accounts to get past a refusal.
@@ -149,7 +158,8 @@ a second worker after a host yield.
   useful event. If the worker repeats the same failure without progress,
   intervene promptly. For missing file endings, ask Qwen to use the project's
   formatter on affected files and rerun QA. Inspect the diff.
-- On a stop request create an empty `STOP` in the active batch directory.
+- On an immediate stop request create an empty `STOP` in the active batch
+  directory. Before a batch exists, interrupt the foreground supervisor.
   Verify exit, cleanup and retained changes. A user stop overrides all budgets.
 - Relay a `permission` event to the operator immediately. Include the
   branch, item, tool if known, reported mode, impact on QA and
@@ -178,14 +188,40 @@ a second worker after a host yield.
 
 ## Finish the session
 
-When all authorized items are complete, Codex may run one final
-`make qa` and `make build` on the combined result if those targets
-are approved. Honor a hard stop or deadline first. A worker launch,
+When all authorized items are complete, Codex may run one final QA and
+build on the combined result using approved project commands, such as
+`make qa` and `make build`. Honor a hard stop or deadline first. A worker launch,
 part, correction or individual commit does not end the session.
 Keep the final pair out of recurring profile checks. If final QA fails,
 report it and resolve it within the approved scope before claiming success.
-Report the actual checks, branch, HEAD and any unfinished work concisely.
-Include the [remaining allowance table](#codex-allowance-reporting) whenever readings are available.
+
+Automatically send a final engineering report in chat for every supervised
+development session. Include early stops, blockers and interruptions whenever
+reporting remains possible. Do not wait for a request or resume work to
+complete the report. Record the finish instant and available allowances
+once at session end. Never estimate missing values.
+
+**Lead with a compact summary** covering the following where known.
+
+- Project and completion status, count of independently accepted assignments
+  and number of local commits made this session. Count each assignment once.
+- Actual start and finish timestamps with zone and both dates across midnight.
+  Show total elapsed wall time as HH:MM:SS from the two instants.
+- Separately show aggregate Qwen execution time. Sum `qwen_s` once per
+  attempt in this session from its private `pass-*.json`, including corrections.
+  These timings cover worker supervision. Exclude separate checks and
+  avoid double counting status records. Label partial totals or omit them.
+- For each observed window, show start and end remaining allowance and
+  percentage-point consumption. Apply the same precision, reset labels
+  and account-wide caveat as in the detailed allowance report.
+- Working tree state and outstanding work.
+
+Then briefly cover completed changes, validation and its limits, unresolved
+issues, the Git checkpoint (branch and HEAD) and remaining work. Distinguish
+Qwen's claims from observed checks and independent acceptance. Include the
+[allowance table and reset details](#codex-allowance-reporting) when available.
+Evaluate Handoff, worker efficiency, correction metrics or supervisor
+performance only on request.
 
 ## License
 

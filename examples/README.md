@@ -27,7 +27,7 @@ ruff --version
 
 ## Same checks for everyone
 
-Run `make help` then `make` (build), `make fmt-check`, `make lint`,
+Use GNU Make for these examples. Run `make help` then `make` (build), `make fmt-check`, `make lint`,
 `make test` and `make qa`. Repeat full QA in CI and check `git status --short`.
 `make qa-fast` checks style and lint. `make fmt` deliberately rewrites
 source and belongs to the developer. Never grant it as a general check.
@@ -45,8 +45,8 @@ These are consumer decisions. The supervisor needs no language plugins.
 
 ## Profile recipes
 
-Follow the tutorial's private profile generator for **each** checkout using
-a different profile name, current assessment and appropriate files.
+Adapt the tutorial's private profile generator for each checkout. Use a
+unique name, current assessment, approved model and project-specific guidance.
 Use `greeting.py` and `test_greeting.py` for Python, `greeting.go` and
 `greeting_test.go` for Go. The following fields work for either Makefile
 when `/usr/bin/make` is the approved program. Add the verified identity
@@ -83,7 +83,7 @@ follow the last part per invocation. A repair repeats them and an earlier failur
 
 For a separate copy of just the two Python files, omit the Makefile
 before the initial commit. Assess again. To have Qwen run the checks, add
-`"verification": "Run ruff check . and python3 -B -m unittest discover. Report both outcomes."`
+`"verification": "Run ruff format --check ., ruff check . and python3 -B -m unittest discover. Report each outcome."`
 to that private profile after verifying both tools.
 
 For a supervisor-only alternative, omit the text and use these fields

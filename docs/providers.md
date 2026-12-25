@@ -1,7 +1,8 @@
 # Choose a Qwen Code backend
 
-Qwen Code is the tool-using client on your machine. The model runs wherever
-its configured provider runs. Install a trusted release and check
+Qwen Code runs on your machine. The model runs wherever its configured
+provider runs. Already set up? [Check the effective route](#check-the-effective-route)
+and keep your working configuration. Otherwise install a trusted client and check
 `qwen --version` and `qwen --help`. Disposable compatibility work uses
 0.30.6. Verify newer versions separately. For example, with a supported
 Node.js and npm installation using a user-owned prefix, follow the
@@ -37,7 +38,7 @@ unauthenticated listener to other machines. The following illustrates
 a Qwen Code settings object for a server ignoring the dummy key.
 Use a disposable native configuration first. Never overwrite an existing
 login or copy a complete policy into another home without review.
-See [migration](configuration.md#native-permissions-and-migration).
+See [native permissions](configuration.md#native-permissions-and-migration).
 
 ```json
 {
@@ -71,8 +72,8 @@ regional key. Check streaming and tools for that model. In a separate reviewed n
 1. Replace **both** URLs with the verified provider base URL. Check the
    domain before entering a key. Replace both model identifiers and the
    display name. Select that same ID in your trusted profile.
-2. Replace the dummy value of `env.OPENAI_API_KEY` using a private editor.
-   Use a scoped revocable credential. Never send a real key to the sample
+2. Remove the dummy `env` block. Supply `OPENAI_API_KEY` privately through
+   the approved client environment. Use a scoped revocable credential. Never send a real key to the sample
    local endpoint, put it on the command line or commit it.
 3. Confirm pricing, data-use and residency terms and permission to send
    source, prompts, validation output and other tool results externally.

@@ -6,7 +6,7 @@ persisted checkout credentials. Its checkout is writable. Branch pushes
 and pull requests can each trigger Actions. The table below covers GitLab.
 Neither workflow needs inference. GitLab uses a Python 3.12 base and
 GitHub uses Ubuntu 24.04's system Python. Neither exercises Python 3.10.
-Run the [minimum-version checks](release.md#candidate-checklist) separately on Linux.
+Run the [minimum-version checks](release.md#release-checklist) separately on Linux.
 
 ## Ordinary pushes
 
@@ -59,9 +59,9 @@ in its script. Use the recovery procedure below.
    Permission, TLS, network, malformed evidence
    and digest errors stop trusted publication.
 2. The [serialized publisher](../.gitlab/qa-builder.yml) uses only the
-   allowlisted context. Kaniko verifies installed tools before pushing a
-   candidate with a unique key, pipeline and job tag. Concurrent cold runs
-   can produce separate candidates. Matching approval skips the build.
+   allowlisted context. Kaniko verifies installed tools before pushing an
+   image tagged with the key, pipeline and job IDs. Concurrent cold runs
+   can produce separate images. Matching approval skips the build.
 3. The selector checks manifest bytes against the digest and generates a
    [child pipeline](https://docs.gitlab.com/ci/pipelines/downstream_pipelines/#dynamic-child-pipelines)
    with a literal immutable reference and the parent comparison SHA. The
@@ -81,7 +81,7 @@ make qa
 ```
 
 The pipeline has no source write authority. Automatic publication and
-candidate testing need no manual image build. Promotion of a new digest
+image testing need no manual image build. Promotion of a new digest
 requires a reviewed source change. Until promotion, divergent inputs stay
 on maintenance or bootstrap. A refresh with identical inputs leaves the old
 pin active until promotion. Keep both images reachable. If the patch no
@@ -120,10 +120,8 @@ runner can pull the project image and the public builder and Python base.
 Use native AMD64 for the reviewed pin and maintenance. Local ARM64 has a
 different key. Do not transfer a local digest to CI.
 
-The pinned [Kaniko debug builder](https://docs.gitlab.com/ci/docker/using_kaniko/)
-runs without a Docker daemon, host socket or privileged mode. The local
-[rootless BuildKit probe](https://docs.gitlab.com/ci/docker/using_buildkit/#buildkit-rootless)
-failed creating a namespace with Docker's default security settings. The builder
+The pinned [Kaniko builder](https://github.com/osscontainertools/kaniko)
+runs without a Docker daemon, host socket or privileged mode. It
 uses a temporary private Docker authentication file under its excluded directory,
 a sanitized environment and no project build arguments. Never add credentials
 to the Dockerfile. Runner jobs must be ephemeral and isolated.
@@ -184,7 +182,7 @@ The builder classifies failures from private output on a best-effort basis.
 ## Refresh, rollback and diagnostics
 
 - Run a web pipeline on the protected default branch with
-  `QA_IMAGE_ACTION=refresh` to force a fresh candidate. For regular security
+  `QA_IMAGE_ACTION=refresh` to force a fresh image build. For regular security
   updates, schedule that same variable and branch with a trusted schedule owner.
   Review and update pinned base, builder and wheel versions in source.
   A refresh alone cannot change those pins.

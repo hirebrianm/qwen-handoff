@@ -1,6 +1,6 @@
 # CLI reference
 
-Version 0.1.0-rc.6. Run every entry point with `python3 -I -B` and an absolute
+Version 0.1.0. Run every entry point with `python3 -I -B` and an absolute
 path so no bytecode is created in the tree. The runner is
 `skill/scripts/run.py`. The helpers are `install.py` at the repository root
 and `skill/scripts/config.py`, `assess.py` and `doctor.py` next to the
@@ -17,8 +17,8 @@ on PATH and temporary certificates. They require no network connection.
 python3 -I -B /absolute/path/to/skill/scripts/run.py BRIEF.md [options]
 ```
 
-The runner reads each nonempty assignment file, changes to the canonical Git
-root and locks the checkout for the batch. An existing HEAD is required. The
+The runner reads each nonempty assignment file, locks the checkout
+and runs from the canonical Git root for the batch. An existing HEAD is required. The
 runner never creates branches, commits or publishes. Stdout carries the
 published batch events. Pass `--help` to inspect options without launching a
 worker.
@@ -67,6 +67,9 @@ before dispatch. Passing a target as `--limit` would interrupt the active batch.
 
 ### Selection rules
 
+- Quote each CLI check as a single string, for example `--check 'make lint'`.
+  The runner splits arguments with `shlex` and resolves bare programs on
+  PATH. It provides no shell expansion. Profile lists use absolute programs.
 - A model is required. An explicit `--model` wins over the profile and then
   the `user.json` default. Without a profile, pass `--model` on the CLI.
 - A profile owns launcher and validation commands. Omit CLI checks and
@@ -81,9 +84,11 @@ before dispatch. Passing a target as `--limit` would interrupt the active batch.
   in either command list takes priority for Qwen on every development
   attempt. It never adds a supervisor rerun during development.
   Other entries schedule separate checks. See [validation](validation.md).
-- `--inspect-first` is a single unverified pass. `--investigate` requests
-  findings with no automatic validation. To run explicitly approved checks
-  add `--validate-investigation`. Neither option restricts Qwen's tools.
+- `--inspect-first` and `--investigate` are mutually exclusive, single-brief
+  modes. Inspection defers formatting and verification. Investigation
+  requests findings. To run supervisor checks during investigation, supply
+  both `--validate-investigation` and a nonempty approved command list.
+  Neither mode restricts Qwen's tools.
   Review changes and require fresh developer QA for implementation work.
 - Use trusted external executables. Keep `0 < warn < idle` and positive
   limits. [Review migration](configuration.md#native-permissions-and-migration)
@@ -111,11 +116,9 @@ before dispatch. Passing a target as `--limit` would interrupt the active batch.
   `Permission blocked: TOOL`. The outcome is then `interrupted` and
   `worker_status` can be absent. If `audit_incomplete` is true, retained changes are
   unknown. Inspect the checkout directly.
-- Final `qa_evidence` is `checks_only` for supervisor checks or `none`
-  without them. Neither confirms worker execution. `tool_requests`
-  counts main tool requests, including calls that might never execute.
-  Retire integrations using `command_only`, `developer_command_succeeded`,
-  `developer_qa_*`, `permission_during_qa`, `qa_passed` or `passed`.
+- On `review`, `qa_evidence` is `checks_only` for supervisor checks or `none`
+  without them. Neither confirms worker QA. `tool_requests` counts main
+  requests, including calls that might never execute.
 - Combining `structured_output` with another tool in the same main turn
   interrupts the handoff, even across assistant messages within the
   streamed turn. No extra checks, automatic repair
@@ -135,24 +138,24 @@ before dispatch. Passing a target as `--limit` would interrupt the active batch.
   logs and assignment records. Create an empty `STOP` file in the batch
   directory to request a stop. Confirm termination before resuming.
 
-With `--item`, each phase emits a `progress` event. Status and events include
+With `--item`, worker and check phases emit `progress` events. Status and events include
 `progress_line` with the host's local timestamp and zone. The branch describes the verified launch identity,
 or `detached-` plus the short commit. A branch change stops the batch.
 The host supplies the number, optional total and optional activity label.
-The runner appends the phase. Hosts can [group events for chat](../skill/SKILL.md#report-useful-progress).
+The runner appends the phase to the label. Hosts can [group events for chat](../skill/SKILL.md#report-useful-progress).
 A finished worker still requires independent
 acceptance. A stopped worker needs review of its reason and retained edits.
 
-The Codex host includes a [remaining allowance table](../skill/SKILL.md#codex-allowance-reporting)
-in its final session report whenever readings are available. The CLI neither collects nor logs them.
+Codex automatically sends a [session report](../skill/SKILL.md#finish-the-session)
+when supervision ends, including on interruption when possible. A batch
+can be just part of a session. Each `pass-*.json` records attempt
+`duration_s` including supervisor checks and, when available, `qwen_s`
+for worker supervision. Batch `elapsed_s` starts after preflight. Only
+the host observes session boundaries and available Codex allowances.
 
-Live punctuation repetition reports `repetitive_generation`. Preserve edits
-and reassess. Remove the retired `--verified-output-limit` from old commands.
-Qwen Code manages retries. The runner no longer reports retry stops or reads
-session files for API timings, context peaks or retry evidence. It retains
-worker timings and available result token and turn counts. See
-[safeguards](safeguards.md) for thresholds and [diagnostics](diagnostics.md)
-for client and recovery details.
+Live punctuation repetition reports `repetitive_generation`. Qwen Code
+manages retries. See [safeguards](safeguards.md) for thresholds and
+[diagnostics](diagnostics.md) for recovery.
 
 ## install.py
 
@@ -177,7 +180,7 @@ python3 -I -B /absolute/path/to/skill/scripts/config.py --init [--apply]
 
 Prepares `~/.config/qwen-handoff/` outside any checkout. Preview is the
 default and refuses unsafe existing state. `--apply` creates only the missing
-pieces and never overwrites existing settings. No other flags are accepted.
+pieces and never overwrites existing settings. Use `--help` for usage.
 See [configuration](configuration.md).
 
 ## assess.py
@@ -187,7 +190,7 @@ python3 -I -B /absolute/path/to/skill/scripts/assess.py [/absolute/path/to/proje
 ```
 
 Prints a read-only report with the canonical identity, bounded indicators,
-untrusted suggestions and risks. The directory defaults to the current
+untrusted suggestions and risks. It takes only a directory argument and defaults to the current
 working directory. Run it from outside the checkout. See
 [onboarding](onboarding.md).
 
@@ -220,7 +223,7 @@ exit nonzero. A profile owns its launcher, so omit `--launcher` with
 | `private routing retired` | Stop and verify the native account, endpoint, hooks and access before [migration](configuration.md#native-permissions-and-migration) |
 | `inspection must be a single part without execution` | `--inspect-first` takes no `--next`, `--check` or `--final-check` |
 | `validation executable not found` | Resolve the tool to a trusted absolute path outside the checkout |
-| Project version rejected | Reassess native access and separate write steps from validation |
+| Project version rejected | Review native access and use a v2 project profile with the assessed identity |
 | `PATH must exclude the checkout and its subdirectories` | Use trusted external tools, including virtual environments outside the checkout |
 | `qwen launcher not found on PATH` | Install a compatible client or pass `--launcher`. PATH entries must be absolute |
 | `qwen-project is unavailable` | Legacy mode needs the external wrapper on PATH |

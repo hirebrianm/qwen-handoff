@@ -38,7 +38,7 @@ operator verification. Never signal a stale PID from an old status file.
 
 | Event | Default trigger and action |
 | --- | --- |
-| `quiet` | 600 seconds without progress. Inspect status and a short log tail |
+| `quiet` | 600 seconds without progress. Inspect private status and the last useful event |
 | `long_turn` | Three warning intervals, normally 1,800 seconds since turn activity while still streaming. Assess useful progress |
 | Inactivity | 1,200 seconds without progress. Stop and preserve edits |
 | `long_batch` | 7,200 seconds since batch start. Assess health once, continue if healthy |
@@ -70,8 +70,8 @@ Status is refreshed periodically. A host wait yield does not end the batch.
   the worker. Text output, replayed messages, tool arguments and child sessions
   do not qualify. The guard records counts only.
 
-Qwen Code manages internal retries. Handoff no longer reads client session
-files or stops for inferred reasoning-only or output-limit retries.
+Qwen Code manages internal retries. Handoff does not read client session
+files or try to infer when retries are exhausted.
 A long silent wait can still hit the idle limit. Repeated streaming can
 consume time and provider charges until the deadline. Choose a suitable
 `--limit` for unattended work and carry the remaining session budget

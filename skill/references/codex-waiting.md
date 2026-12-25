@@ -17,6 +17,8 @@ affect timing. A runner cannot reopen a closed conversation.
 ## Schedule the next assignment
 
 Distinguish a target for ending dispatch from a hard stop on work.
+For an agreed plan, “continue development until” sets a dispatch target
+unless the operator specifies a hard limit. State the interpretation.
 Treat “stop by” as binding. Clarify ambiguous timing before relying on
 permission to continue past a stated time.
 
@@ -43,8 +45,8 @@ that default and override the client setting via `--max-wall-time`.
 Keep any stricter native limit. Native retries, parts, checks and corrections all consume
 that time. A new launch starts a new batch, so preserve the session cutoff.
 
-Resolve the requested date and zone with the user, including which day
-after midnight. Confirm the resolved target or deadline with date, zone and offset.
+Resolve the requested date and zone from operator context, including the
+day after midnight. State the resolved target or deadline with date, zone and offset.
 Clarify skipped or repeated hours. Use the host-side standard-library
 [budget helper](../scripts/budget.py) in a persistent host calculation.
 It needs system IANA zone data. A missing zone requires clarification or
@@ -76,6 +78,8 @@ a verified explicit UTC offset. Never guess an offset.
    outside the project with actual time and zone, cutoff, branch, HEAD,
    checkout identity, scope, accepted items, unit, current item and attempt,
    unresolved edits, evidence paths, blockers and the next safe step.
+   Send the [final engineering report](../SKILL.md#finish-the-session)
+   even after an early stop if the host can still report.
 4. Require explicit new authority before resuming. Recheck checkout,
    branch, HEAD, live processes, scope and evidence. Keep item numbers,
    invalidate stale QA and use a newly authorized cutoff. The helper's

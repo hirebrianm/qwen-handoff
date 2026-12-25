@@ -34,6 +34,18 @@ existing file and creating one can require different permissions. Confirm
 the cause before retrying. Preserve explicit denials and obtain approval
 for any permission change.
 
+## Host cannot create private batch storage
+
+Doctor checks existing paths without testing future writes. If launch fails
+while creating the private batch directory, check the reported path,
+ownership, free space and the host sandbox's write access to
+[`artifact_root`](configuration.md). A host restriction can occur before
+Qwen starts. Confirm that no worker is active and no partial work needs
+recovery. If the sandbox was the cause, use the host's approved execution
+or access request for that same launch, checkout and private storage.
+Preserve permissions and never move records into the project to bypass
+the restriction. A native Qwen refusal follows the separate procedure below.
+
 ## Permission reports
 
 Qwen decides access. The runner reports the first recognized refusal per
@@ -121,17 +133,7 @@ against an independent backup. Git cannot recover uncommitted changes
 it never recorded. Avoid automatic resets. Repeat validation after
 corrections. See [safeguards](safeguards.md).
 
-## Historical RC3 evidence
-
-Keep any RC3 batch directories private and unchanged. For an old journal
-use the matching retained RC3 scripts or extract the verified RC3 archive
-privately and set `RC3` to its `skill` directory. Use the original checkout
-and branch. From the checkout root preview the exact recorded file.
-
-```sh
-python3 -I -B "$RC3/scripts/edits.py" "$BATCH" "$FILE"
-```
-
-Only after comparing the preview, current work and a separate backup
-may the owner explicitly authorize the same RC3 command with `--apply`.
-Stop on conflicts. The current runner neither consumes nor updates RC3 journals.
+For older edit journals, retain the original evidence and use only the
+matching verified recovery tool to preview changes. Compare against an
+independent backup before authorizing restoration. The current runner
+does not read or update those journals.

@@ -1,6 +1,6 @@
 # Onboarding an unfamiliar project
 
-Onboarding starts with a passive, read-only assessment. Use a trusted Python and Git on a trusted
+Onboarding starts with a passive, read-only assessment. Use trusted Python and Git executables on an
 absolute PATH. Run the assessment from outside the checkout.
 
 ```sh
@@ -9,12 +9,9 @@ python3 -I -B /path/to/skill/scripts/assess.py "/path/to/project"
 
 If omitted, the directory defaults to the current working directory. The report includes the following fields.
 
-- `profile` holds just project version 2 and the identity. The same `identity` field provides the canonical
-  checkout identity exactly as
-  `checkout.identify` computes it (root, per-worktree and common Git
-  directories, plus device and inode numbers for the root and Git
-  directory). The profile proposal is **identity-only**. It never contains
-  commands, guidance or any executable approval.
+- The version 1 report includes a version 2 project `profile` with only
+  the version and checkout `identity`. It pins the root and Git directories
+  as described in [configuration](configuration.md). It grants no approvals.
 - `indicators` contains bounded root-level observations. `manifests` is a flat
   inventory of root manifest file names, reported alongside guidance files,
   formatting configuration, test directories, CI including `.github/workflows`
@@ -85,74 +82,21 @@ agents can then repeat the same build during onboarding, development,
 QA builds, CI and independent review. Keep setup explicit and separate.
 Use ignored or external paths for build output and caches. Give each failed
 check a nonzero exit and a short diagnostic naming the failing input.
-For a small Python consumer, one possible reviewed Makefile is below.
-
-```makefile
-.DEFAULT_GOAL := build
-.PHONY: help build qa-fast qa
-help:
-	@echo 'build  qa-fast  qa'
-build:
-	python3 -I -B -c 'import pathlib; p=pathlib.Path("app.py"); compile(p.read_bytes(), str(p), "exec")'
-qa-fast: build
-	ruff check --no-cache app.py tests
-qa: qa-fast
-	python3 -B -m unittest discover -s tests
-```
-
-For GNU Make, you can add the [parse-time guard](validation.md) to reject unsafe modes for explicit QA.
-The [runnable examples](../examples/README.md) add formatting checks
-and separate fix targets. Run tools in an external environment on PATH.
-Use the verified identity and model as in the Python profile below.
-For supervised implementation, require Qwen to run full QA after every
-part, including the last. Substitute the verified absolute Make path.
-
-```json
-{
-  "verification": "Run /usr/bin/make qa at the checkout root after your last change.",
-  "protect": ["Makefile"],
-  "checks": [],
-  "final_checks": []
-}
-```
-
-Text alone cannot discover Make inputs. Protect literal includes too. If QA delegates to a
-script such as `ci/check`, add that path to the same `protect` array. Include any ignored inputs that determine acceptance.
-See [validation integrity](validation.md).
-
-Use `final_checks` only for extra commands that should run at the end
-of **each invocation**. A repair repeats them and an earlier failure can skip them.
-For a multi-item session ask Codex to run final
-QA and build once after the last item. Put optional fast feedback in the
-brief. See [validation alternatives](validation.md#fast-feedback-and-write-boundaries).
-
-Without Make, use equivalent developer instructions. For a supervisor-only
-plan instead, approve argument lists such as these.
-Replace the examples with actual project commands. Protect additional
-scripts and configuration explicitly.
-
-```json
-{
-  "checks": [
-    ["/example/bin/python3", "-I", "-B", "-c", "import pathlib; p=pathlib.Path('app.py'); compile(p.read_bytes(), str(p), 'exec')"],
-    ["/example/bin/ruff", "check", "--no-cache", "app.py", "tests"]
-  ],
-  "final_checks": [["/example/bin/python3", "-B", "-m", "unittest", "discover", "-s", "tests"]]
-}
-```
+The [Python and Go examples](../examples/README.md) include formatting,
+lint, tests and optional [GNU Make safeguards](validation.md#optional-project-safeguards).
+Use the example profile fields with your assessed identity and approved
+tool paths. Explicitly protect Makefiles, includes and scripts that determine
+acceptance. Text alone does not discover these dependencies.
 
 ### Project guidance and commands
 
-Use verification for the formatter command and when to run it.
-A Go project is onboarded exactly like any other project. Record the verified
-identity, read the project's own guidance (the `AGENTS.md`, `CLAUDE.md`,
-`GEMINI.md`, `QWEN.md` or `README.md` files the assessment reports) and approve concrete
-commands explicitly. For example, approve `["/example/bin/make", "qa"]`
-for complete QA and suggest `go test ./...` in the brief for feedback. Listing it
-as an additional profile check schedules a separate supervisor run. Ensure you
-have verified those executables and their transitive dependencies yourself.
-Nothing in the assessment authorizes either command, and the report never groups
-a checkout by language.
+Use user guidance for shared practices and project guidance for local
+conventions. Both reach every mode. Put development checks in
+`verification` or, without a profile, directly in the assignment.
+Keep any quick feedback distinct from full QA. For a session-wide final
+check, ask Codex to run the approved QA and build once after all items.
+A profile's `final_checks` apply to each invocation. See
+[verification ownership](validation.md#attempts-and-extra-commands).
 
 ### Python example (`example-python.json`)
 

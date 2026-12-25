@@ -16,8 +16,7 @@ unsafe permissions and invalid settings, then lists what it would create.
 `--apply` creates only the missing pieces, with directories at 0700 and a minimal
 `user.json` containing `{"version": 1}` at 0600, created exclusively and
 never overwritten. Valid existing user settings keep their exact bytes. The
-command accepts no other flags, never adopts projects and never reads the
-current directory.
+command never adopts projects or reads settings from the current directory.
 
 Optional `user.json` supplies defaults including `model`, `launcher` and
 `artifact_root`. A selected `projects/NAME.json` overrides those values.
@@ -125,49 +124,25 @@ See [validation](validation.md) for ownership and review.
 
 ## Native permissions and migration
 
-Remove `--verified-output-limit` from launchers and saved commands.
-Qwen Code manages retries. The default four-hour batch deadline leaves
-the client time limit intact. If specifying `--limit`, confirm the launcher
-accepts `--max-wall-time` and preserve any stricter native budget.
+For an existing setup, stop workers and preserve the installation, profiles,
+native configuration and launcher before changing anything. See
+[maintenance](installation.md#upgrade-rollback-and-removal). The installer
+does not migrate profiles.
 
-**Do not simply remove a rejected setting.** The old private path copied
-only part of the native configuration. It could miss a deny rule or a
-blocking hook. Switching to native discovery can also enable previously
-excluded global hooks, `QWEN.md` instructions, tools and credentials or
-select a different account, model or provider.
-
-1. Pause workers. Back up the physical installation, registration, matching
-   installer, both configuration layers, provider files and valuable edits
-   in owner-only storage. Rehearse [maintenance](installation.md#from-rc5-to-rc6)
-   on disposable copies. Preview before applying. Keep the original setup
-   usable until you approve the replacement.
-2. Inventory user defaults, **each** project profile, scripts, prompts and
-   launcher environment privately. Any `client_settings` key (even null or
-   empty), `--client-settings` (even empty), `--isolate-client` or enabled
-   `isolate_client` stops dispatch. Boolean false by itself is harmless.
-   No override can hide a retired route within a selected profile. Do not
-   drop the profile to get past a refusal.
-3. Select an operator-managed [native configuration](providers.md).
-   From the intended root compare the actual executable, endpoint, account,
-   model and data permissions using non-sensitive input and private provider
-   logs or account controls. Do not print tokens or send project data to
-   probe a route. Check system and project settings, trust, hooks, native
-   instructions, environment files and headless approvals.
-4. Prepare separate reviewed v1 user and v2 project copies without retired
-   routes. Remove obsolete language, grant, formatter and QA server fields.
-   Move formatting, lint and QA from general guidance to
-   [verification](#validation-compatibility). Reassess the actual checkout identity if it moved.
-   A prior temporary checkout needs its own identity.
-5. In a disposable account run doctor and compare direct and supervised
-   behavior with the same root and native configuration. Check allowed
-   reads, writes and shell commands, a deliberate denial and a blocking
-   hook by their effects. Stop on unexpected access, missing controls or
-   route differences. A matching mode label is insufficient. Rehearse a
-   failing check, correction and fresh full QA.
-6. Require operator approval before switching. To revert, stop workers,
-   preview and apply rollback with the new installer, verify the restored
-   payload and restore the matching profiles, native environment and
-   registration. Do not mix active versions.
+- If a private route is rejected, check **both** configuration layers
+  and the launcher. Any `client_settings` key, even empty, or an
+  `isolate_client` value other than boolean false is rejected. Do not
+  bypass this check by dropping a profile or changing accounts.
+- Review the intended [native configuration](providers.md), including
+  effective account, endpoint, model, instructions, hooks, tools and
+  permissions. A change in discovery can alter all of them.
+- After approval, prepare compatible user v1 and project v2 copies using
+  only documented fields. Reassess moved checkouts. Keep old profiles
+  for rollback. Review shell access and move any formatter or QA directions
+  into [verification](#validation-compatibility).
+- Check the launcher against [current options](cli.md#options). Run doctor
+  and verify native behavior in a disposable project before switching.
+  A mode label cannot establish actual access. Stop on unexpected behavior.
 
 ## Client environment
 
@@ -198,21 +173,21 @@ or a choice in another interactive session may have no effect on the
 launched executable. Inspect `client_mode` in status when the client supplies
 it. A permissive mode can allow edits and commands without confirmation.
 
-RC5 selected default mode for development and plan mode for analysis.
-RC6 retires `--read-only` and `--validate-read-only`. Old invocations fail
-before launch. Use `--investigate` to request findings. If write prevention
+Use `--investigate` to request findings. If write prevention
 is essential, arrange it in Qwen Code or the operating system first.
 Use `--validate-investigation` for explicitly approved investigation checks.
 Update old prompts and local guidance before starting a worker.
 
-Check the exact native command in a disposable project using the same
+With separate approval, check the exact native command in a disposable project using the same
 launcher and configuration. If a tool is disabled or a command is denied,
 stop and review the client settings with the operator. Handoff never
 adds rules to make a command succeed.
 
 ## Where to put recurring decisions
 
-Use user guidance for recurring engineering habits, project guidance for
-conventions, verification for development checks and the brief for the current behavior and
-acceptance cases. Reference exact facts in a correction. Keep operator
-progress preferences in Codex instructions. See the [prompt cookbook](prompts.md).
+Use user guidance for shared habits, project guidance for conventions,
+verification for development checks and the brief for acceptance cases.
+Reference verified facts in a correction. Keep progress, audio and
+quiet-hours preferences in private host instructions. Audio defaults to
+off. Quiet hours suppress audio only, without delaying reports or queuing
+sounds. See the [prompt cookbook](prompts.md).

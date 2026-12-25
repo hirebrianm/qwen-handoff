@@ -1,24 +1,24 @@
 # Your first supervised change
 
-Follow [source verification](installation.md#verify-the-source) for the project tar.
-Alternatively clone the public mirror at
-[hirebrianm/qwen-handoff](https://github.com/hirebrianm/qwen-handoff)
-and verify the commit. Change into the directory containing `install.py`.
+Follow [source verification](installation.md#verify-the-source) and
+change into the verified directory containing `install.py`.
 Use a fresh account or disposable environment and one shell. You run setup
 and authorize the scope. Codex can run the
-supervisor commands in steps 8, 9 and 11 on your behalf. Review native permissions for the project
-before delegation. Run each assignment once. Stop at unexpected errors.
+supervisor commands in steps 8, 9 and 11 on your behalf. Review native
+permissions before delegation. Run each assignment once and stop at
+unexpected errors. Steps 8–11 require separate authorization for inference.
 
 ## 1. Check prerequisites
 
 Use Python 3.11+ on Linux or 3.13+ on macOS for this exercise.
-You also need Git, Make, Codex and a compatible Qwen Code installation.
+You also need Git, GNU Make, Codex and a compatible Qwen Code installation.
 Check the [platform requirements](installation.md). From the source root
 start with new paths. Keep tool directories outside the project.
 
 ```sh
 umask 077
 SOURCE=$(pwd -P)
+test ! -e "$HOME/.venvs/greeting-qa" && test ! -L "$HOME/.venvs/greeting-qa" || exit 1
 python3 --version
 git --version
 make --version
@@ -30,17 +30,11 @@ ruff --version
 
 ## 2. Install privately
 
-Run the preview first and check the destination. Only `--apply` makes
-changes. Use an unused, real private parent. Leave existing shared skills directories
-alone. See [maintenance](installation.md) if the name is already in use.
+Follow [Install privately](installation.md#install-privately) in this
+same shell through the payload comparison. Keep `DEST` and set the
+scripts path for the remaining steps.
 
 ```sh
-mkdir -m 700 "$HOME/handoff-tools"
-DEST="$HOME/handoff-tools/qwen-handoff"
-python3 -I -B install.py --version
-python3 -I -B install.py install --dest "$DEST"
-python3 -I -B install.py install --dest "$DEST" --apply
-python3 -I -B install.py status --dest "$DEST"
 S="$DEST/scripts"
 ```
 
@@ -53,8 +47,8 @@ Initialize the external configuration first. This tutorial assumes a
 fresh account. Stop if the files already contain your own configuration.
 
 ```sh
-cd "$HOME"
-CFG="$HOME/.config/qwen-handoff"
+cd -P "$HOME"
+CFG="$(pwd -P)/.config/qwen-handoff"
 python3 -I -B "$S/config.py" --init
 python3 -I -B "$S/config.py" --init --apply
 command -v qwen
@@ -86,23 +80,10 @@ PY
 
 ## 4. Verify discovery
 
-Check for a previous registration first. If none exists, create one
-[Codex user skill link](https://developers.openai.com/codex/skills/).
-Use a trusted user-owned discovery directory. Avoid duplicate registrations
-including older `~/.codex/skills` entries. Skip linking when installing
-directly under an already private supported skills directory.
-
-```sh
-mkdir -p "$HOME/.agents/skills"
-LINK="$HOME/.agents/skills/qwen-handoff"
-test ! -e "$LINK" && test ! -L "$LINK" && ln -s "$DEST" "$LINK"
-cmp "$LINK/SKILL.md" "$DEST/SKILL.md"
-```
-
-Open a new Codex conversation, restarting the app if needed. Ask
-“Locate $qwen-handoff, confirm one installation and show its VERSION.
-Do not run a worker.” Verify the resolved location. Start Codex with
-the same trusted tools on PATH and access to private state and the endpoint.
+Follow [private installation and discovery](installation.md#private-installation-and-discovery)
+using the same `DEST`. Confirm one enabled skill with the expected version.
+Start Codex with the same trusted tools on PATH and access to private
+state and the intended endpoint.
 
 ## 5. Prepare and assess the example
 
@@ -111,7 +92,8 @@ project a local Git identity for the initial commit only.
 
 ```sh
 PROJECT="$HOME/greeting-lab"
-mkdir "$PROJECT" && cp -R "$SOURCE/examples/python/." "$PROJECT/"
+mkdir "$PROJECT" || exit 1
+cp -R "$SOURCE/examples/python/." "$PROJECT/"
 git -C "$PROJECT" init
 git -C "$PROJECT" add Makefile greeting.py test_greeting.py
 git -C "$PROJECT" -c user.name=Example -c user.email=demo@example.invalid commit -m "Initial example"
@@ -177,12 +159,11 @@ Use a disposable checkout for this exercise.
 
 ```sh
 printf '%s\n' 'Read greeting.py once. Explain greet("Sam") without editing.' > "$CFG/read.md"
-python3 -I -B "$S/run.py" "$CFG/read.md" --profile lab --investigate --unit inspect --item 1 --total 2 --limit 180
+python3 -I -B "$S/run.py" "$CFG/read.md" --profile lab --investigate --unit inspect --item 1 --total 2
 ```
 
-Expect `review` with no QA claim. Confirm the
-answer against the function and check `git status --short`. Stop on any
-unexpected tool. Omit search entirely for this exercise.
+Expect `review` with no QA claim. Check the answer against the function
+and inspect `git status --short`. Stop on unexpected edits or refusals.
 
 ## 9. Write the regression first
 
@@ -190,7 +171,7 @@ Authorize only the test edit. The new test should fail.
 This is a scope instruction. The worker must still attempt full QA.
 These [runner options](cli.md#options) name one behavior (`--unit`),
 keep its item and total through correction, disable automatic repairs for
-the failing exercise and bound each launch in seconds. A new
+the failing exercise and use the default batch deadline. A new
 `--kind correction` pass gets fresh context. The operator must carry forward any
 overall deadline.
 
@@ -198,7 +179,7 @@ overall deadline.
 printf '%s\n' 'Edit only test_greeting.py. Change only Hello to Welcome. Leave the test failing and report blocked if a source edit would be required.' > "$CFG/test.md"
 rc=0
 python3 -I -B "$S/run.py" "$CFG/test.md" --profile lab --unit greeting --item 2 --total 2 \
-  --repairs 0 --limit 240 || rc=$?
+  --repairs 0 || rc=$?
 printf 'Expected exit 1 for a blocked test. Received %s\n' "$rc"
 ```
 
@@ -215,9 +196,9 @@ test and unchanged implementation. Investigate any unrelated failure.
 
 ```sh
 printf '%s\n' 'Test now expects Welcome, Sam! Actual result is Hello, Sam! Preserve the test.' > "$CFG/facts.md"
-printf '%s\n' 'In greeting.py change only Hello to Welcome with native edit. Do not add lines.' > "$CFG/fix.md"
+printf '%s\n' 'In greeting.py change only Hello to Welcome using native tools. Preserve punctuation and the final newline.' > "$CFG/fix.md"
 python3 -I -B "$S/run.py" "$CFG/fix.md" --profile lab --unit greeting --item 2 --total 2 \
-  --kind correction --context-file "$CFG/facts.md" --limit 240
+  --kind correction --context-file "$CFG/facts.md"
 ```
 
 ## 12. Check the evidence

@@ -54,6 +54,11 @@ semantic correctness or substitute for backups.
 
 ## Cost and speed
 
+**When do I get a report?** Codex sends an [engineering report](../skill/SKILL.md#finish-the-session)
+automatically at session end, including early stops while the host can
+respond. Elapsed time includes planning and review. Qwen time sums recorded
+worker attempts. Detailed evaluation of Handoff is opt-in.
+
 **How do I read the Codex allowance report?** The [skill](../skill/SKILL.md#codex-allowance-reporting)
 shows remaining allowance for each window with a reading at session start
 or finish. With no readings, it omits the section. For example, if the host
@@ -83,8 +88,7 @@ output throughput. Local contention, hosted latency, repeated discovery,
 large tool results and slow validations all add time. Check context usage
 and compactions. Give a fresh correction a short list of verified facts,
 exact gaps, symbols and regression cases. Avoid replaying transcripts.
-Keep required checks. Count first delivery, passing QA and independent
-acceptance separately. An early delivery can pass tests and still need
+Keep required checks. An early delivery can pass tests and still need
 a correction to preserve a comment or handle an overlooked case.
 
 For a blocked assignment see [diagnostics](diagnostics.md).
