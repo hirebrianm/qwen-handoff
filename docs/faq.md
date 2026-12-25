@@ -55,12 +55,20 @@ semantic correctness or substitute for backups.
 ## Cost and speed
 
 **How do I read the Codex allowance report?** The [skill](../skill/SKILL.md#codex-allowance-reporting)
-uses only windows the host exposes at session start or finish. With no
-readings, the report omits the section. For example, a drop from 82% to
-75% remaining in one window shows a 7 percentage-point change at the
-displayed precision. Other account activity may contribute. Two readings
-of 75% can hide a small change. A single reading or a reset prevents a
-comparison for that window alone.
+shows remaining allowance for each window with a reading at session start
+or finish. With no readings, it omits the section. For example, if the host
+shows 79% used at the start and 80% used at the end, the final report shows
+the following table.
+
+| Window | Start remaining | End remaining | Consumption |
+| --- | --- | --- | --- |
+| Weekly | 21% | 20% | 1 percentage point |
+
+Concurrent activity on the account may contribute. Known next reset dates
+and local times appear below the table. Readings retain their precision,
+so 79.25% used becomes 20.75% remaining. “No visible change” can hide
+small changes. A reset, possible reset or missing reading prevents a
+consumption calculation for that window.
 
 **How much will I save?** There is no guaranteed saving. Delegating
 implementation can reduce premium-model work while increasing total time.

@@ -34,8 +34,8 @@ Upgrading from RC5? Review the [approval and investigation changes](docs/release
 
 - **You and Codex** agree on the design and acceptance cases. Codex delegates
   a coherent change, waits for the result and reviews the diff. The final
-  session report includes only [allowance readings](docs/faq.md#cost-and-speed)
-  the Codex host exposes.
+  session report includes a [remaining allowance table](docs/faq.md#cost-and-speed)
+  whenever the Codex host exposes readings.
 - **Qwen Code** uses its native search, edit and shell tools. Its configuration
   controls approvals. An investigation requests findings and can still write.
 - **Your project** defines formatting, lint and tests. Qwen runs the

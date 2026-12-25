@@ -33,18 +33,27 @@ by the Codex host. Never assume a subscription or window, invent readings
 or estimate from tokens. Never poll. Reporting must never delay, interrupt
 or block work.
 
-Omit windows without readings. If none are available, omit the entire
-section. Otherwise show only observed start and end values, labeled as
-used or remaining. Mention that concurrent account activity may contribute.
+Omit windows without readings. If none remain, omit the entire section.
+Otherwise the final report must use this four-column table. Never replace
+it with prose. The weekly row is an example only.
 
-- Compare matching windows on the same basis. For remaining percentages
-  subtract end from start. For used percentages subtract start from end.
-  Report percentage points at the coarser displayed precision. For equal
-  rounded readings, say “no visible change” because small changes may be hidden.
-- With only one reading, show it without a change. Check for resets even
-  when usage appears to have risen. Flag a reset if confirmed, or a possible
-  reset if remaining allowance rose or reported usage fell unexpectedly.
-  Omit the change across resets, suspected resets or incompatible readings.
+| Window | Start remaining | End remaining | Consumption |
+| --- | --- | --- | --- |
+| Weekly | 21% | 20% | 1 percentage point |
+
+- Always show **remaining** allowance. Convert each used reading with
+  `100% − used` and preserve each reading's displayed precision.
+- For comparable readings, subtract end remaining from start remaining.
+  Report percentage points at the coarser input precision. If no change
+  is visible at that precision, write “No visible change” in Consumption.
+- Check for resets even if the balance fell. In Consumption write “Reset”
+  for a confirmed reset or “Possible reset” for an unexplained balance
+  increase. Use “—” for a missing reading or a comparison that cannot be
+  made. Never calculate consumption across a reset or incompatible readings.
+
+Below the table, give each known next reset date and time in the operator's
+local time zone, labeled by window and zone. Mention that concurrent
+activity on the same account may contribute to consumption.
 
 ## Start in the selected checkout
 
@@ -169,7 +178,7 @@ part, correction or individual commit does not end the session.
 Keep the final pair out of recurring profile checks. If final QA fails,
 report it and resolve it within the approved scope before claiming success.
 Report the actual checks, branch, HEAD and any unfinished work concisely.
-Include [Codex allowance readings](#codex-allowance-reporting) only when available.
+Include the [remaining allowance table](#codex-allowance-reporting) whenever readings are available.
 
 ## License
 

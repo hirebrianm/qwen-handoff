@@ -2,8 +2,10 @@
 
 ## Unreleased
 
-- Report only host-exposed Codex allowances at session boundaries. Respect
-  display precision and resets. Quiet hours suppress audio only.
+- Show remaining Codex allowances at session start and end in a table
+  with consumption in percentage points. Preserve display precision
+  and include known next reset dates and local times.
+  Quiet hours suppress audio only.
 - Size assignments using scope and previous durations. Distinguish targets
   for stopping dispatch from hard deadlines for stopping work.
 - Retire predictive retry supervision. Leave reasoning-only and output-limit

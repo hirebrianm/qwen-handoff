@@ -116,8 +116,11 @@ client or operating system. Relay permission issues immediately.
 
 > Use only Codex allowance readings visible at session start and completion.
 > Omit unobserved windows and skip the section if none are visible.
-> Show comparable changes in percentage points at the displayed precision.
-> Flag resets and possible contributions from other account activity.
+> Always use the [remaining allowance table](../skill/SKILL.md#codex-allowance-reporting)
+> when readings exist. Convert used percentages and preserve display precision.
+> Show consumption in percentage points where comparable. Flag resets and
+> possible contributions from concurrent activity. Include the next reset
+> date and local time for each window when known.
 > Never poll or pause work for readings. Report promptly even during quiet hours.
 
 ## 14. Independent review and report
