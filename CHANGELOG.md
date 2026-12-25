@@ -13,7 +13,8 @@ Initial stable release scope.
 - Coordinate one writer per checkout with deadlines, inactivity and
   repetition safeguards, refusal alerts, STOP and process cleanup.
 - Plan around scheduling targets or explicit hard stops. Report engineering
-  outcomes automatically with available timing and remaining allowances.
+  outcomes automatically with worker time, first-pass acceptance and
+  remaining allowances. Identify unavailable measurements explicitly.
 - Preview, install, verify, upgrade, roll back or remove a private skill.
 
 See [release notes](docs/release-notes.md) for setup and limitations.

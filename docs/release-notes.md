@@ -25,8 +25,9 @@ and backups, then follow [maintenance](installation.md#upgrade-rollback-and-remo
   ends dispatch. A hard deadline stops work. Each batch has a four-hour
   default deadline shared across parts, checks and corrections.
 - Codex groups routine progress, relays blockers immediately and reports
-  the outcome when the session ends. The report distinguishes worker
-  time from elapsed time and shows remaining allowances when available.
+  the outcome when the session ends. The [session report](faq.md#cost-and-speed)
+  shows worker time and share, first-pass acceptance, unfinished work and
+  remaining allowances. Missing measurements are explicit.
 
 ## Limits to keep in mind
 

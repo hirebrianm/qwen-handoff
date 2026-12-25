@@ -81,7 +81,9 @@ See [prompts for time limits, STOP and resume](docs/prompts.md).
 
 Codex groups routine updates, relays blockers and refusals immediately
 and [reports the session outcome](skill/SKILL.md#finish-the-session)
-automatically, including elapsed time and available remaining allowances.
+automatically. The [compact summary](docs/faq.md#cost-and-speed) shows
+elapsed time, Qwen's share, first-pass acceptance and remaining allowances
+or an explicit notice when usage is unavailable.
 A host must be present to report. Audio is off unless configured privately.
 
 ## What stays under your control

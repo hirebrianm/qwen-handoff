@@ -16,10 +16,9 @@ inference, publishing, changing client permissions or resuming stopped work.
 
 ## Report useful progress
 
-When supervision begins, record the actual start instant, local date,
-time and zone before preflight. Note [available allowances](#codex-allowance-reporting).
-Keep these with the session context across assignments and interruptions.
-A worker launch or host yield does not restart the clock.
+Before preflight, record the actual supervision start instant, local date,
+time and zone. Obtain [Codex usage](#codex-allowance-reporting) now.
+Retain both across assignments, corrections, recoveries and host yields.
 
 Group routine updates by outcome. Report scope, progress and unfinished
 work. Relay blockers and refusals immediately. Respond promptly to status
@@ -35,29 +34,33 @@ corrections and recovery. Supply `--total` only when known. Count acceptance aft
 
 ## Codex allowance reporting
 
-Only at supervised session start and completion, including an early stop,
-note the allowance labels, percentages and reset information already exposed
-by the Codex host. Never assume a subscription or window, invent readings
-or estimate from tokens. Never poll. Reporting must never delay, interrupt
-or block work.
+At startup and completion only, use the host's supported usage capability
+(such as `get_usage_limits` when exposed) once per boundary. Keep window
+labels, readings, precision and reset details. Never poll, inspect credentials,
+call unsupported endpoints or delay work. Never assume a plan or window
+or infer usage from tokens, time or previous sessions.
 
-Omit windows without readings. If none remain, omit the entire section.
-Otherwise the final report must use this four-column table. Never replace
-it with prose. The weekly row is an example only.
+Always include usage in the opening and the Codex allowance section.
+With no readings, write **Codex usage unavailable** in both. Explain any
+known cause below, distinguishing missed readings from an unavailable
+host capability. Otherwise show each window observed at either boundary
+in the opening and in this mandatory table. The row is illustrative.
 
+```markdown
 | Window | Start remaining | End remaining | Consumption |
-| --- | --- | --- | --- |
+|---|---:|---:|---:|
 | Weekly | 21% | 20% | 1 percentage point |
+```
 
 - Always show **remaining** allowance. Convert each used reading with
   `100% − used` and preserve each reading's displayed precision.
-- For comparable readings, subtract end remaining from start remaining.
-  Report percentage points at the coarser input precision. If no change
-  is visible at that precision, write “No visible change” in Consumption.
-- Check for resets even if the balance fell. In Consumption write “Reset”
-  for a confirmed reset or “Possible reset” for an unexplained balance
-  increase. Use “—” for a missing reading or a comparison that cannot be
-  made. Never calculate consumption across a reset or incompatible readings.
+- Check resets even if the balance fell. Use “Reset” for a confirmed
+  reset or “Possible reset” for an unexplained increase. Mark missing
+  readings “—” and incompatible or incomplete comparisons “unavailable”.
+  Never subtract across any of these gaps or resets.
+- Otherwise subtract end remaining from start remaining and report at the
+  coarser precision in percentage points (pp in the opening). If the displayed
+  change rounds to zero, write “No visible change” in both places.
 
 Below the table, give each known next reset date and time in the operator's
 local time zone, labeled by window and zone. Mention that concurrent
@@ -182,9 +185,8 @@ a second worker after a host yield.
   replaying logs or running another QA or build for each item or commit.
   Return defects to Qwen with a focused correction and fresh developer QA.
   Commit only with authorization. Never publish automatically.
-- Record the actual checkout, branch, HEAD, item, outcome, remaining work
-  and evidence location privately. In chat distinguish accepted work from
-  partial edits and state exactly where the user can review the branch.
+- Keep the checkout, branch, HEAD, logical item, attempt history, acceptance
+  decision, unfinished work and evidence locations in private session context.
 
 ## Finish the session
 
@@ -195,33 +197,71 @@ part, correction or individual commit does not end the session.
 Keep the final pair out of recurring profile checks. If final QA fails,
 report it and resolve it within the approved scope before claiming success.
 
-Automatically send a final engineering report in chat for every supervised
-development session. Include early stops, blockers and interruptions whenever
-reporting remains possible. Do not wait for a request or resume work to
-complete the report. Record the finish instant and available allowances
-once at session end. Never estimate missing values.
+Record the actual finish instant and obtain [ending usage](#codex-allowance-reporting).
+Automatically report every supervised development session in chat, including
+blocked, interrupted and early-stopped sessions whenever possible. Alerts
+and cleanup take priority. Never resume work to fill a gap.
 
-**Lead with a compact summary** covering the following where known.
+Render this mandatory Markdown opening without a code fence, preamble,
+table or field list. Keep the heading, two bold lines and timestamp.
 
-- Project and completion status, count of independently accepted assignments
-  and number of local commits made this session. Count each assignment once.
-- Actual start and finish timestamps with zone and both dates across midnight.
-  Show total elapsed wall time as HH:MM:SS from the two instants.
-- Separately show aggregate Qwen execution time. Sum `qwen_s` once per
-  attempt in this session from its private `pass-*.json`, including corrections.
-  These timings cover worker supervision. Exclude separate checks and
-  avoid double counting status records. Label partial totals or omit them.
-- For each observed window, show start and end remaining allowance and
-  percentage-point consumption. Apply the same precision, reset labels
-  and account-wide caveat as in the detailed allowance report.
-- Working tree state and outstanding work.
+```markdown
+## {Project} · {Status}
 
-Then briefly cover completed changes, validation and its limits, unresolved
-issues, the Git checkpoint (branch and HEAD) and remaining work. Distinguish
-Qwen's claims from observed checks and independent acceptance. Include the
-[allowance table and reset details](#codex-allowance-reporting) when available.
-Evaluate Handoff, worker efficiency, correction metrics or supervisor
-performance only on request.
+**Elapsed {HH:MM:SS} · Qwen {HH:MM:SS} ({share}%) · First-pass acceptance {first}/{accepted} ({rate}%)**\
+**{Window} {start}% → {end}% · Consumed {change} pp · {accepted} accepted · {commits} commits · {tree state}**
+
+{Date} · {start time} – {finish time} {zone}
+```
+
+Repeat the allowance segment per observed window or replace it with
+`Codex usage unavailable`. Replace numeric fields and units with the
+applicable labels for gaps, resets or unchanged readings. Respect operator
+display preferences and show both dates across midnight. Count only local
+commits made this session.
+
+Follow with brief **Engineering results**, **Validation and independent
+acceptance**, **Session performance**, **Codex allowance** and **Repository
+checkpoint and outstanding work** sections. Separate Qwen's claims from
+observed checks and acceptance. Include branch, HEAD and retained edits.
+
+### Session performance
+
+Use a two-column Markdown table (Measure, Result) with the following rows.
+Use measured values only. Label partial evidence and mark unknowns
+“unavailable” with a brief reason.
+
+- **Elapsed**, **Qwen execution**, **Qwen share**, **Time outside Qwen**.
+  Use HH:MM:SS for durations. Elapsed spans the two wall-clock instants.
+  Sum `qwen_s` from this session's `pass-*.json` once per batch, part and
+  attempt, including corrections and recoveries. Exclude supervisor checks,
+  `duration_s`, status and summary copies. From unrounded seconds compute
+  `100 × Qwen / elapsed` (one decimal place) and `elapsed − Qwen`.
+  Both are unavailable for incomplete, inconsistent or overlapping timings,
+  nonpositive elapsed time or Qwen time outside the elapsed interval.
+  Outside time can include review, validation, startup and waiting. Never
+  label it Codex inference.
+- **Accepted assignments**, **First-pass acceptance**. Count each logical
+  development assignment independently accepted this session once. Exclude
+  investigations. Show the fraction and percentage accepted on the first
+  implementation attempt out of all accepted, e.g. `8/10 (80%)`. A correction,
+  recovery or substantive supervisor repair disqualifies that item from
+  the numerator. Qwen may fix its own errors and rerun failed QA within
+  that first attempt. Use item history, never subtract launch counts.
+  Use `N/A` for no accepted assignments and `unavailable` for incomplete evidence.
+- **Correction launches**, **Recovery launches**, **Developer QA executions**.
+  Count actual worker launches by kind, including automatic repair launches
+  as corrections. Count developer QA runs supported by evidence, including
+  failures and reruns. Attribute worker reports to Qwen. Never infer
+  execution from requests, attempts or supervisor checks.
+- **Interrupted or unfinished assignments**. Identify unresolved and
+  abandoned items separately from accepted work.
+
+Before sending, verify the compact header, allowance and table agreement.
+Recheck elapsed versus worker time, percentages, logical items, local
+commits and Git status. Identify missing evidence and separate completed
+from unfinished work. Only on request add product evaluation, supervisor
+diagnostics, performance analysis, recommendations or separate artifacts.
 
 ## License
 

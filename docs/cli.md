@@ -150,8 +150,10 @@ Codex automatically sends a [session report](../skill/SKILL.md#finish-the-sessio
 when supervision ends, including on interruption when possible. A batch
 can be just part of a session. Each `pass-*.json` records attempt
 `duration_s` including supervisor checks and, when available, `qwen_s`
-for worker supervision. Batch `elapsed_s` starts after preflight. Only
-the host observes session boundaries and available Codex allowances.
+for worker supervision. Batch `elapsed_s` starts after preflight.
+Only the host can combine attempts across batches, record independent
+acceptance and obtain Codex usage. The runner does not count developer QA
+executions. See [session performance](../skill/SKILL.md#session-performance).
 
 Live punctuation repetition reports `repetitive_generation`. Qwen Code
 manages retries. See [safeguards](safeguards.md) for thresholds and

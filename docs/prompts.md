@@ -79,5 +79,7 @@ checkpoint.” When ready to resume, give fresh authorization.
 Codex relays blockers and refusals immediately and automatically sends
 a [final engineering report](../skill/SKILL.md#finish-the-session) when
 the session ends, even after a stop if the host can still respond. No
-special prompt is needed. Ask separately for an evaluation of Handoff,
-worker efficiency, corrections or supervision.
+special prompt is needed. The [session summary](faq.md#cost-and-speed)
+includes worker time, first-pass acceptance and allowance availability.
+Basic correction, recovery and QA counts are standard. Ask separately
+for detailed performance analysis or recommendations.

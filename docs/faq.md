@@ -56,17 +56,49 @@ semantic correctness or substitute for backups.
 
 **When do I get a report?** Codex sends an [engineering report](../skill/SKILL.md#finish-the-session)
 automatically at session end, including early stops while the host can
-respond. Elapsed time includes planning and review. Qwen time sums recorded
-worker attempts. Detailed evaluation of Handoff is opt-in.
+respond. The opening gives the outcome at a glance. For example, an
+overnight session with one visible allowance window might begin like this.
+
+```markdown
+## Example Project · Development complete
+
+**Elapsed 01:00:00 · Qwen 00:45:00 (75.0%) · First-pass acceptance 1/1 (100%)**\
+**Weekly 21% → 20% · Consumed 1 pp · 1 accepted · 1 commit · Clean**
+
+March 3, 2026, 11:30 PM – March 4, 2026, 12:30 AM UTC
+```
+
+**What counts as first-pass acceptance?** If Qwen fixes a failing test
+within the initial attempt and Codex accepts that work, it counts.
+A separate correction or recovery still belongs to the same assignment
+but prevents first-pass credit. Investigations and unfinished work stay
+out of the denominator. The performance table reports unfinished work
+separately. Time outside Qwen includes activities such as planning,
+review and waiting. It cannot measure Codex inference.
+
+**What if the session stops early?** Report what is known. For example,
+if one assignment is interrupted, worker timing is incomplete and the
+host offers no usage data, the opening might be as follows.
+
+```markdown
+## Example Project · Interrupted
+
+**Elapsed 00:12:00 · Qwen unavailable · First-pass acceptance N/A**\
+**Codex usage unavailable · 0 accepted · 0 commits · Uncommitted edits**
+
+March 4, 2026 · 9:00 AM – 9:12 AM UTC
+```
 
 **How do I read the Codex allowance report?** The [skill](../skill/SKILL.md#codex-allowance-reporting)
 shows remaining allowance for each window with a reading at session start
-or finish. With no readings, it omits the section. For example, if the host
-shows 79% used at the start and 80% used at the end, the final report shows
-the following table.
+or finish. With no readings, the opening and allowance section both say
+“Codex usage unavailable”. If one reading is missing, its cell shows “—”
+and consumption is unavailable. In the first example, the host showed
+79% used at the start and 80% used at the end. The detailed table shows
+the corresponding balances.
 
 | Window | Start remaining | End remaining | Consumption |
-| --- | --- | --- | --- |
+| --- | --: | --: | --: |
 | Weekly | 21% | 20% | 1 percentage point |
 
 Concurrent activity on the account may contribute. Known next reset dates
