@@ -91,10 +91,17 @@ even mid-assignment. Never silently extend a limit. Follow the
 
 ## Delegate one behavior
 
-Give Qwen a short private brief with the goal, relevant paths and facts,
-acceptance cases and exclusions. Include a
-regression and affected docs when applicable. Let Qwen use its native tools.
-Keep credentials, private evidence and unrelated history out of the brief.
+Give Qwen a short private brief with the goal, relevant paths, scope,
+exclusions and concrete acceptance criteria. Include regression cases and
+affected docs when applicable. Reuse verified findings from related assignments.
+When readily available, point to existing implementation patterns, reusable
+helpers and relevant examples. Keep credentials, private evidence and
+unrelated history out of the brief. Let Qwen use its native tools.
+
+For edits, ask Qwen in the brief to review the complete diff, including
+new files, for correctness, scope, unnecessary complexity and documentation
+accuracy before delivery. Ask it to remove unnecessary changes it introduced
+and preserve pre-existing work.
 
 Review the effective verification plan in doctor. With a named profile,
 use private `verification` instructions for recurring formatting, lint and
