@@ -118,9 +118,9 @@ Model capability, available memory and context size influence the practical
 workload. Large prompts cost processing time. Long generations depend on
 output throughput. Local contention, hosted latency, repeated discovery,
 large tool results and slow validations all add time. Check context usage
-and compactions. Give a fresh correction a short list of verified facts,
-exact gaps, symbols and regression cases. Avoid replaying transcripts.
-Keep required checks. An early delivery can pass tests and still need
-a correction to preserve a comment or handle an overlooked case.
+and compactions. Keep required checks. A passing suite can still miss
+a boundary case. Use [independent review](../skill/SKILL.md#review-or-correct)
+to group related fixes. Give Qwen the verified facts and regression cases
+without replaying transcripts.
 
 For a blocked assignment see [diagnostics](diagnostics.md).

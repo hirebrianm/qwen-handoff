@@ -103,17 +103,23 @@ even mid-assignment. Never silently extend a limit. Follow the
 
 ## Delegate one behavior
 
-Give Qwen a short private brief with the goal, relevant paths, scope,
-exclusions and concrete acceptance criteria. Include regression cases and
-affected docs when applicable. Reuse verified findings from related assignments.
-When readily available, point to existing implementation patterns, reusable
-helpers and relevant examples. Keep credentials, private evidence and
-unrelated history out of the brief. Let Qwen use its native tools.
+Reuse verified findings from related assignments. Check interfaces, command
+support and assumptions before citing them. In a short private brief, define
+scope by intended behavior, concrete acceptance criteria and exclusions.
+Treat paths as pointers unless a file boundary is required. Omit credentials,
+private evidence and unrelated history. Ask Qwen to flag conflicts or
+unexpected constraints without weakening requirements.
 
-For edits, ask Qwen in the brief to review the complete diff, including
-new files, for correctness, scope, unnecessary complexity and documentation
-accuracy before delivery. Ask it to remove unnecessary changes it introduced
-and preserve pre-existing work.
+For edits, identify affected docs, potentially obsolete test expectations
+and relevant boundary and failure cases. Point to known patterns, helpers,
+fixtures and test tables worth extending. When practical, have Qwen start
+with a regression test and confirm it fails for the intended reason.
+
+Ask Qwen to make the smallest complete change using native tools and project
+conventions. Skip redundant investigation, needless scaffolding, speculative
+abstractions and unrelated checks. Before delivery, have Qwen review the
+full diff including new files for correctness, scope, simplicity and accurate
+docs, remove its own unnecessary edits and preserve pre-existing work.
 
 Review the effective verification plan in doctor. With a named profile,
 use private `verification` instructions for recurring formatting, lint and
@@ -177,13 +183,18 @@ a second worker after a host yield.
   a focused `--kind correction` or one narrower `--kind recovery --repairs 0`
   with the same item and verified facts via a private `--context-file`.
   Do not repeat a failing strategy or replay transcripts.
-- On `review`, inspect the complete diff, new files, warnings, test quality,
-  behavior and unrelated work. Treat the summary as Qwen's claim. It can
-  be inaccurate. Read actual test evidence before acceptance. In
-  `qa_evidence`, `checks_only` covers only supervisor exits and `none` means
-  no supervisor checks. Neither verifies what Qwen ran. Avoid
-  replaying logs or running another QA or build for each item or commit.
-  Return defects to Qwen with a focused correction and fresh developer QA.
+- On `review`, independently assess the whole delivery against the original
+  acceptance criteria before requesting corrections. Check behavior, the
+  full diff including new files, unrelated changes, warnings, test quality
+  and actual test evidence. Passing QA alone cannot establish correctness.
+  Treat the summary as Qwen's claim. In `qa_evidence`, `checks_only` covers
+  only supervisor exits and `none` means no supervisor checks. Neither
+  verifies what Qwen ran. Avoid log replays and routine QA or build reruns.
+- Explain material defects in correctness, maintainability, coverage or docs.
+  Where practical, send related findings to Qwen in one focused correction
+  with fresh developer QA. Keep optional improvements separate. Editorial
+  preferences alone never warrant a launch. Never lower acceptance standards
+  to improve first-pass rates.
   Commit only with authorization. Never publish automatically.
 - Keep the checkout, branch, HEAD, logical item, attempt history, acceptance
   decision, unfinished work and evidence locations in private session context.

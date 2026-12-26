@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Clarify how to scope assignments by behavior, target regressions and
+  group related defects after independent review.
+
 ## v0.1.0
 
 Initial stable release scope.
