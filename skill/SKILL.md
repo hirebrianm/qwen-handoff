@@ -113,9 +113,10 @@ even mid-assignment. Never silently extend a limit. Follow the
 
 Give each fresh worker a concise private brief proportionate to the task.
 Define scope by behavior, concrete acceptance criteria and exclusions.
-Treat paths as pointers unless a file boundary is required. Omit credentials,
-private evidence and unrelated history. Ask Qwen to flag conflicts or
-unexpected constraints without weakening requirements.
+Treat paths as pointers unless a file boundary is required. Reference private
+evidence only when explicitly authorized. Omit credentials, raw supervision
+records and unrelated history. Ask Qwen to flag conflicts or unexpected
+constraints without weakening requirements.
 
 Share relevant verified findings, constraints and known failure cases.
 Point to known patterns, helpers, fixtures and test tables worth extending.
@@ -150,9 +151,9 @@ checks in the foreground, read results and repeat verification after
 in-scope fixes on every part and attempt. Quick checks cannot replace full
 QA. Respect test-only scope. Require a blocked report for missing required
 plans or skipped, unavailable, cancelled or failing checks. Leave
-supervisor-only checks to the supervisor. Wait for the last tool result and send
-`structured_output` alone in a separate turn. A combined handoff requires
-attention because Qwen Code can skip a sibling action.
+supervisor-only checks to the supervisor. Have Qwen wait for the last tool
+result and send `structured_output` alone in a separate turn. A combined
+handoff requires attention because Qwen Code can skip a sibling action.
 
 Extra checks follow each ready part, with final extras on the last part.
 Failure skips later commands. Repairs repeat the applicable list.

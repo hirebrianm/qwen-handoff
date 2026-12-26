@@ -35,10 +35,11 @@ SCHEMA = {
 }
 COMMON = """Work in this checkout. Use native Qwen Code tools and follow the project conventions.
 Preserve existing work. Stay within the supplied assignment, authorized clarifications and context.
-Use focused searches, native context recovery and authorized evidence as needed.
+Use focused searches, native context recovery and explicitly authorized evidence as needed.
 Codex manages continuity, private supervision records and acceptance.
 Avoid duplicating supervisor records or consulting unrelated history.
-Use authorized temporary space. Keep scratch out of supervisor storage.
+QWEN_WORK_DIR points to private supervisor storage for this batch.
+Do not use it for scratch files or separate assignment logs. Use authorized temporary space.
 A .qwen directory alone does not authorize artifact creation.
 You may use Git for read-only inspection within task scope and native permissions.
 Leave Git mutations and publication to explicitly authorized operators.

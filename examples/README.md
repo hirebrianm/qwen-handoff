@@ -27,8 +27,9 @@ ruff --version
 
 ## Same checks for everyone
 
-Use GNU Make for these examples. Run `make help` then `make` (build), `make fmt-check`, `make lint`,
-`make test` and `make qa`. Repeat full QA in CI and check `git status --short`.
+Use GNU Make for these examples. Run `make help` and `make qa`. Both QA
+targets include the default build, formatting check, lint and tests.
+Repeat full QA in CI and check `git status --short`.
 `make qa-fast` checks style and lint. `make fmt` deliberately rewrites
 source and belongs to the developer. Never grant it as a general check.
 Python includes Ruff security checks. Go uses vet and reports test coverage.

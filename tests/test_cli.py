@@ -1185,7 +1185,7 @@ class RunnerTest(unittest.TestCase):
         for kind in ("initial", "correction", "recovery"):
             for flags, code in ((["--inspect-first"], 1), (["--investigate"], 0), ([], 0)):
                 with self.subTest(kind=kind, flags=flags):
-                    self.invoke(
+                    event = self.invoke(
                         "--profile",
                         "demo",
                         "--kind",
@@ -1196,7 +1196,11 @@ class RunnerTest(unittest.TestCase):
                         legacy=False,
                         code=code,
                     )
+                    env = json.loads((self.repo / "worker-env.json").read_text())
+                    self.assertEqual(env["QWEN_WORK_DIR"], event["dir"])
+                    self.assertEqual(env["TMPDIR"], self.env["TMPDIR"])
                     prompt = (self.repo / "prompt").read_text()
+                    self.assertNotIn(event["dir"], prompt)
                     for line in (
                         "Retain names",
                         "Observed mismatch",
@@ -1204,11 +1208,12 @@ class RunnerTest(unittest.TestCase):
                         "You may use Git for read-only inspection within task scope and native permissions",
                         "Leave Git mutations and publication to explicitly authorized operators",
                         "Stay within the supplied assignment, authorized clarifications and context",
-                        "native context recovery and authorized evidence",
+                        "native context recovery and explicitly authorized evidence",
                         "Codex manages continuity, private supervision records",
                         "Avoid duplicating supervisor records or consulting unrelated history",
                         "Use authorized temporary space",
-                        "Keep scratch out of supervisor storage",
+                        "QWEN_WORK_DIR points to private supervisor storage for this batch",
+                        "Do not use it for scratch files or separate assignment logs",
                         ".qwen directory alone does not authorize artifact creation",
                         self.brief.read_text(),
                     ):

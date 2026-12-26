@@ -7,9 +7,9 @@
   fixes and regression coverage after independent review.
 - Prioritize authorized development, scale optional checks to the risk
   and report promptly when work finishes early or cannot proceed.
-- Clarify read-only Git inspection, authorization for Git changes and
-  publication, and how native context recovery coexists with private
-  supervision records.
+- Clarify read-only Git inspection and who may change Git state or publish.
+  Identify `QWEN_WORK_DIR` as private supervisor storage while preserving
+  native context recovery and authorized temporary workspaces.
 
 ## v0.1.0
 
