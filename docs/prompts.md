@@ -15,14 +15,17 @@ Use $qwen-handoff for one separate greeting compatibility trial.
 I authorize inference with the agreed launcher, model and provider,
 a private disposable copy of examples/python, Git init, staging the
 three fixture files and one local baseline commit there only.
-Use the reviewed tools and approved Make QA command. Confirm the
-overall time limit and evidence plan before starting. Stop if any
-prerequisite is missing. No installs or shared configuration changes.
+Use the reviewed tools and approved Make QA command. I authorize the
+tutorial's temporary QA capture in a fresh private sibling directory,
+review and cleanup of that output, and one independent unittest run
+after each launch. Confirm the overall budget and evidence plan first.
+Stop if prerequisites are missing. No installs or shared settings changes.
 
 Verify baseline QA. Give Qwen at most two launches within the same
 overall budget, with automatic repairs disabled. Have Qwen change only
 the test from Hello to Welcome first. Require full QA and a blocked report.
-Proceed only after verifying that exact failure and the test-only diff.
+Check the test-only diff, worker QA evidence and independently reproduced
+mismatch before proceeding. Never count reproduction as worker execution.
 Then have Qwen correct the implementation under the same item,
 preserve the test and run fresh full QA. Require separate structured completion
 after the last tool result on each attempt.

@@ -5,8 +5,9 @@
 Already installed? Use the [two-launch prompt](prompts.md#disposable-compatibility-trial)
 in a separate session. Agree on the launcher, model, provider, allowed
 data, overall time limit, trial evidence and cleanup first. Explicitly
-authorize inference, fixture creation, baseline Git operations and QA.
-Only the fixture is in scope for edits. A disposable checkout cannot
+authorize inference, fixture creation, baseline Git operations, QA and
+the [evidence plan](#trial-evidence-for-both-paths).
+Only the fixture is in scope for source edits. A disposable checkout cannot
 isolate native hooks, account activity, memory or other external effects.
 
 1. Use the verified [Python fixture](../examples/python/Makefile) and
@@ -21,7 +22,8 @@ isolate native hooks, account activity, memory or other external effects.
    approved baseline `make qa`. Expect one passing test. Doctor will
    warn about missing configured verification because the next step
    supplies the plan directly to the runner.
-3. Stay in the fixture for steps 9–13. In both launches replace `--profile lab` with
+3. Stay in the fixture. Prepare [trial evidence](#trial-evidence-for-both-paths)
+   once, then follow steps 9–13. In both launches replace `--profile lab` with
    `--model ID --launcher PATH --check 'make qa'` using the approved
    values and Make on PATH. This exact Make entry gives Qwen full QA
    on each attempt. Use `--item 1 --total 1` for the single exercise
@@ -33,7 +35,8 @@ Report the trial as its own session under normal reporting rules. For
 example, accepting the corrected greeting counts as one accepted item
 with a correction and no first-pass credit. Keep its results separate from
 ordinary development metrics. The exercise tests existing-file edits.
-It cannot establish new-file creation, trust or access in another project.
+It cannot establish access to a native file creation tool or trust and
+permissions in another project.
 
 ## Timing and authorization for both paths
 
@@ -211,9 +214,69 @@ python3 -I -B "$S/run.py" "$CFG/read.md" --profile lab --investigate --unit insp
 Expect `review` with no QA claim. Check the answer against the function
 and inspect `git status --short`. Stop on unexpected edits or refusals.
 
+## Trial evidence for both paths
+
+The fixture writes QA results to stdout and stderr without saving logs.
+Handoff reads the client stream without retaining tool output.
+The final event names a private batch directory (`dir`) for each launch.
+`assignment-1-1.md` shows the instructions, `pass-1-1.json` the outcome
+and `status.json` the final state. The summary comes from Qwen. Request
+counts cannot prove execution. `qwen-1-1.err` is client stderr. Neither
+path schedules supervisor checks, so expect no `check-*.log`.
+
+Before step 9, approve one independent unittest run per development launch.
+Review native access for the whole shell command, including temporary
+output outside the checkout. Authorize Codex to review and clean up that
+output. Keep it separate from supervisor storage. Run this setup once
+from the fixture root. Stop on an existing directory or any refusal.
+
+```sh
+mkdir -m 700 ../greeting-evidence || exit 1
+cat > "$CFG/output.md" <<'END'
+After the last edit use this foreground shell form for the assigned QA.
+Replace QA_COMMAND with the exact approved Make invocation. Preserve the
+temporary result for Codex. Report blocked on any capture failure.
+(
+  umask 077
+  log=$(mktemp ../greeting-evidence/qa.XXXXXXXX) || exit 1
+  rc=0
+  {
+    pwd -P && cksum Makefile greeting.py test_greeting.py || exit 1
+    QA_COMMAND || rc=$?
+    printf 'Make exit %s\n' "$rc"
+  } >"$log" 2>&1 || exit 1
+  cat "$log" || exit 1
+  exit "$rc"
+)
+END
+```
+
+Alternatively, if the operator can supply redacted native tool results
+showing the checkout, command, order after edits, output and exit for
+each launch, skip this setup and both `cat` lines that append to briefs.
+Do not browse session history.
+
+After each development launch, review the diff and evidence before proceeding.
+Require `structured_output` alone after the last tool result. A combined
+report stops the trial.
+
+1. Match the new `../greeting-evidence/qa.*` file to the attempt. Compare
+   the recorded checkout path and checksums with `pwd -P` and
+   `cksum Makefile greeting.py test_greeting.py` in the retained checkout.
+   For operator-supplied results verify the same checkout and final edits.
+   Check the [Make safeguards](validation.md) and Make exit. Verify the
+   build, formatting, lint, security and test results.
+2. Independently run `python3 -B -m unittest discover` in the reviewed
+   fixture. This establishes the retained behavior only.
+
+A worker-writable log corroborates the run but cannot certify its origin.
+If execution after the last edit is unclear, stop, preserve the edits and
+request direct tool evidence. Keep worker QA unverified and withhold
+acceptance until resolved. A supervisor rerun cannot fill that gap.
+
 ## 9. Write the regression first
 
-For this launch authorize only the test edit. The new test should fail.
+Limit project edits to the test for this launch. The new test should fail.
 This is a scope instruction. The worker must still attempt full QA.
 These [runner options](cli.md#options) name one behavior (`--unit`),
 keep its item and total through correction, disable automatic repairs for
@@ -223,6 +286,7 @@ overall deadline.
 
 ```sh
 printf '%s\n' 'Edit only test_greeting.py. Change only Hello to Welcome. Leave the test failing and report blocked if a source edit would be required.' > "$CFG/test.md"
+cat "$CFG/output.md" >> "$CFG/test.md" || exit 1
 rc=0
 python3 -I -B "$S/run.py" "$CFG/test.md" --profile lab --unit greeting --item 2 --total 2 \
   --repairs 0 --limit "${TEST_SECONDS:?Set the remaining budget}" || rc=$?
@@ -231,20 +295,21 @@ printf 'Expected exit 1 for a blocked test. Received %s\n' "$rc"
 
 ## 10. Inspect the failure
 
-Expect exit 1 and `attention`. Check `pass-1-1.json` for
-`worker_reported_blocked` with a Qwen summary. An exit code alone
-cannot distinguish a test mismatch from a refusal. Verify the retained test with `git diff`. Check the
-worker's QA failure for a mismatch between `Hello, Sam!` and `Welcome, Sam!`.
-Use the worker evidence and [missing evidence procedure in step 12](#12-check-the-evidence).
-Handoff's supervisor logs do not contain the worker's test output.
-The nonzero exit is intentional. Continue only with this exact failing
-test and unchanged implementation. Investigate any unrelated failure.
+Expect runner exit 1 and `attention`. Check `pass-1-1.json` in this
+launch's `dir` for `worker_reported_blocked` and Qwen's explanation.
+Check `git status --short` and `git diff` for just the test substitution.
+Apply the [evidence checks](#trial-evidence-for-both-paths) now. Require
+a nonzero Make exit with only the expected assertion failure and the same
+mismatch in the independent test (`Hello, Sam!` versus `Welcome, Sam!`).
+A refusal or unrelated failure does not qualify. Proceed only with the
+failing test retained and the implementation unchanged.
 
 ## 11. Delegate the correction
 
 ```sh
 printf '%s\n' 'Test now expects Welcome, Sam! Actual result is Hello, Sam! Preserve the test.' > "$CFG/facts.md"
 printf '%s\n' 'In greeting.py change only Hello to Welcome using native tools. Preserve punctuation and the final newline.' > "$CFG/fix.md"
+cat "$CFG/output.md" >> "$CFG/fix.md" || exit 1
 python3 -I -B "$S/run.py" "$CFG/fix.md" --profile lab --unit greeting --item 2 --total 2 \
   --kind correction --context-file "$CFG/facts.md" --repairs 0 \
   --limit "${FIX_SECONDS:?Recalculate the remaining budget}"
@@ -252,20 +317,12 @@ python3 -I -B "$S/run.py" "$CFG/fix.md" --profile lab --unit greeting --item 2 -
 
 ## 12. Check the evidence
 
-Open the private batch directory named by `dir` in the correction's
-`review` event. Expect `worker_reported_ready` in `pass-1-1.json` and
-`summary_source=qwen` with `qa_evidence=none` in `status.json`. Qwen
-reported success. Handoff did not observe the worker's checks or save
-their output. Only separately approved supervisor checks produce
-`check-*.log` files and recorded exits. This tutorial schedules none.
-
-For each attempt, require `structured_output` alone after the last tool
-result. Check authorized evidence such as trial-specific project logs
-or redacted tool results supplied by the operator for lint and tests
-after the last edit. Avoid browsing session history. Check the [Make safeguards](validation.md).
-A summary or command request alone cannot prove execution. If the output
-is unavailable, treat QA as unverified and hold acceptance. Preserve the
-edits and seek the missing evidence or approval for a focused check.
+Expect runner exit 0 and `review` in a new batch. Check `pass-1-1.json`
+for `worker_reported_ready` and `status.json` for `summary_source=qwen`
+and `qa_evidence=none`. Review the diff below and repeat the
+[evidence checks](#trial-evidence-for-both-paths) for the correction.
+Require fresh full QA with Make exit zero and one passing test, then
+one pass in the independent run.
 If a worker damages unrelated work, stop and [review the original](diagnostics.md)
 before launching another assignment.
 
@@ -280,7 +337,8 @@ git diff -- greeting.py test_greeting.py
 Expect two literal substitutions only. Check for duplicate statements,
 which might pass these tests. Ask Codex to review behavior,
 preservation and evidence, then decide whether to accept. No commit is
-required. Remove only authorized disposable artifacts after review.
+required. After review remove only authorized disposable artifacts,
+including trial QA output.
 For [removal or rollback](installation.md), stop all workers first.
 Remove only your own verified discovery link on uninstall.
 Profiles and batch evidence are separate private data.
