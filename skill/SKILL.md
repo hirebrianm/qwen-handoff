@@ -119,7 +119,8 @@ Label assumptions and revisit findings affected by later edits. Prefer
 existing evidence to verify interfaces, command behavior and consequential
 assumptions. Delegate unresolved investigation to Qwen.
 
-For edits, flag boundary cases and potentially obsolete test expectations.
+For edits, identify affected documentation, relevant boundary and
+failure cases, and potentially obsolete test expectations.
 When practical, have Qwen start with a regression test and confirm it fails
 for the intended reason. For docs, ask Qwen in the brief to preserve accurate
 text, edit minimally and verify changed claims, terminology, commands and
