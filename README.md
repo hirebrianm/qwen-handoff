@@ -66,6 +66,8 @@ and the smallest useful next step.
 See a [sample report](docs/diagnostics.md#readiness-before-choosing-a-project).
 To try the client without touching a real project, separately authorize
 the [disposable greeting trial](docs/prompts.md#disposable-compatibility-trial).
+It uses two files from the verified source and Python's standard library.
+No additional Python packages or build tools are needed.
 
 ## Delegate your first change
 

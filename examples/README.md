@@ -1,9 +1,14 @@
 # Two independent consumer projects
 
-Copy [python](python/Makefile) or [go](go/Makefile) outside this checkout.
-Initialize each copy as its own Git repository with an initial commit.
-Review the code first. The [Python tutorial](../docs/tutorial.md) walks
-through the exact setup, a failing test and a corrected implementation.
+For a [short compatibility trial](../docs/tutorial.md#short-compatibility-trial),
+use only [greeting.py](python/greeting.py) and [test_greeting.py](python/test_greeting.py).
+That trial uses the Python standard library. Skip the tool setup below.
+
+For the full examples, copy [python](python/Makefile) or [go](go/Makefile)
+outside this checkout. Review the code and initialize each copy as a separate
+Git repository with an initial commit. The
+[engineering walkthrough](../docs/tutorial.md#comprehensive-engineering-walkthrough)
+covers setup, a failing test and a correction with full Make QA.
 
 ## Optional personal guidance
 
@@ -16,7 +21,7 @@ Neither sample project requires a global instruction file.
 
 ## Developer setup
 
-- For the Python tutorial use Python 3.11+ on Linux or 3.13+ on macOS.
+- For the full Python example use Python 3.11+ on Linux or 3.13+ on macOS.
   Create a dedicated external
   virtual environment. Run these setup commands once in a trusted shell.
   Export the same PATH in your Codex session and CI job. The tools must
@@ -91,7 +96,7 @@ follow the last part per invocation. A repair repeats them and an earlier failur
 
 ## Without Make
 
-For a separate copy of just the two Python files, omit the Makefile
+For a profile with Ruff and direct tests, copy just the two Python files
 before the initial commit. Assess again. To have Qwen run the checks, add
 `"verification": "Run ruff format --check ., ruff check . and python3 -B -m unittest discover. Report each outcome."`
 to that private profile after verifying both tools.

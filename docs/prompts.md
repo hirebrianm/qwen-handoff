@@ -6,33 +6,42 @@ try a disposable project first or go directly to your own checkout.
 
 ## Disposable compatibility trial
 
-Use this after reviewing the [greeting exercise](tutorial.md#short-compatibility-trial),
-the selected service, permitted data, evidence and overall time budget.
-The fixture and tutorial come from the verified source.
+Start a separate conversation with access to the verified Handoff source.
+Give Codex its location if needed. This [short trial](tutorial.md#short-compatibility-trial)
+uses your existing installations and requires no additional Python packages
+or build tools.
 
 ```text
-Use $qwen-handoff for one separate greeting compatibility trial.
-I authorize inference with the agreed launcher, model and provider,
-a private disposable copy of examples/python, Git init, staging the
-three fixture files and one local baseline commit there only.
-Use the reviewed tools and approved Make QA command. I authorize the
-tutorial's temporary QA capture in a fresh private sibling directory,
-review and cleanup of that output, and one independent unittest run
-after each launch. Confirm the overall budget and evidence plan first.
-Stop if prerequisites are missing. No installs or shared settings changes.
+Use $qwen-handoff for the short trial in docs/tutorial.md from the
+verified Handoff source. Agree on the launcher, model, provider,
+permitted data, absolute Python path and one overall deadline first.
 
-Verify baseline QA. Give Qwen at most two launches within the same
-overall budget, with automatic repairs disabled. Have Qwen change only
-the test from Hello to Welcome first. Require full QA and a blocked report.
-Check the test-only diff, worker QA evidence and independently reproduced
-mismatch before proceeding. Never count reproduction as worker execution.
-Then have Qwen correct the implementation under the same item,
-preserve the test and run fresh full QA. Require separate structured completion
-after the last tool result on each attempt.
+I authorize inference and a private disposable checkout. Copy only
+greeting.py and test_greeting.py from examples/python to its root.
+Initialize Git, stage both files and make one local baseline commit
+there only. I approve the tutorial's temporary evidence capture,
+independent checks and cleanup of trial artifacts after review.
 
-Stop on refusal, unexpected behavior or missing evidence. Review the
-diff and authorized trial evidence independently. Verify cleanup and
-report the exercise separately. No consumer projects or publication.
+Run passive assessment and standalone Doctor. Require exactly one
+passing baseline test. Put the full verification command in each
+worker brief using the approved Python path followed by
+-I -B -m unittest discover -s . -p test_greeting.py -v
+Do not schedule it as a supervisor --check.
+
+Allow at most two launches for one item, with automatic repairs off.
+Have Qwen read both files, change only the test expectation from Hello
+to Welcome, run verification and report blocked. Check the test-only
+diff and worker evidence. Independently reproduce the assertion failure
+with actual "Hello, Sam!" and expected "Welcome, Sam!" before proceeding.
+
+Have Qwen preserve the test, correct only the implementation and verify
+again after the last edit. Require separate structured completion after
+the last tool result on each launch. Review the full diff and fresh
+worker evidence. Independently reproduce the pass.
+
+Stop on refusal, STOP, missing evidence or unexpected results. Confirm
+worker exit and lock release after each launch. Report the trial separately.
+No installs, configuration changes, consumer projects or publication.
 ```
 
 ## Assess an existing project

@@ -75,7 +75,8 @@ restart acceptance. Hosted verification and publication remain separate.
    Run Git-dependent checks in the clean clone. Record the commit, checks
    and digest for owner review.
 6. Run the [tutorial](tutorial.md) from the extracted archive with a
-   disposable home. Check the expected failure, correction and review.
+   disposable home. Include the [full Make walkthrough](tutorial.md#comprehensive-engineering-walkthrough).
+   Check the expected failure, correction and review.
    Exercise native permission refusal and distinguish it from a failed
    test. Compare real recipe counts with dry-run and ignored-error
    controls, including project environment overrides. Confirm an inaccurate
