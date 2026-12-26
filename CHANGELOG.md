@@ -2,8 +2,9 @@
 
 ## Unreleased
 
-- Clarify how to scope assignments by behavior, target regressions and
-  group related defects after independent review.
+- Scope assignments by behavior, pass verified findings to fresh workers
+  and check changed documentation against project evidence. Group related
+  fixes and regression coverage after independent review.
 - Prioritize authorized development, scale optional checks to the risk
   and report promptly when work finishes early or cannot proceed.
 

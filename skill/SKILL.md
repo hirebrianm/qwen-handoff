@@ -107,17 +107,24 @@ even mid-assignment. Never silently extend a limit. Follow the
 
 ## Delegate one behavior
 
-Reuse verified findings from related assignments. Check interfaces, command
-support and assumptions before citing them. In a short private brief, define
-scope by intended behavior, concrete acceptance criteria and exclusions.
+Give each fresh worker a concise private brief proportionate to the task.
+Define scope by behavior, concrete acceptance criteria and exclusions.
 Treat paths as pointers unless a file boundary is required. Omit credentials,
 private evidence and unrelated history. Ask Qwen to flag conflicts or
 unexpected constraints without weakening requirements.
 
-For edits, identify affected docs, potentially obsolete test expectations
-and relevant boundary and failure cases. Point to known patterns, helpers,
-fixtures and test tables worth extending. When practical, have Qwen start
-with a regression test and confirm it fails for the intended reason.
+Share relevant verified findings, constraints and known failure cases.
+Point to known patterns, helpers, fixtures and test tables worth extending.
+Label assumptions and revisit findings affected by later edits. Prefer
+existing evidence to verify interfaces, command behavior and consequential
+assumptions. Delegate unresolved investigation to Qwen.
+
+For edits, flag boundary cases and potentially obsolete test expectations.
+When practical, have Qwen start with a regression test and confirm it fails
+for the intended reason. For docs, ask Qwen in the brief to preserve accurate
+text, edit minimally and verify changed claims, terminology, commands and
+examples against the implementation or authoritative project references.
+Include relevant failure paths, omit unsupported explanations and flag uncertainty.
 
 Ask Qwen to make the smallest complete change using native tools and project
 conventions. Skip redundant investigation, needless scaffolding, speculative
@@ -204,11 +211,13 @@ a second worker after a host yield.
   authorized work and use project guidance and evidence to set scope,
   duration and a stopping criterion. Stop there unless findings, material
   uncertainty, demonstrated risk or operator requirements justify an extension.
-- Explain material defects in correctness, maintainability, coverage or docs.
-  Where practical, send related findings to Qwen in one focused correction
-  with fresh developer QA. Keep optional improvements separate. Editorial
-  preferences alone never warrant a launch. Never lower acceptance standards
-  to improve first-pass rates.
+- Prioritize correctness. Combine required fixes and regression coverage
+  sharing a behavior, cause or acceptance criterion. Give exact reproductions,
+  expected and actual results, verified facts or code references when they
+  narrow the search. Explain the impact of maintainability and documentation
+  defects. Separate unrelated work. Never launch solely for optional
+  cleanup, simplification or preferences in code or prose. Require fresh
+  developer QA. Never lower acceptance standards to improve first-pass rates.
   Commit only with authorization. Never publish automatically.
 - Keep the checkout, branch, HEAD, logical item, attempt history, acceptance
   decision, unfinished work and evidence locations in private session context.
