@@ -75,9 +75,11 @@ still skip tests or hide failures. No generic guard proves their execution.
 ## One final session check
 
 An assignment, correction and recovery can each launch a separate runner.
-Only Codex knows when the whole session is complete. If appropriate, it
-can run `make qa` once and then `make build` once on the combined result.
-Use the project's approved build target and respect the stop time.
+Reserve session-wide QA and build for the combined result. For example,
+run approved `make qa` and `make build` once if requested or if integration
+poses a risk the individual checks missed. Follow the skill's
+[review guidance](../skill/SKILL.md#review-or-correct) for optional checks
+and [scheduling limits](../skill/SKILL.md#schedule-assignments).
 Report failures and revalidate any subsequent corrections.
 
 ## Attempts and extra commands

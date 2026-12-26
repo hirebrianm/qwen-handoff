@@ -72,8 +72,8 @@ Qwen runs full QA from the root using its native shell after the last
 edit. If formatting fails, use the project's formatter on the intended
 files and rerun full QA. Mention optional `make qa-fast` in the brief.
 Both examples include lint in QA. If your project keeps lint separate,
-ask Qwen to run it before QA. Add lint to the approved supervisor plan
-only when you want another run after QA.
+ask Qwen to run it before QA. Repeat lint in the approved supervisor plan
+only for a distinct check or an explicit requirement.
 
 Use the approved absolute Make command if PATH selects a different executable.
 Leave the optional final session check to Codex. Extra commands in `final_checks`

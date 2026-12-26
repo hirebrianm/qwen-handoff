@@ -88,14 +88,18 @@ change to the session alone.
 
 ## Schedule assignments
 
-Before each dispatch, use the complexity and elapsed time of comparable
-work when available. Allow for discovery, implementation, formatting,
-full QA, corrections and independent review. Avoid fixed time slices.
-If time is tight, narrow the scope or defer the work. Never rush Qwen or
-weaken validation to fit an estimate.
+Prioritize useful authorized development over optional checks. Treat targets
+and deadlines as boundaries. Never invent work, extend checks or sleep to
+fill time. Never optimize for Qwen's execution share or assignment count.
 
-At a **scheduling target**, stop dispatching new assignments. Let productive
-work reach a validated checkpoint with the required QA and independent review.
+Size each assignment using complexity and observed durations of similar work
+when available. Allow for discovery, implementation, formatting, full QA,
+corrections and independent review. Avoid fixed time slices. Narrow scope
+or defer work if needed. Never rush Qwen or weaken validation.
+
+At a **scheduling target**, stop dispatching and defer new optional checks.
+Let productive work reach a validated checkpoint with required QA and
+independent review within existing limits.
 Keep inactivity, repetition and process cleanup safeguards in force.
 An **explicit hard deadline**, STOP or cancellation always takes precedence,
 even mid-assignment. Never silently extend a limit. Follow the
@@ -163,6 +167,10 @@ a second worker after a host yield.
 
 ## Review or correct
 
+- Work sequentially by default. Overlap independent review or approved
+  validation with Qwen only when inputs are stable, resources and outputs
+  are independent and supervision stays responsive. Never rely on results
+  from changing inputs. Verify that evidence applies to the delivered change.
 - On `quiet`, `long_turn` or `long_batch`, inspect private status and the last
   useful event. If the worker repeats the same failure without progress,
   intervene promptly. For missing file endings, ask Qwen to use the project's
@@ -190,6 +198,12 @@ a second worker after a host yield.
   Treat the summary as Qwen's claim. In `qa_evidence`, `checks_only` covers
   only supervisor exits and `none` means no supervisor checks. Neither
   verifies what Qwen ran. Avoid log replays and routine QA or build reruns.
+- Keep all project requirements and operator-requested checks. Choose
+  approved optional checks that add evidence for a specific risk, coverage
+  gap or acceptance decision. Before extended validation, weigh remaining
+  authorized work and use project guidance and evidence to set scope,
+  duration and a stopping criterion. Stop there unless findings, material
+  uncertainty, demonstrated risk or operator requirements justify an extension.
 - Explain material defects in correctness, maintainability, coverage or docs.
   Where practical, send related findings to Qwen in one focused correction
   with fresh developer QA. Keep optional improvements separate. Editorial
@@ -201,12 +215,15 @@ a second worker after a host yield.
 
 ## Finish the session
 
-When all authorized items are complete, Codex may run one final QA and
-build on the combined result using approved project commands, such as
-`make qa` and `make build`. Honor a hard stop or deadline first. A worker launch,
-part, correction or individual commit does not end the session.
-Keep the final pair out of recurring profile checks. If final QA fails,
-report it and resolve it within the approved scope before claiming success.
+An attempt or commit alone does not end the session. When all authorized
+items are complete, Codex may run one approved final QA and build on the
+combined result under the same scheduling and validation rules. Keep this
+pair out of recurring checks. Report failures and resolve them within scope
+before claiming success.
+
+When useful authorized work is exhausted or blocked, finish necessary
+acceptance within binding limits, verify cleanup and report promptly.
+Briefly explain why work ended. Never delay the report to reach a target.
 
 Record the actual finish instant and obtain [ending usage](#codex-allowance-reporting).
 Automatically report every supervised development session in chat, including

@@ -49,8 +49,9 @@ required access restrictions in the client or operating system first.
 
 With an agreed scope and time zone, “continue development until” sets a
 [dispatch target](../skill/references/codex-waiting.md#schedule-the-next-assignment).
-At the target, start nothing new. Let productive work finish QA and review
-within its existing limits. A fresh correction launch must wait.
+Finish early if the agreed work is complete or blocked. At the target,
+stop dispatching and let productive work finish required QA and review
+within existing limits. Record and defer any fresh correction batch.
 Clarify ambiguous dates or limits before relying on extra time.
 
 ## Explicit hard deadline

@@ -16,11 +16,12 @@ affect timing. A runner cannot reopen a closed conversation.
 
 ## Schedule the next assignment
 
-Distinguish a target for ending dispatch from a hard stop on work.
 For an agreed plan, “continue development until” sets a dispatch target
 unless the operator specifies a hard limit. State the interpretation.
 Treat “stop by” as binding. Clarify ambiguous timing before relying on
-permission to continue past a stated time.
+permission to continue past a stated time. Follow the
+[scheduling policy](../SKILL.md#schedule-assignments) even when the
+total number of assignments is unknown.
 
 Before dispatch, compare the scope and complexity with similar completed
 assignments. Use durations already known from the session. Existing
@@ -32,10 +33,10 @@ dispatch using what actually took time.
 
 When a target applies, launch one assignment at a time. The runner processes
 `--next` parts automatically, so keep independent work out of that queue.
-At or after the target, launch nothing new. Let the active assignment
+At or after the target, start no new batch. Let the active assignment
 finish implementation, formatting, full QA and bounded in-scope corrections
 within its existing limits. Review the evidence and checkpoint. If more
-work needs a fresh launch, record the gap and stop. Never claim validation
+work needs a fresh batch, record the gap and stop. Never claim validation
 without evidence.
 
 ## Resolve and preserve the deadline
@@ -69,8 +70,7 @@ a verified explicit UTC offset. Never guess an offset.
    launch on TimeoutError. Account for the default batch limit even when
    the helper returns None. Leave room for any enabled repairs.
    The supervisor checks the same batch deadline before each worker launch.
-   Quiet warnings never renew time. Do useful authorized work that fits
-   even when the total is unknown. Never pad the session.
+   Quiet warnings never renew time.
 3. STOP and cancellation override all budgets. At the hard deadline
    interrupt safely if still needed. Confirm process and lock cleanup,
    preserve edits and mark incomplete review or validation clearly.

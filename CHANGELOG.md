@@ -4,6 +4,8 @@
 
 - Clarify how to scope assignments by behavior, target regressions and
   group related defects after independent review.
+- Prioritize authorized development, scale optional checks to the risk
+  and report promptly when work finishes early or cannot proceed.
 
 ## v0.1.0
 

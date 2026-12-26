@@ -72,7 +72,8 @@ and can run one approved final QA and build for the whole session.
 > Use $qwen-handoff to continue development until 8 AM tomorrow.
 
 With an agreed scope and time zone, this sets a scheduling target. Codex
-stops dispatching at the target and lets productive work reach a validated
+reports early if the agreed work finishes or cannot proceed. At the
+target it stops dispatching and lets productive work reach a validated
 checkpoint within existing limits. Say **hard stop by 8 AM** to interrupt
 incomplete work too. Each batch defaults to four hours including corrections
 and checks. An explicit `--limit SECONDS` replaces that budget and overrides
