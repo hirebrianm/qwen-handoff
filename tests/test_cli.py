@@ -29,6 +29,12 @@ def event_line(event):
     return json.dumps(dict(session_id="main",**event))
 
 args = sys.argv[1:]
+effort = os.environ.get("QWEN_HANDOFF_REASONING_EFFORT")
+if effort is not None:
+    with (Path.cwd().parent / (Path.cwd().name + ".efforts")).open("a") as log:
+        print(effort, file=log)
+if Path("scenario").read_text() == "remove-binding":
+    Path(".qwen/settings.json").write_text("{}")
 assert Path.cwd()==Path(subprocess.check_output(["git","rev-parse","--show-toplevel"],text=True).strip())
 assert not set(args).intersection({"--mcp-config","--exclude-tools","--allowed-tools","--core-tools",
                                    "--approval-mode","--yolo","-y","--sandbox","--permission-mode"})
@@ -292,6 +298,102 @@ class RunnerTest(unittest.TestCase):
         path.write_text(json.dumps(data))
         path.chmod(0o600)
         return path
+
+    def reasoning(self, repo=None, name="demo", **fields):
+        repo = repo or self.repo
+        native = repo / ".qwen"
+        native.mkdir()
+        (native / ".env").touch()
+        (native / "settings.json").write_text(
+            '{"model":{"reasoningEffort":"${QWEN_HANDOFF_REASONING_EFFORT}"}}'
+        )
+        self.profile(
+            name, identity=checkout.identify(repo), model="fixture", reasoning_effort_env=["a", "b"], **fields
+        )
+        return native
+
+    def test_reasoning_requires_approved_model_effort_and_binding(self):
+        args = ("--profile", "demo", "--reasoning-effort", "a")
+        self.assertIn("project profile", self.invoke(*self.model, *args[2:], legacy=False, code=2))
+        self.profile(model="fixture")
+        self.assertIn("reasoning_effort_env", self.invoke(*args, legacy=False, code=2))
+        native = self.reasoning()
+        self.assertIn("not approved", self.invoke(*args[:3], "other", legacy=False, code=2))
+        self.assertIn("profile model", self.invoke(*args, *self.model, legacy=False, code=2))
+        settings = native / "settings.json"
+        (native / ".env").unlink()
+        self.assertIn(".env", self.invoke(*args, legacy=False, code=2))
+        (native / ".env").touch()
+        settings.unlink()
+        self.assertIn("settings.json", self.invoke(*args, legacy=False, code=2))
+        settings.write_text('{"model":{"reasoningEffort":"a"}}')
+        self.assertIn("placeholder", self.invoke(*args, legacy=False, code=2))
+        self.assertFalse(self.parent.exists())
+        self.assertEqual(self.edit.read_text(), "existing work\n")
+        self.invoke(*args[:2], *self.model, legacy=False)
+
+    def test_reasoning_omission_removal_and_followups(self):
+        args = ("--profile", "demo", "--item", "1")
+        self.profile(model="fixture")
+
+        def ordinary():
+            event = self.invoke(*args, legacy=False)
+            record = json.loads((Path(event["dir"]) / "pass-1-1.json").read_text())
+            for data in (event, record):
+                self.assertNotIn("requested_reasoning_effort", data)
+                self.assertNotIn("reasoning_delivery", data)
+            self.assertNotIn("effort", event["progress_line"])
+            return [(self.repo / file).read_bytes() for file in ("worker.json", "prompt")]
+
+        baseline = ordinary()
+        native = self.reasoning()
+        self.assertEqual(ordinary(), baseline)
+        chosen = (*args, "--model", "fixture", "--reasoning-effort", "b")
+        for kind in ("initial", "correction", "recovery"):
+            event = self.invoke(*chosen, "--kind", kind, legacy=False)
+            self.assertEqual(event["kind"], kind)
+            self.assertEqual(event["requested_reasoning_effort"], "b")
+            self.assertIn("requested effort b", event["progress_line"])
+            self.assertEqual((self.repo / "worker.json").read_bytes(), baseline[0])
+            if kind == "initial":
+                self.assertEqual((self.repo / "prompt").read_bytes(), baseline[1])
+        self.profile(model="fixture")
+        shutil.rmtree(native)
+        self.assertEqual(ordinary(), baseline)
+        self.assertEqual(self.repo.with_name(self.repo.name + ".efforts").read_text().splitlines(), ["b"] * 3)
+
+    def test_reasoning_parts_repair_and_supervisor_isolation(self):
+        check = self.tools / "probe"
+        check.write_text(
+            '#!/bin/sh\n[ -z "$QWEN_HANDOFF_REASONING_EFFORT" ] || exit 2\n'
+            "if [ ! -f ../once ]; then : > ../once; exit 1; fi\n"
+        )
+        check.chmod(0o700)
+        self.reasoning(verification="Run the developer plan.", final_checks=[[str(check)]])
+        event = self.invoke(
+            "--profile", "demo", "--reasoning-effort", "a", "--next", self.brief, legacy=False
+        )
+        self.assertEqual((event["parts_completed"], event["repairs"]), (2, 1))
+        folder = Path(event["dir"])
+        for name in ("pass-1-1", "pass-2-1", "pass-2-2", "status"):
+            data = json.loads((folder / f"{name}.json").read_text())
+            self.assertEqual(
+                (data["requested_reasoning_effort"], data["reasoning_delivery"]), ("a", "environment")
+            )
+        self.assertEqual(self.repo.with_name(self.repo.name + ".efforts").read_text().splitlines(), ["a"] * 3)
+
+    def test_reasoning_does_not_bypass_permission_stop_or_changed_binding(self):
+        self.reasoning()
+        args = ("--profile", "demo", "--reasoning-effort", "b", "--next", self.brief)
+        for scenario, reason in (
+            ("denied", "denied"),
+            ("stop", "stop requested"),
+            ("remove-binding", "placeholder"),
+        ):
+            event = self.invoke(*args, scenario=scenario, legacy=False, code=1)
+            self.assertIn(reason, event["reason"])
+            self.assertEqual(event["repairs"], 0)
+            self.assertFalse((Path(event["dir"]) / "pass-2-1.json").exists())
 
     def test_retired_configuration_has_no_fallback(self):
         self.profile(model="fixture", isolate_client=False)
@@ -656,26 +758,44 @@ class RunnerTest(unittest.TestCase):
         self.assertTrue(home.is_symlink())
 
     def test_concurrent_projects_use_distinct_work_directories(self):
+        self.concurrent_projects(self.model, self.model)
+
+    def test_concurrent_reasoning_requests_are_independent(self):
+        other = self.concurrent_projects(
+            ["--profile", "demo", "--reasoning-effort", "a"],
+            ["--profile", "second", "--reasoning-effort", "b"],
+        )
+        for repo, effort in ((self.repo, "a"), (other, "b")):
+            self.assertEqual(repo.with_name(repo.name + ".efforts").read_text().strip(), effort)
+
+    def concurrent_projects(self, first_args, second_args):
         other = self.repo.parent / "second"
         other.mkdir()
         test_repos.initialize(other, with_file=True)
         for repo in (self.repo, other):
             (repo / "scenario").write_text("overlap")
+        if "--profile" in first_args:
+            self.reasoning()
+            self.reasoning(other, "second")
         cmd = [
             sys.executable,
             "-IB",
             self.skill / "scripts/run.py",
             self.brief,
-            *self.model,
             "--investigate",
         ]
 
-        def start(repo):
+        def start(repo, args):
             return subprocess.Popen(
-                cmd, cwd=repo, env=self.env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True
+                [*cmd, *args],
+                cwd=repo,
+                env=self.env,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
             )
 
-        with start(self.repo) as first, start(other) as second:
+        with start(self.repo, first_args) as first, start(other, second_args) as second:
             results = [proc.communicate(timeout=12) for proc in (first, second)]
             for proc, (out, _err) in zip((first, second), results, strict=True):
                 self.assertEqual(proc.returncode, 0, repr(results))
@@ -683,6 +803,7 @@ class RunnerTest(unittest.TestCase):
         homes = {Path(p.read_text()) for p in self.repo.parent.glob("*.home")}
         self.assertEqual(len(homes), 2)
         self.assertTrue(all((home / "status.json").is_file() for home in homes))
+        return other
 
     def test_stop_unexpected_edit_and_explicit_recovery(self):
         args = [*self.model, "--investigate"]

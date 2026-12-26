@@ -222,6 +222,16 @@ class RuntimeTest(unittest.TestCase):
 
     # -- worker_environment -------------------------------------------------
 
+    def test_reasoning_override_is_local_to_the_native_launch(self):
+        key = "QWEN_HANDOFF_REASONING_EFFORT"
+        with mock.patch.dict(os.environ, {key: "ambient"}):
+            default = runtime.client_environment(self.base)
+            selected = runtime.client_environment(self.base, "deliberate")
+            self.assertEqual(selected, {**default, key: "deliberate"})
+            self.assertEqual(default[key], "ambient")
+            self.assertEqual(os.environ[key], "ambient")
+            self.assertNotIn(key, runtime.worker_environment(self.base))
+
     def test_worker_environment_sanitizes_copy_without_global_mutation(self):
         batch = self.base / "batch"
         extra = {

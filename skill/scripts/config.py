@@ -29,6 +29,7 @@ IDENTITY_NUMBERS = ("dev", "ino", "git_dev", "git_ino")
 SHARED_FIELDS = ("model", "launcher", "artifact_root", "verification")
 PROJECT_FIELDS = (
     "identity",
+    "reasoning_effort_env",
     "guidance",
     "checks",
     "final_checks",
@@ -297,6 +298,16 @@ def _validate_project(node, label):
     if "identity" not in fields:
         raise _error(label, "root", "is missing required field identity")
     profile = {"version": 2, "identity": _identity(fields["identity"], label)}
+    if "reasoning_effort_env" in fields:
+        efforts = fields["reasoning_effort_env"]
+        if (
+            not isinstance(efforts, list)
+            or not efforts
+            or any(not isinstance(v, str) or not NAME.fullmatch(v) for v in efforts)
+            or len(set(efforts)) != len(efforts)
+        ):
+            raise _error(label, "reasoning_effort_env", "expected a nonempty list of distinct identifiers")
+        profile["reasoning_effort_env"] = efforts
     for key in SHARED_FIELDS:
         if key in fields:
             profile[key] = _optional(fields[key], label, key)
@@ -315,6 +326,47 @@ def _validate_project(node, label):
                 raise _error(label, "protect", "expected normalized checkout-relative paths outside .git")
         profile["protect"] = values
     return profile
+
+
+def check_reasoning_files(root):
+    """Check the interim binding only. Never open dotenv or disclose native settings."""
+    try:
+        directory = os.open(root / ".qwen", os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        try:
+            dotenv = os.stat(".env", dir_fd=directory, follow_symlinks=False)
+            settings = os.stat("settings.json", dir_fd=directory, follow_symlinks=False)
+            if any(not stat.S_ISREG(f.st_mode) or f.st_nlink != 1 for f in (dotenv, settings)):
+                raise ValueError("expected single-link regular files in .qwen")
+            flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
+            with os.fdopen(os.open("settings.json", flags, dir_fd=directory), "rb") as stream:
+                opened = os.fstat(stream.fileno())
+                if not os.path.samestat(settings, opened) or opened.st_nlink != 1:
+                    raise ValueError("native settings changed while opening")
+                data = stream.read(MAX_FILE_BYTES + 1)
+        finally:
+            os.close(directory)
+    except OSError:
+        raise ValueError("reasoning requires accessible .qwen/settings.json and .qwen/.env") from None
+    if len(data) > MAX_FILE_BYTES:
+        raise ValueError(f".qwen/settings.json exceeds {MAX_FILE_BYTES} bytes")
+    try:
+        model = _parse(data, "settings").get("model")
+    except ValueError:
+        raise ValueError("reasoning requires unambiguous JSON in .qwen/settings.json") from None
+    if not isinstance(model, dict) or model.get("reasoningEffort") != "${QWEN_HANDOFF_REASONING_EFFORT}":
+        raise ValueError("missing model.reasoningEffort placeholder in .qwen/settings.json")
+
+
+def check_reasoning(profile, model, effort=None):
+    """Call only after verifying this profile's checkout identity."""
+    approved = profile.get("reasoning_effort_env")
+    if not approved:
+        raise ValueError("--reasoning-effort requires a project profile with reasoning_effort_env")
+    if not model or model != profile.get("model"):
+        raise ValueError("reasoning approval requires the configured profile model")
+    if effort is not None and effort not in approved:
+        raise ValueError("reasoning effort not approved by the project profile")
+    check_reasoning_files(Path(profile["identity"]["root"]))
 
 
 def load_profile(name):

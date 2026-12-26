@@ -83,6 +83,11 @@ without reinstalling. See [Python, Go and non-Make examples](examples/README.md)
 A worker report is a claim. Codex checks the evidence before acceptance
 and can run one approved final QA and build for the whole session.
 
+On this private development branch, an operator can [enable optional
+reasoning selection](docs/configuration.md#optional-reasoning-effort).
+Codex can then choose `--reasoning-effort VALUE` per assignment.
+Omitting it preserves native behavior.
+
 ## Continue an agreed plan
 
 > Use $qwen-handoff to continue development until 8 AM tomorrow.

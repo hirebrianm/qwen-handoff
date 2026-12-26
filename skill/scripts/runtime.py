@@ -177,10 +177,13 @@ def worker_environment(batch):
     return env
 
 
-def client_environment(folder):
+def client_environment(folder, reasoning_effort=None):
     """Use native discovery from the checkout root. Keep Git location overrides out."""
     env = os.environ.copy()
     for key in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR"):
         env.pop(key, None)
     env["QWEN_WORK_DIR"] = str(folder)
+    # Temporary delivery pending QwenLM/qwen-code#22667.
+    if reasoning_effort is not None:
+        env["QWEN_HANDOFF_REASONING_EFFORT"] = reasoning_effort
     return env

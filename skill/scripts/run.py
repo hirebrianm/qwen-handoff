@@ -192,6 +192,8 @@ def progress_line(state, baseline, now):
     if state.get("total"):
         step = f"{step}/{state['total']}"
     activity = _field(" ".join((str(state.get("label") or ""), str(state.get("phase") or "starting"))))
+    if effort := state.get("requested_reasoning_effort"):
+        activity += f" | requested effort {_field(effort)}"
     zone = _field(now.tzname() or "local")
     return f"{now.hour % 12 or 12}:{now:%M} {'AM' if now.hour < 12 else 'PM'} {zone} | {_field(name)} | {step} | {activity}"
 
@@ -307,6 +309,8 @@ class Batch:
         self.deadline = args.deadline
         self.long_batch_reported = False
         self.state: dict = {"dir": str(folder), "pid": os.getpid(), "attempt": 0}
+        if effort := getattr(args, "reasoning_effort", None):
+            self.state.update(requested_reasoning_effort=effort, reasoning_delivery="environment")
         for key in ("item", "total", "milestone", "label"):
             value = getattr(args, key, None)
             if value is not None:
@@ -540,7 +544,7 @@ class Batch:
         with selectors.DefaultSelector() as watch, log.open("ab") as out, _interrupts() as checkpoint:
             self.remaining()
             env = (
-                runtime.client_environment(self.folder)
+                runtime.client_environment(self.folder, self.state.get("requested_reasoning_effort"))
                 if inference
                 else validation.environment(runtime.worker_environment(self.folder))
             )
@@ -875,6 +879,8 @@ class Batch:
             text = assignment = assignment + "\n\n" + plan
         for attempt in range(1, self.args.repairs + 2):
             self.remaining()
+            if "requested_reasoning_effort" in self.state and (attempt > 1 or part > 1):
+                config.check_reasoning_files(Path.cwd())
             self.state.update(checks_started=0, checks_passed=0)
             label = f"{part}-{attempt}"
             if attempt > 1:
@@ -1010,6 +1016,9 @@ def main():
     )
     parser.add_argument("--model", help="explicit Qwen Code model identifier")
     parser.add_argument(
+        "--reasoning-effort", metavar="VALUE", help="request a profile-approved reasoning effort"
+    )
+    parser.add_argument(
         "--check",
         action="append",
         default=[],
@@ -1083,6 +1092,8 @@ def main():
         ) as bound:
             os.chdir(root)
             args.checkout = bound
+            if args.reasoning_effort is not None:
+                config.check_reasoning(profile, args.model, args.reasoning_effort)
             return launch(parser, args, assignments, root, profile)
     except (ValueError, RuntimeError, OSError) as exc:
         parser.error(str(exc))

@@ -79,6 +79,18 @@ Investigation describes intent. Only the client and operating system can
 enforce access. An observed refusal stops work even if its attribution
 is uncertain.
 
+### Temporary reasoning delivery
+
+Codex chooses an [authorized effort](configuration.md#optional-reasoning-effort).
+The runner records the request and sets one child environment variable.
+Offline Qwen Code 0.32.0 trials confirmed transmission on a compatible route.
+Native resolution can still change the value. Handoff cannot certify it.
+Keep this mechanism private pending [Qwen Code issue #22667](https://github.com/QwenLM/qwen-code/issues/22667).
+Once strict native forwarding is verified, retain the flag, selection guidance
+and request evidence. Replace environment injection with the native argument,
+retire the project binding checks and migrate approvals explicitly. Never
+retry a rejected selection through a different mechanism.
+
 ### Deliver the approved plan once
 
 Projects choose their development conventions and verification commands.

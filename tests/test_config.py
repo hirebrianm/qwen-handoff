@@ -87,6 +87,50 @@ class ProfileTest(unittest.TestCase):
         profile = config.load_profile("demo")
         self.assertEqual((profile["verification"], profile["verification_source"]), ("local", "project"))
 
+    def test_reasoning_approval_is_ordered_and_project_only(self):
+        efforts = ["swift", "careful_2", "extended-3"]
+        self.write_project("demo", self.project(reasoning_effort_env=efforts))
+        self.assertEqual(config.load_profile("demo")["reasoning_effort_env"], efforts)
+        for invalid in (None, [], "low", [False], [""], ["a", "a"], ["a b"], ["x\n"], ["a" * 65]):
+            with self.subTest(value=invalid), self.assertRaisesRegex(ValueError, "reasoning_effort_env"):
+                config._validate_project(self.project(reasoning_effort_env=invalid), "project")
+        self.write_user({"version": 1, "reasoning_effort_env": efforts})
+        with self.assertRaisesRegex(ValueError, "unknown fields"):
+            config.load_profile("demo")
+
+    def test_reasoning_binding_reads_only_bounded_regular_settings(self):
+        folder = self.home / ".qwen"
+        folder.mkdir()
+        dotenv = folder / ".env"
+        settings = folder / "settings.json"
+        dotenv.touch()
+        settings.write_text('{"model":{"reasoningEffort":"${QWEN_HANDOFF_REASONING_EFFORT}"}}')
+        with patch.object(os, "open", wraps=os.open) as opened:
+            config.check_reasoning_files(self.home)
+            self.assertEqual([c.args[0] for c in opened.call_args_list], [folder, "settings.json"])
+        for target in (folder, dotenv, settings):
+            real = target.rename(target.with_suffix(".original"))
+            target.symlink_to(real)
+            with self.subTest(link=target), self.assertRaises(ValueError):
+                config.check_reasoning_files(self.home)
+            target.unlink()
+            real.rename(target)
+        for target in (dotenv, settings):
+            extra = folder / "alias"
+            extra.hardlink_to(target)
+            with self.assertRaises(ValueError):
+                config.check_reasoning_files(self.home)
+            extra.unlink()
+        for data in (b" ", b"[]", b"\xff", b" " * 65537, b'{"private":0,"private":1}', b'{"model":null}'):
+            settings.write_bytes(data)
+            with self.assertRaises(ValueError) as caught:
+                config.check_reasoning_files(self.home)
+            self.assertNotIn("private", str(caught.exception))
+        settings.unlink()
+        os.mkfifo(settings)
+        with self.assertRaises(ValueError):
+            config.check_reasoning_files(self.home)
+
     def test_invalid_verification_at_either_layer_is_rejected_before_merge(self):
         for value in (None, 0, [], {}, False, "  ", "x\x00y", "\ud800", "x" * 65536):
             for user in (True, False):

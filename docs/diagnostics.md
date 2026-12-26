@@ -46,6 +46,11 @@ It never invokes the client or validation commands.
 A missing plan produces a warning. Missing prerequisites, invalid external
 configuration or identity mismatches produce a nonzero exit.
 
+For `reasoning unavailable`, check the [profile approval and native
+binding](configuration.md#optional-reasoning-effort) with Doctor using
+the intended model and `--reasoning-effort VALUE`. A required request
+must stop on failure. Never substitute a different effort.
+
 If a profile fails, verify its version, private permissions and current
 [checkout identity](onboarding.md). A profile owns its launcher. Omit
 `--launcher` when selecting a profile. Resolve paths outside the project

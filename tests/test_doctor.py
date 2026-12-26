@@ -92,6 +92,27 @@ class DoctorTest(unittest.TestCase):
 
     # -- success ------------------------------------------------------------
 
+    def test_reasoning_diagnostics_are_conditional_and_passive(self):
+        args = ("--profile", "demo")
+        select = ("--reasoning-effort", "quick")
+        self.profile()
+        self.assertNotIn("reasoning", self.invoke(*args, code=0))
+        self.assertIn("requires a project profile", self.invoke(*args, *select, code=1))
+        self.profile(reasoning_effort_env=["quick", "deep"])
+        self.assertIn("warn: reasoning unavailable", self.invoke(*args, code=0))
+        self.assertIn("fail: reasoning unavailable", self.invoke(*args, *select, code=1))
+        native = self.repo / ".qwen"
+        native.mkdir()
+        (native / ".env").touch()
+        (native / "settings.json").write_text(
+            '{"model":{"reasoningEffort":"${QWEN_HANDOFF_REASONING_EFFORT}"}}'
+        )
+        out = self.invoke(*args, *select, code=0)
+        self.assertIn("least to most: quick, deep", out)
+        self.assertIn("provider support unverified", out)
+        self.assertIn("profile model", self.invoke(*args, *select, "--model", "other", code=1))
+        self.assertFalse((self.repo / "unexpected-launch").exists())
+
     def test_required_python_bindings(self):
         self.assertIsNone(doctor.runtime.platform_issue())
         for key in (

@@ -1,5 +1,5 @@
 """Read-only preflight for a handoff checkout: python3 -I -B skill/scripts/doctor.py
-[--profile NAME] [--model ID] [--launcher PATH] inside a trusted checkout. Exits nonzero
+[--profile NAME] [--model ID] [--launcher PATH] [--reasoning-effort VALUE] inside a trusted checkout. Exits nonzero
 on missing requirements or a bad profile. Verification instructions are never executed.
 """
 
@@ -41,7 +41,7 @@ def _head(root):
     return (True, "") if proc.returncode == 0 else (False, "no commit yet; make an initial commit")
 
 
-def preflight(profile=None, model=None, launcher=None):
+def preflight(profile=None, model=None, launcher=None, reasoning_effort=None):
     """Yield (status, message) diagnostics for the checkout under the cwd."""
     if issue := runtime.platform_issue():
         yield "fail", issue
@@ -86,6 +86,17 @@ def preflight(profile=None, model=None, launcher=None):
         if isinstance(effective, str) and effective.strip()
         else ("fail", "specify --model or --profile with a configured model")
     )
+    if reasoning_effort is not None or "reasoning_effort_env" in loaded:
+        try:
+            config.check_reasoning(loaded, effective, reasoning_effort)
+        except ValueError as exc:
+            yield ("fail" if reasoning_effort is not None else "warn"), f"reasoning unavailable: {exc}"
+        else:
+            yield "ok", "approved efforts from least to most: " + ", ".join(loaded["reasoning_effort_env"])
+            yield (
+                "warn",
+                "environment delivery only. Native defaults, conflicts and provider support unverified",
+            )
     try:
         runtime.executable(launcher if launcher is not None else loaded.get("launcher"), root=root)
         yield "ok", "launcher resolves"
@@ -132,10 +143,11 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--profile", help="named external project profile")
     parser.add_argument("--model", help="explicit model identifier")
+    parser.add_argument("--reasoning-effort", metavar="VALUE", help="require reasoning prerequisites")
     parser.add_argument("--launcher", help="absolute path to a trusted launcher")
     config.retired_options(parser)
     args = parser.parse_args(argv)
-    results = list(preflight(args.profile, args.model, args.launcher))
+    results = list(preflight(args.profile, args.model, args.launcher, args.reasoning_effort))
     for status, message in results:
         print(f"{status}: {message}")
     print(f"note: {NOTE}")

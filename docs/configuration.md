@@ -65,6 +65,51 @@ batch independently of profile or artifact location. Different worktrees
 have distinct locks. Use a local filesystem supporting directory flock.
 Older supervisors cannot observe this lock. Never mix active versions.
 
+## Optional reasoning effort
+
+Private development only. After reviewing the client, launcher, model and
+provider, the operator can add one field to a private version 2 project
+profile. List distinct approved identifiers from least to most effort,
+using the same character and length limits as profile names. This example
+authorizes three values.
+
+```json
+{
+  "reasoning_effort_env": ["low", "high", "xhigh"]
+}
+```
+
+The order guides Codex. No entry is a default. Approval applies to the
+profile's configured model, including an inherited one. Review any changes.
+Use a separately reviewed profile for another model. Never infer support
+from the names or translate an effort into a thinking budget.
+
+The temporary mechanism depends on **operator-managed local Qwen Code
+configuration** in a trusted checkout. It requires no engineering instructions
+or assignment wording. Keep these settings private. Obtain separate approval
+before changing anything. Preserve existing files, unrelated fields and the
+intended standalone default. Skip this mechanism if that is impractical.
+
+- In `.qwen/settings.json`, the exact `model.reasoningEffort` value must
+  be `"${QWEN_HANDOFF_REASONING_EFFORT}"`.
+- In `.qwen/.env`, define the standalone default, for example
+  `QWEN_HANDOFF_REASONING_EFFORT=high`. Creating this file can prevent
+  Qwen Code from discovering a project-root `.env`. Resolve conflicts first.
+  Avoid a persistent shell export that overrides the default.
+
+For explicit requests the runner checks the binding and file presence
+before each launch. Use a real `.qwen` directory and single-link regular
+files. The settings check accepts unambiguous UTF-8 JSON up to 64 KiB.
+The check uses only dotenv file metadata. The operator must verify the default,
+workspace trust and compatibility. A saved reasoning preference, provider
+wire setting or incompatible client can override or ignore a request.
+Do not use this mechanism when exact application must be guaranteed.
+
+To remove it, finish active work, remove the profile field and stop passing
+the flag. Restore only the native entries changed for this setup. Remove a
+new file only if it contains nothing else. Older runners reject the new
+profile field. See the [migration plan](architecture.md#temporary-reasoning-delivery).
+
 ## Validation compatibility
 
 Both private files accept an optional nonblank `verification` string with
@@ -152,6 +197,10 @@ credentials, policies, environment files and tools. Handoff never parses
 client dotenv files or rewrites settings. Use an absolute `QWEN_HOME`
 if you need an unambiguous location. Check inherited and project-specific
 configuration separately. No home selection enforces a sandbox.
+
+An explicit approved effort sets `QWEN_HANDOFF_REASONING_EFFORT` only in
+the native client environment below. Its tools can inherit the value.
+Omission leaves inherited values alone.
 
 | Process | Environment and files |
 | --- | --- |

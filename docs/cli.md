@@ -43,6 +43,7 @@ worker.
 | `--launcher PATH` | `qwen` on PATH | Absolute normalized trusted client executable outside the checkout |
 | `--legacy-launcher` | off | Operator-reviewed qwen-project wrapper with external storage |
 | `--model ID` | required | Explicit Qwen Code model identifier. A selected profile can inherit it from `user.json` |
+| `--reasoning-effort VALUE` | omitted | Request an [approved effort](configuration.md#optional-reasoning-effort) for this batch |
 | `--check CMD` | none | Repeatable. During development full Make QA belongs to Qwen. Other commands run as argument lists after each part |
 | `--repairs N` | 1 | Supervisor check repairs per part, one of 0, 1 or 2 |
 | `--protect PATH` | none | Repeatable. Observe a dependency, freeze it during validated work |
@@ -72,6 +73,10 @@ before dispatch. Passing a target as `--limit` would interrupt the active batch.
   PATH. It provides no shell expansion. Profile lists use absolute programs.
 - A model is required. An explicit `--model` wins over the profile and then
   the `user.json` default. Without a profile, pass `--model` on the CLI.
+- `--reasoning-effort` requires an opted-in project profile and its configured
+  model. A different `--model` cannot reuse that approval. For example,
+  `run.py BRIEF.md --profile example --reasoning-effort low` requests the same
+  value for all parts and repairs. Repeat it for separate follow-ups.
 - A profile owns launcher and validation commands. Omit CLI checks and
   launcher overrides when using it. Inspection withholds configured checks.
   The command line can override the model and add observed inputs.
@@ -143,6 +148,9 @@ With `--item`, worker and check phases emit `progress` events. Status and events
 or `detached-` plus the short commit. A branch change stops the batch.
 The host supplies the number, optional total and optional activity label.
 The runner appends the phase to the label. Hosts can [group events for chat](../skill/SKILL.md#report-useful-progress).
+With an explicit selection the line includes the requested effort. Status
+and pass records then include `requested_reasoning_effort` and
+`reasoning_delivery` (`environment`). Neither verifies provider behavior.
 A finished worker still requires independent
 acceptance. A stopped worker needs review of its reason and retained edits.
 
@@ -204,7 +212,7 @@ working directory. Run it from outside the checkout. See
 ## doctor.py
 
 ```text
-python3 -I -B /absolute/path/to/skill/scripts/doctor.py --profile NAME
+python3 -I -B /absolute/path/to/skill/scripts/doctor.py --profile NAME [--reasoning-effort VALUE]
 python3 -I -B /absolute/path/to/skill/scripts/doctor.py --model MODEL_ID --launcher /absolute/path/to/client
 ```
 
@@ -214,6 +222,9 @@ existing paths without creating directories or testing future writes.
 It does not launch Qwen or verify
 account, endpoint or effective permissions. A missing plan produces a warning.
 Doctor explains development ownership without running or resolving prose.
+For opted-in profiles it lists approved efforts in order when prerequisites
+pass and warns otherwise. Supplying `--reasoning-effort` makes approval and
+the local binding required for a successful preflight.
 An investigation can explicitly schedule separate checks.
 Missing prerequisites, invalid external configuration or identity mismatch
 exit nonzero. A profile owns its launcher, so omit `--launcher` with

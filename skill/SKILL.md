@@ -143,6 +143,33 @@ An **explicit hard deadline**, STOP or cancellation always takes precedence,
 even mid-assignment. Never silently extend a limit. Follow the
 [scheduling and deadline guidance](references/codex-waiting.md#schedule-the-next-assignment).
 
+## Choose reasoning effort
+
+Honor explicit selections and restrictions. Otherwise choose independently
+for each new assignment. Use Doctor's approved order from least to most
+(`reasoning_effort_env` in the private project profile). Never rank names
+by spelling. Pass `--reasoning-effort VALUE` to `run.py` with that profile.
+
+Prefer the lowest effort likely to succeed. Favor lower effort for well-defined
+changes, established patterns, documentation, focused regression tests and
+corrections with an independently established cause. Weigh context quality,
+reproducibility and existing evidence. Favor
+higher effort for interacting requirements, uncertainty, complex algorithms,
+concurrency, architecture or difficult correctness investigations. Reserve
+exceptional effort for genuinely difficult problems. File count, size,
+language or correction status alone cannot decide. Never escalate automatically.
+
+Temporary environment delivery requires a reviewed client, provider and
+profile model. A different model needs separate approval. Reassess changes.
+Doctor checks the project settings placeholder and dotenv file presence.
+It cannot verify effective effort. Saved preferences or provider overrides
+can defeat a request. Keep model selection and thinking budgets independent.
+Omit the flag when unavailable or inappropriate. If a required selection
+is unavailable, stop and report it. Never change settings or substitute.
+Keep the same request across parts and repairs. Repeat it on separate
+corrections, recoveries and resumptions unless a change is authorized.
+Effort never reduces engineering, QA or independent acceptance standards.
+
 ## Delegate one behavior
 
 Give each fresh worker a concise private brief proportionate to the task.
@@ -309,6 +336,9 @@ Use a two-column Markdown table (Measure, Result) with the following rows.
 Identify known carryovers. Preserve prior reports and count only this session's
 execution. Use measurements at recorded precision and round only for display.
 Label partial evidence and mark unknowns “unavailable” with a brief reason.
+When recorded, include `requested_reasoning_effort` by item in progress
+and alongside Qwen execution in this table. Label it requested and
+distinguish deliberate changes. Never infer provider application.
 
 - **Elapsed**, **Qwen execution**, **Qwen share**, **Time outside Qwen**.
   Use HH:MM:SS for durations. Elapsed spans the two wall-clock instants.
