@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Preserve assignment identity through final review and resumption.
+  Report correction time and its share of Qwen execution, and explain
+  significant delays when known.
 - Scope assignments by behavior, pass verified findings to fresh workers
   and check changed documentation against project evidence. Group related
   fixes and regression coverage after independent review.

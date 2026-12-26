@@ -70,11 +70,19 @@ March 3, 2026, 11:30 PM – March 4, 2026, 12:30 AM UTC
 
 **What counts as first-pass acceptance?** If Qwen fixes a failing test
 within the initial attempt and Codex accepts that work, it counts.
-A separate correction or recovery still belongs to the same assignment
-but prevents first-pass credit. Investigations and unfinished work stay
-out of the denominator. The performance table reports unfinished work
-separately. Time outside Qwen includes activities such as planning,
-review and waiting. It cannot measure Codex inference.
+A separate correction or recovery prevents first-pass credit, even if
+only the handoff needed recovery. If final review finds a missed requirement,
+reopen the original item and count it once when accepted. New authorized
+scope gets a new item. Investigations, inspection-only work and unfinished
+items stay out of the denominator. Report unfinished work separately.
+
+**How much worker time went to corrections?** The
+[performance table](../skill/SKILL.md#session-performance) shows correction
+time as a share of total Qwen time. For example, 20 minutes of corrections
+in 60 minutes of worker execution gives `00:20:00 (33.3% of Qwen)`.
+This covers the whole correction launch, including Qwen's verification.
+Time outside Qwen can include planning, review and waiting. It cannot
+measure Codex inference.
 
 **What if the session stops early?** Report what is known. For example,
 if one assignment is interrupted, worker timing is incomplete and the

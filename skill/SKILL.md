@@ -33,8 +33,10 @@ Assume no platform, device, command, sound or schedule. Quiet hours suppress
 audio only. Never queue skipped audio or delay alerts, reports or completion.
 Keep preferences in private host instructions. Do not add hooks or reminders.
 
-Use the verified branch and stable `--item` and `--unit` values across
-corrections and recovery. Supply `--total` only when known. Count acceptance after review.
+Use the verified branch and keep `--item` and `--unit` stable across parts,
+attempts, batches, corrections, recoveries and resumptions. Supply `--total`
+only when known. Reopen the same item for unmet original requirements,
+even after provisional acceptance. Only new authorized scope starts a new item.
 
 ## Codex allowance reporting
 
@@ -267,36 +269,48 @@ Follow with brief **Engineering results**, **Validation and independent
 acceptance**, **Session performance**, **Codex allowance** and **Repository
 checkpoint and outstanding work** sections. Separate Qwen's claims from
 observed checks and acceptance. Include branch, HEAD and retained edits.
+Briefly explain known material validation, scheduling or operational delays.
 
 ### Session performance
 
 Use a two-column Markdown table (Measure, Result) with the following rows.
-Use measured values only. Label partial evidence and mark unknowns
-“unavailable” with a brief reason.
+Identify known carryovers. Preserve prior reports and count only this session's
+execution. Use measurements at recorded precision and round only for display.
+Label partial evidence and mark unknowns “unavailable” with a brief reason.
 
 - **Elapsed**, **Qwen execution**, **Qwen share**, **Time outside Qwen**.
   Use HH:MM:SS for durations. Elapsed spans the two wall-clock instants.
-  Sum `qwen_s` from this session's `pass-*.json` once per batch, part and
-  attempt, including corrections and recoveries. Exclude supervisor checks,
-  `duration_s`, status and summary copies. From unrounded seconds compute
-  `100 × Qwen / elapsed` (one decimal place) and `elapsed − Qwen`.
-  Both are unavailable for incomplete, inconsistent or overlapping timings,
+  Sum `qwen_s` from `pass-*.json` once per batch, part and attempt, including
+  corrections and recoveries. The interval includes supervision overhead
+  and cannot isolate model inference. Exclude supervisor checks, `duration_s`,
+  status and summary copies.
+  Compute `100 × Qwen / elapsed` (one decimal place) and `elapsed − Qwen`.
+  Both are unavailable for incomplete, inconsistent or overlapping worker timings,
   nonpositive elapsed time or Qwen time outside the elapsed interval.
-  Outside time can include review, validation, startup and waiting. Never
-  label it Codex inference.
-- **Accepted assignments**, **First-pass acceptance**. Count each logical
-  development assignment independently accepted this session once. Exclude
-  investigations. Show the fraction and percentage accepted on the first
+  Outside time can include review, validation, startup and waiting. It cannot
+  establish Codex usage, supervisor cost or wasted time.
+- **Accepted assignments**, **First-pass acceptance**. Reconcile acceptance
+  before reporting. Count each logical development item independently accepted
+  this session once. Exclude investigations, inspection-only work and unresolved
+  items. Show the fraction and percentage accepted on the first
   implementation attempt out of all accepted, e.g. `8/10 (80%)`. A correction,
   recovery or substantive supervisor repair disqualifies that item from
   the numerator. Qwen may fix its own errors and rerun failed QA within
   that first attempt. Use item history, never subtract launch counts.
+  Note when recovery alone was needed and the implementation was unchanged.
   Use `N/A` for no accepted assignments and `unavailable` for incomplete evidence.
 - **Correction launches**, **Recovery launches**, **Developer QA executions**.
-  Count actual worker launches by kind, including automatic repair launches
-  as corrections. Count developer QA runs supported by evidence, including
-  failures and reruns. Attribute worker reports to Qwen. Never infer
-  execution from requests, attempts or supervisor checks.
+  Count each confirmed launch once by demonstrated purpose, using `kind` as
+  supporting evidence. Corrections address unmet requirements and include automatic
+  repairs. Recoveries restore interrupted work or a missing handoff. Flag
+  ambiguous launches without guessing a split. Count developer QA runs backed
+  by evidence, including failures and reruns. Attribute worker reports to Qwen.
+  Never infer QA execution from requests, attempts or supervisor checks.
+- **Correction execution**. Sum `qwen_s` for correction launches and show
+  `100 × correction seconds / total Qwen seconds` to one decimal place.
+  With complete evidence, show `00:00:00` for no correction time and `N/A`
+  for the percentage if total Qwen time is zero. The share is unavailable
+  for incomplete, inconsistent or overlapping worker timings or unclear attribution.
 - **Interrupted or unfinished assignments**. Identify unresolved and
   abandoned items separately from accepted work.
 

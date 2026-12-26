@@ -148,12 +148,17 @@ acceptance. A stopped worker needs review of its reason and retained edits.
 
 Codex automatically sends a [session report](../skill/SKILL.md#finish-the-session)
 when supervision ends, including on interruption when possible. A batch
-can be just part of a session. Each `pass-*.json` records attempt
-`duration_s` including supervisor checks and, when available, `qwen_s`
-for worker supervision. Batch `elapsed_s` starts after preflight.
-Only the host can combine attempts across batches, record independent
-acceptance and obtain Codex usage. The runner does not count developer QA
-executions. See [session performance](../skill/SKILL.md#session-performance).
+can be just part of a session. Batch `elapsed_s` starts after preflight.
+Each `pass-*.json` records attempt `duration_s` including supervisor checks.
+When available, `qwen_s` measures worker supervision, including setup and
+cleanup. Timing starts before process creation, so it cannot prove a launch
+or isolate model inference.
+
+The first attempt of each part uses `--kind` (default `initial`). Automatic
+repairs use `correction`. A fresh batch can therefore say `initial` for
+an existing item. The host reconciles attempts with the brief and review
+history, decides acceptance and obtains Codex usage. The runner does not
+count developer QA executions. See [session performance](../skill/SKILL.md#session-performance).
 
 Live punctuation repetition reports `repetitive_generation`. Qwen Code
 manages retries. See [safeguards](safeguards.md) for thresholds and
