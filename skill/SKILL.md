@@ -159,8 +159,10 @@ concurrency, architecture or difficult correctness investigations. Reserve
 exceptional effort for genuinely difficult problems. File count, size,
 language or correction status alone cannot decide. Never escalate automatically.
 
-Temporary environment delivery requires a reviewed client, provider and
-profile model. A different model needs separate approval. Reassess changes.
+Temporary environment delivery requires a reviewed client and provider.
+The project profile must explicitly set `model` alongside `reasoning_effort_env`.
+Use that model for effort requests. Reassess changes and obtain separate
+approval for a different model.
 Doctor checks the project settings placeholder and dotenv file presence.
 It cannot verify effective effort. Saved preferences or provider overrides
 can defeat a request. Keep model selection and thinking budgets independent.

@@ -87,13 +87,31 @@ class ProfileTest(unittest.TestCase):
         profile = config.load_profile("demo")
         self.assertEqual((profile["verification"], profile["verification_source"]), ("local", "project"))
 
+    def test_reasoning_approval_requires_its_own_project_model(self):
+        project = self.project(reasoning_effort_env=["quick"])
+        self.write_user({"version": 1, "model": "first"})
+        self.write_project("reviewed", project)
+        with self.assertRaisesRegex(ValueError, "model"):
+            config.load_profile("reviewed")
+        for invalid in (None, "  ", 1):
+            self.write_project("reviewed", dict(project, model=invalid))
+            with self.subTest(model=invalid), self.assertRaisesRegex(ValueError, "model"):
+                config.load_profile("reviewed")
+
+        self.write_project("reviewed", dict(project, model="first"))
+        self.write_user({"version": 1, "model": "second"})
+        self.assertEqual(config.load_profile("reviewed")["model"], "first")
+        self.assertEqual(config.load_profile("demo")["model"], "second")
+
     def test_reasoning_approval_is_ordered_and_project_only(self):
         efforts = ["swift", "careful_2", "extended-3"]
-        self.write_project("demo", self.project(reasoning_effort_env=efforts))
+        self.write_project("demo", self.project(model="fixture", reasoning_effort_env=efforts))
         self.assertEqual(config.load_profile("demo")["reasoning_effort_env"], efforts)
         for invalid in (None, [], "low", [False], [""], ["a", "a"], ["a b"], ["x\n"], ["a" * 65]):
             with self.subTest(value=invalid), self.assertRaisesRegex(ValueError, "reasoning_effort_env"):
-                config._validate_project(self.project(reasoning_effort_env=invalid), "project")
+                config._validate_project(
+                    self.project(model="fixture", reasoning_effort_env=invalid), "project"
+                )
         self.write_user({"version": 1, "reasoning_effort_env": efforts})
         with self.assertRaisesRegex(ValueError, "unknown fields"):
             config.load_profile("demo")

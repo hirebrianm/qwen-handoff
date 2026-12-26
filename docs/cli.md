@@ -42,7 +42,7 @@ worker.
 | `--profile NAME` | none | Named profile under `~/.config/qwen-handoff/projects/` |
 | `--launcher PATH` | `qwen` on PATH | Absolute normalized trusted client executable outside the checkout |
 | `--legacy-launcher` | off | Operator-reviewed qwen-project wrapper with external storage |
-| `--model ID` | required | Explicit Qwen Code model identifier. A selected profile can inherit it from `user.json` |
+| `--model ID` | required | Qwen Code model identifier. Profiles without reasoning opt-in can inherit it from `user.json` |
 | `--reasoning-effort VALUE` | omitted | Request an [approved effort](configuration.md#optional-reasoning-effort) for this batch |
 | `--check CMD` | none | Repeatable. During development full Make QA belongs to Qwen. Other commands run as argument lists after each part |
 | `--repairs N` | 1 | Supervisor check repairs per part, one of 0, 1 or 2 |
@@ -73,8 +73,8 @@ before dispatch. Passing a target as `--limit` would interrupt the active batch.
   PATH. It provides no shell expansion. Profile lists use absolute programs.
 - A model is required. An explicit `--model` wins over the profile and then
   the `user.json` default. Without a profile, pass `--model` on the CLI.
-- `--reasoning-effort` requires an opted-in project profile and its configured
-  model. A different `--model` cannot reuse that approval. For example,
+- A profile with `reasoning_effort_env` must explicitly set `model`.
+  When requesting `--reasoning-effort`, omit `--model` or match that ID.
   `run.py BRIEF.md --profile example --reasoning-effort low` requests the same
   value for all parts and repairs. Repeat it for separate follow-ups.
 - A profile owns launcher and validation commands. Omit CLI checks and

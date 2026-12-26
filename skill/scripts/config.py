@@ -299,6 +299,8 @@ def _validate_project(node, label):
         raise _error(label, "root", "is missing required field identity")
     profile = {"version": 2, "identity": _identity(fields["identity"], label)}
     if "reasoning_effort_env" in fields:
+        if "model" not in fields:
+            raise _error(label, "reasoning_effort_env", "requires an explicit project model")
         efforts = fields["reasoning_effort_env"]
         if (
             not isinstance(efforts, list)

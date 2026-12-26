@@ -2,9 +2,9 @@
 
 ## Unreleased
 
-- Add optional `--reasoning-effort` for private project profiles, with
-  ordered operator approvals, Doctor checks and requested effort in
-  progress and reports. Environment delivery is temporary.
+- Add optional `--reasoning-effort` with ordered operator approvals tied
+  to an explicit project model. Doctor checks prerequisites. Progress
+  and reports show requested effort. Environment delivery is temporary.
 - Add optional Qwen Code setup guidance, a personal instruction example
   and Codex prompts for read-only readiness checks and an authorized
   disposable compatibility trial. The introductory trial uses two

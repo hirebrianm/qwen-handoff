@@ -68,19 +68,22 @@ Older supervisors cannot observe this lock. Never mix active versions.
 ## Optional reasoning effort
 
 Private development only. After reviewing the client, launcher, model and
-provider, the operator can add one field to a private version 2 project
-profile. List distinct approved identifiers from least to most effort,
-using the same character and length limits as profile names. This example
-authorizes three values.
+provider, the operator must set `model` explicitly in the same private
+version 2 project profile as `reasoning_effort_env`. Neither `user.json`
+nor `--model` can supply a missing project model. This profile fragment
+lists distinct approved identifiers from least to most effort,
+using the same character and length limits as profile names.
 
 ```json
 {
+  "model": "reviewed-model-id",
   "reasoning_effort_env": ["low", "high", "xhigh"]
 }
 ```
 
-The order guides Codex. No entry is a default. Approval applies to the
-profile's configured model, including an inherited one. Review any changes.
+The order guides Codex. No entry is a default. Changing the user default
+leaves the approved model unchanged. Profiles without `reasoning_effort_env`
+can still inherit the user default.
 Use a separately reviewed profile for another model. Never infer support
 from the names or translate an effort into a thinking budget.
 
