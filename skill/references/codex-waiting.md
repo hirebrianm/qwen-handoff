@@ -8,8 +8,10 @@ the host without returning to the model. Avoid short polling loops, log
 replays and extra checks just to report time.
 
 Wake the host on a `permission` event, a blocker, STOP or a decision that
-needs review. Forward access issues immediately. Keep routine phase events private. Follow the
-[reporting guidance](../SKILL.md#report-useful-progress) for chat.
+needs review. Forward access issues immediately. Keep routine phase events private.
+Across yields, retain the current attempt's requested effort. Include
+`Effort VALUE` after the item in every [live update](../SKILL.md#report-useful-progress)
+when recorded, including while waiting. Use existing evidence only.
 Never wake the model solely for a routine update. Handle
 warnings promptly and surface issues that need action. Host limits can
 affect timing. A runner cannot reopen a closed conversation.

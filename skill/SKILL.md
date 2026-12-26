@@ -58,6 +58,18 @@ Group routine updates by outcome. Report scope, progress and unfinished
 work. Relay blockers and refusals immediately. Respond promptly to status
 requests and STOP. Keep routine logs private.
 
+In every live assignment update, include `Effort VALUE` immediately after
+the item when recorded. This covers announcements, waits, progress,
+corrections, recovery, resumption and completion. For example,
+`4:51 PM CST · feature/search · Item 1 · Effort high · 0 accepted`.
+
+`Effort` means requested reasoning. It does not verify provider application.
+For an announcement use the exact `--reasoning-effort` in the launch command.
+For subsequent updates carry forward that attempt's `requested_reasoning_effort`
+or the runner's `requested effort` field in `progress_line`. Keep grouped
+items distinct. Without a recorded request leave the update unchanged.
+Never infer effort from the model, task or defaults.
+
 Follow the operator's notification preferences. Audio is off by default.
 Assume no platform, device, command, sound or schedule. Quiet hours suppress
 audio only. Never queue skipped audio or delay alerts, reports or completion.
@@ -338,8 +350,8 @@ Use a two-column Markdown table (Measure, Result) with the following rows.
 Identify known carryovers. Preserve prior reports and count only this session's
 execution. Use measurements at recorded precision and round only for display.
 Label partial evidence and mark unknowns “unavailable” with a brief reason.
-When recorded, include `requested_reasoning_effort` by item in progress
-and alongside Qwen execution in this table. Label it requested and
+When recorded, include `requested_reasoning_effort` by item alongside
+Qwen execution in this table. Label it requested and
 distinguish deliberate changes. Never infer provider application.
 
 - **Elapsed**, **Qwen execution**, **Qwen share**, **Time outside Qwen**.
