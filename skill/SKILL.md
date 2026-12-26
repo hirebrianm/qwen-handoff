@@ -1,7 +1,7 @@
 ---
 name: qwen-handoff
 description: >-
-  Guide passive onboarding when asked to use qwen-handoff for a project.
+  Assess qwen-handoff readiness on request, with or without a project. Guide passive onboarding.
   Supervise an explicitly authorized Qwen Code development assignment or resumption under Codex
   review. Use for delegated coding, including authorized Auto Mode. Ordinary coding, status and
   setup requests do not authorize inference.
@@ -18,10 +18,40 @@ state or publish.
 Use existing authorization throughout its scope. Setup alone does not authorize
 inference, publishing, changing client permissions or resuming stopped work.
 
+## Readiness on request
+
+Installation does not authorize personal audits or project inspection.
+Use only authorized nonsecret evidence. Ask before inspecting personal
+settings or wrappers. Avoid credentials, environment files, memories and
+session history. Never automatically change native configuration.
+
+For read-only assessment, skip inference, client launches and project
+execution. Keep these checks separate.
+
+1. Check `VERSION` and `.qwen-handoff.json` against installed files,
+   using trusted `python3 -I -B /path/to/install.py status --dest PATH` when available.
+   Compare files with verified source if available. Check registration
+   separately from actual discovery in a fresh Codex session.
+2. Check Git, directory locking support and Python (Linux 3.10+ or macOS
+   3.13+, see `scripts/runtime.py` platform checks). Use trusted package
+   evidence for launcher, version, text stdin, `-p`, `--model`,
+   `--output-format stream-json`, `--include-partial-messages`, `--json-schema`
+   and `--max-wall-time` for explicit limits. Help and version checks can have side effects.
+3. Separate configured model and provider from observed availability,
+   headless permissions, QA and structured completion. These need an
+   explicitly authorized trial. Without an authorized project,
+   defer checkout checks. Otherwise follow [checkout preflight](#start-in-the-selected-checkout)
+   without writes or launches.
+
+Label findings Verified (direct evidence), Warning (possible conflict),
+Blocker (confirmed obstacle) or Unverified (gap). Give evidence and a next step.
+Scope trial results to what ran. Reassess affected capabilities after
+material changes. Keep disposable trials in separate sessions from project work.
+
 ## Report useful progress
 
-Before preflight, record the actual supervision start instant, local date,
-time and zone. Obtain [Codex usage](#codex-allowance-reporting) now.
+Before supervised work begins, record the start instant, local date,
+time and zone. Obtain [Codex usage](#codex-allowance-reporting) before checkout preflight.
 Retain both across assignments, corrections, recoveries and host yields.
 
 Group routine updates by outcome. Report scope, progress and unfinished
@@ -83,10 +113,12 @@ change to the session alone.
    validation commands and effects. Propose a private profile only if useful.
    Preserve existing settings. Use the selected profile's exact identity.
 3. Run `scripts/doctor.py --profile NAME` in the checkout, or use
-   `--model ID` with the intended launcher for standalone work. Confirm client
-   account, endpoint, hooks, global instructions and native permissions with a small authorized trial before
-   unattended work. Review global and project guidance for conflicts. Leave all permission decisions,
-   tool selection and approval modes to Qwen Code. Never add grants.
+   `--model ID` with the intended `--launcher PATH` for standalone work. Doctor
+   checks executable resolution and a supplied ID. Review authorized
+   global and project guidance for conflicts. Confirm the intended
+   account, endpoint and hooks before delegation. Verify actual headless
+   access with a small authorized change here before unattended work. Leave
+   permission decisions, tools and approval modes to Qwen Code. Never add grants.
    If private routing is rejected, stop for explicit operator migration.
    Never remove a setting or change accounts to get past a refusal.
 4. Inspect the baseline, including untracked files. Preserve existing edits and

@@ -1,14 +1,55 @@
 # Prompts for Codex
 
-Start with the [installation prompt](../README.md#install-with-codex).
-Use the intended checkout and name the profile when using one.
-Agree on scope, acceptance and authorized Git actions before continuing.
+Start with the [installation prompt](../README.md#install-with-codex)
+and optional [readiness check](../README.md#check-readiness). You can
+try a disposable project first or go directly to your own checkout.
+
+## Disposable compatibility trial
+
+Use this after reviewing the [greeting exercise](tutorial.md#short-compatibility-trial),
+the selected service, permitted data, evidence and overall time budget.
+The fixture and tutorial come from the verified source.
+
+```text
+Use $qwen-handoff for one separate greeting compatibility trial.
+I authorize inference with the agreed launcher, model and provider,
+a private disposable copy of examples/python, Git init, staging the
+three fixture files and one local baseline commit there only.
+Use the reviewed tools and approved Make QA command. Confirm the
+overall time limit and evidence plan before starting. Stop if any
+prerequisite is missing. No installs or shared configuration changes.
+
+Verify baseline QA. Give Qwen at most two launches within the same
+overall budget, with automatic repairs disabled. Have Qwen change only
+the test from Hello to Welcome first. Require full QA and a blocked report.
+Proceed only after verifying that exact failure and the test-only diff.
+Then have Qwen correct the implementation under the same item,
+preserve the test and run fresh full QA. Require separate structured completion
+after the last tool result on each attempt.
+
+Stop on refusal, unexpected behavior or missing evidence. Review the
+diff and authorized trial evidence independently. Verify cleanup and
+report the exercise separately. No consumer projects or publication.
+```
 
 ## Assess an existing project
 
-> Use $qwen-handoff to assess this checkout passively. Verify the identity
-> and review project guidance. Propose a private profile and flag untrusted
-> checks or dependencies. No project execution, changes or inference.
+Name the profile if you have one. Otherwise Codex can propose standalone
+options or a profile for review.
+
+```text
+Use $qwen-handoff to assess this checkout passively. Verify identity,
+branch, HEAD and existing work. Review project instructions, the
+formatter, lint, full QA and their side effects. Flag untrusted inputs.
+Review only the named Handoff profile and its inherited defaults if
+specified. Run Doctor with the intended options when available.
+
+Flag possible instruction, launcher, trust and permission conflicts.
+Ask before any personal configuration review. Use only nonsecret
+evidence. Distinguish verified facts from untested access. Propose
+one small change, acceptance criteria and who runs each check.
+No project execution, edits, Git changes or inference. Stop for review.
+```
 
 ## Configure Qwen-owned verification
 
@@ -33,10 +74,22 @@ required access restrictions in the client or operating system first.
 
 ## First implementation
 
-> Use $qwen-handoff for one change. Have Qwen fix the agreed failing case,
-> preserve existing behavior elsewhere and add a regression. Follow project
-> conventions, run the approved checks and correct failures in scope.
-> Review the complete diff and evidence before acceptance. No commit.
+Agree on the checkout, profile or standalone options, model, provider,
+scope, verification and budget first. A disposable trial cannot establish
+trust or native permissions here.
+
+```text
+Use $qwen-handoff for the one approved change in this checkout.
+I authorize inference and supervised development within the agreed
+scope and budget. Preserve existing work. Have Qwen add the agreed
+regression, implement the fix and run the approved verification plan,
+including full QA after final edits. Stop and alert me on refusal.
+
+Confirm which native edits and checks actually worked here. Review
+the complete diff and evidence independently. Identify anything
+unverified. No Git mutations, publication or configuration changes.
+Stop after this assignment.
+```
 
 ## Continue supervised work
 

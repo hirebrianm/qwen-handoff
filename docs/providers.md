@@ -2,22 +2,10 @@
 
 Qwen Code runs on your machine. The model runs wherever its configured
 provider runs. Already set up? [Check the effective route](#check-the-effective-route)
-and keep your working configuration. Otherwise install a trusted client and check
-`qwen --version` and `qwen --help`. Disposable compatibility work uses
-0.30.6. Verify newer versions separately. For example, with a supported
-Node.js and npm installation using a user-owned prefix, follow the
-[client deployment guide](https://qwenlm.github.io/qwen-code-docs/en/developers/development/deployment/)
-and pin the client for your first trial.
-
-```sh
-npm install -g @qwen-code/qwen-code@0.30.6
-command -v qwen
-qwen --version
-```
-
-The supervisor itself requires no Node runtime. Use the trusted absolute
-launcher path from this installation. Keep Node and other required programs
-on a trusted absolute PATH outside the checkout.
+and keep your working configuration. Otherwise start with
+[Qwen Code setup and client requirements](qwen-code.md). These examples
+illustrate individual configurations. Use the approved selection for
+each assignment.
 
 ## Local endpoint
 
@@ -33,7 +21,7 @@ llama-server -m "$MODEL_FILE" --alias local-code --jinja --host 127.0.0.1 --port
 ```
 
 Check `curl -fsS http://127.0.0.1:8080/v1/models` from the client machine.
-Use the exact served model identifier throughout. Do not expose an
+For this example use the exact served model identifier. Do not expose an
 unauthenticated listener to other machines. The following illustrates
 a Qwen Code settings object for a server ignoring the dummy key.
 Use a disposable native configuration first. Never overwrite an existing
@@ -78,13 +66,11 @@ regional key. Check streaming and tools for that model. In a separate reviewed n
 3. Confirm pricing, data-use and residency terms and permission to send
    source, prompts, validation output and other tool results externally.
    Input, generated output and retries can all affect charges. Use
-   provider-side controls. Only then try an investigation in a disposable project.
+   provider-side controls. Obtain explicit approval before any trial.
 
 This is a documented provider option. No hosted inference was tested.
 See Qwen Code [authentication](https://qwenlm.github.io/qwen-code-docs/en/users/configuration/auth/)
 and [model providers](https://qwenlm.github.io/qwen-code-docs/en/users/configuration/model-providers/).
-Check model context limits at both ends and allow room for tool results and
-generation. Do not claim an output cap based on the context window.
 
 ## Check the effective route
 
@@ -101,8 +87,8 @@ Handoff. Relative paths are evaluated from the launch root. Selecting a
 different home can change trust, hooks and instructions. Check them first.
 Do not pass a routing file to Handoff.
 
-Confirm the actual account and destination privately using an authorized
-harmless request, endpoint logs and account controls. Report only whether
+Confirm the actual account and destination privately using authorized
+account information or an explicitly approved harmless request. Report only whether
 they match. Stop if you cannot verify them. Doctor never contacts a provider.
 Even local inference leaves other paths for data to leave the machine,
 including Codex, hooks, client telemetry and project commands.

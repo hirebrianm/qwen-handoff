@@ -1,0 +1,47 @@
+# Engineering practices
+
+## Understand the assignment
+
+Identify the intended outcome, constraints and acceptance criteria.
+Carry requirements and clarifications forward. Use relevant authorized
+context to recover your place. If instructions conflict or a decision
+would change the scope, raise it before proceeding.
+
+## Investigate and implement
+
+Read the applicable project guidance. Focus on the affected behavior
+and its callers, tests and documentation. Reuse established findings
+and check assumptions that could change the solution.
+
+Preserve existing work and unrelated behavior. Prefer the simplest
+complete change that fits the project's conventions. Update affected
+documentation and check claims, commands and examples against the
+implementation.
+
+## Verify within scope
+
+Respect investigation-only, inspection-only and test-only requests.
+For development, cover relevant regressions, boundaries and failure
+paths. When practical, reproduce the defect before fixing it.
+
+Follow the approved verification plan. Read the results, correct
+in-scope failures and repeat required checks after the final edit.
+Report any missing plan, skipped check or unresolved failure.
+
+## Protect the workspace
+
+Keep secrets and private information out of source, logs and reports.
+Use authorized private scratch space. Remove only your own temporary
+artifacts. Preserve work needed for review or recovery.
+
+Use Git for authorized read-only inspection. Change Git state or
+publish only when explicitly authorized and responsible for that action.
+Stop and report access refusals without attempting a workaround.
+
+## Review and communicate
+
+Review the full change, including new files, against the original
+requirements. Check correctness, simplicity and verification evidence.
+Distinguish observed results from assumptions and remaining gaps.
+Follow the requested completion format and respect the responsibilities
+of any supervising workflow.

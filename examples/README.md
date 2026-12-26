@@ -5,6 +5,15 @@ Initialize each copy as its own Git repository with an initial commit.
 Review the code first. The [Python tutorial](../docs/tutorial.md) walks
 through the exact setup, a failing test and a corrected implementation.
 
+## Optional personal guidance
+
+[QWEN.md.example](QWEN.md.example) is a standalone example outside the
+installed skill. Its name avoids default instruction discovery. Review
+[existing instructions](../docs/qwen-code.md#keep-instructions-focused)
+first. Adopt only useful, nonconflicting passages by choice. Copying the
+whole example into multiple scopes can repeat or contradict team rules.
+Neither sample project requires a global instruction file.
+
 ## Developer setup
 
 - For the Python tutorial use Python 3.11+ on Linux or 3.13+ on macOS.

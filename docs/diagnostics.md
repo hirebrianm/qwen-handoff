@@ -1,5 +1,32 @@
 # Portable preflight
 
+## Readiness before choosing a project
+
+Use the [readiness prompt](../README.md#check-readiness) on request.
+Check [installation and discovery](installation.md#private-installation-and-discovery)
+and [native client requirements](qwen-code.md#required-for-delegation)
+separately. Check trusted local package metadata and option definitions
+without launching the client. If the installer or source is unavailable,
+identify the comparisons you could not make. Defer project checks until
+you select a checkout.
+
+Here is an illustrative report for a developer with a new installation
+and a custom launcher.
+
+| Finding | Evidence |
+| --- | --- |
+| Verified | Installer status verified 14 files. All matched the reviewed source. One registration points to the skill. A fresh Codex session discovered version 0.1.0 there. |
+| Verified | Git is available. Python 3.13 exposes the required bindings on macOS. The host supports local directory locking. |
+| Verified | Qwen Code 0.32.0 package definitions include the required options. |
+| Warning | The selected launcher is a wrapper. Its argument and stdin handling have not been reviewed. |
+| Blocker | Delegation is blocked. The developer confirmed no model ID has been selected and the runner requires one. |
+| Unverified | No project selected or live trial authorized. Provider access, workspace trust, editing, QA and structured completion remain untested. |
+
+**Next step.** Choose an approved model and provider and review the
+wrapper's relevant behavior before authorizing a [trial](prompts.md#disposable-compatibility-trial).
+
+## Project preflight
+
 Run the doctor in a trusted Git checkout. Use the trusted skill location.
 
 ```sh
@@ -12,8 +39,8 @@ and terminal child codes, `killpg` and `fwalk`. Check the
 [platform requirements](installation.md) if a binding is missing. Use the same
 interpreter for preflight and launch. Read-only Git queries check checkout identity and HEAD.
 Doctor also checks
-retired routing fields, model selection, launcher and any configured
-validation executables. It identifies the active source of verification
+retired routing fields, a nonempty model ID, launcher resolution and any
+configured validation executables. It identifies the active source of verification
 without checking programs mentioned only in text.
 It never invokes the client or validation commands.
 A missing plan produces a warning. Missing prerequisites, invalid external
@@ -37,23 +64,14 @@ for any permission change.
 ## Conflicting native instructions
 
 If a worker resumes an old task or follows obsolete preferences, compare
-the supplied assignment with the global `QWEN.md`, project instructions,
-managed memories and context recovery hooks active under the selected
-launcher. Check custom launch wrappers for injected instructions and
-[temporary directory overrides](configuration.md#client-environment).
-Qwen Code owns instruction discovery and permissions. Handoff does not
-parse, override or migrate native guidance.
+the brief with authorized guidance and [launcher behavior](qwen-code.md#check-the-launcher-and-workspace).
+Ask the operator about relevant memory or recovery hooks. Use redacted
+excerpts with permission. Avoid opening memory stores and session histories.
 
 Preserve the original configuration. With approval, narrow the conflicting
 rule at its source. For example, limit mandatory assignment logs and
-conversational reports to interactive work. Codex maintains continuity and
-private records during supervision. Workers can recover native context
-and use authorized evidence, then send `structured_output` alone after the
-last tool result. Preserve unrelated memory, hooks and checkpointing settings.
-
-Use authorized temporary space. An existing `.qwen` directory grants no
-artifact permissions. Keep worker scratch separate from the private batch
-identified by `QWEN_WORK_DIR`.
+conversational reports to interactive work. Preserve unrelated memory,
+hooks and checkpointing settings.
 
 For self-review, distinguish relevant read-only Git inspection such as
 `git diff` from changes to Git state. Respect native permissions and task
@@ -126,12 +144,11 @@ Do not expose private arguments, change permissions or retry a refusal.
 
 ## Exercise the client
 
-Use a trusted disposable project with your intended Qwen Code configuration.
-For explicit deadlines confirm headless `--max-wall-time` support.
-Confirm the model route, native read and edit operations, a deliberate QA
-failure, a successful fix and structured output with fresh developer QA.
-Check a real permission denial. The [tutorial](tutorial.md) gives a small
-example. Host sandbox approvals and client permissions remain separate.
+Use the [greeting trial](prompts.md#disposable-compatibility-trial) for
+a bounded failure and correction. Host sandbox approvals and native
+permissions are separate. An actual refusal requires immediate review.
+Confirm [access in the intended checkout](#project-preflight) before
+unattended work.
 
 ## Diagnosis by symptom
 

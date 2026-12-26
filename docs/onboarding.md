@@ -1,5 +1,8 @@
 # Onboarding an unfamiliar project
 
+No checkout selected yet? Start with [readiness](../README.md#check-readiness).
+Once you have selected a project, use the [onboarding prompt](prompts.md#assess-an-existing-project).
+
 Onboarding starts with a passive, read-only assessment. Use trusted Python and Git executables on an
 absolute PATH. Run the assessment from outside the checkout.
 
@@ -60,13 +63,18 @@ dependency yourself before authorizing anything.
    transitive dependencies. A report without a `Makefile` suggests nothing, so
    take candidate commands from the project's own guidance instead. Never copy a
    suggestion into a profile without review.
-4. Create the trusted profile **outside** the checkout, at
+4. Review an existing authorized profile first. For one-off work you can
+   supply the model and verification plan directly. For a recurring plan,
+   only after approval, create the trusted profile **outside** the checkout at
    `~/.config/qwen-handoff/projects/NAME.json`, following the private
    directory, ownership and permission rules in
    [configuration](configuration.md). Keep user defaults at version 1.
    New project profiles use version 2. Unknown fields fail closed.
-5. Review [native permissions](configuration.md#native-permissions-and-migration). The
-   runner never discovers profiles automatically and a model is required.
+5. Review [native permissions](configuration.md#native-permissions-and-migration)
+   and run [Doctor](diagnostics.md#project-preflight) with the intended
+   profile or standalone options. The runner never discovers profiles
+   automatically. Confirm actual access through a separately authorized
+   [first assignment](prompts.md#first-implementation).
 
 Put recurring developer commands in [verification](configuration.md#validation-compatibility).
 Move unconditional QA out of guidance, which reaches investigations.

@@ -133,14 +133,14 @@ does not migrate profiles.
   and the launcher. Any `client_settings` key, even empty, or an
   `isolate_client` value other than boolean false is rejected. Do not
   bypass this check by dropping a profile or changing accounts.
-- Review the intended [native configuration](providers.md), including
+- Review the intended [native configuration](qwen-code.md), including
   effective account, endpoint, model, instructions, hooks, tools and
   permissions. A change in discovery can alter all of them.
 - After approval, prepare compatible user v1 and project v2 copies using
   only documented fields. Reassess moved checkouts. Keep old profiles
   for rollback. Review shell access and move any formatter or QA directions
   into [verification](#validation-compatibility).
-- Check the launcher against [current options](cli.md#options). Run doctor
+- Check the launcher against [required interfaces](qwen-code.md#required-for-delegation). Run doctor
   and verify native behavior in a disposable project before switching.
   A mode label cannot establish actual access. Stop on unexpected behavior.
 

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Add optional Qwen Code setup guidance, a personal instruction example
+  and Codex prompts for read-only readiness checks and an authorized
+  disposable compatibility trial.
 - Preserve assignment identity through final review and resumption.
   Report correction time and its share of Qwen execution, and explain
   significant delays when known.

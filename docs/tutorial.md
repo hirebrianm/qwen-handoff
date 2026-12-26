@@ -1,12 +1,56 @@
 # Your first supervised change
 
-Follow [source verification](installation.md#verify-the-source) and
-change into the verified directory containing `install.py`.
-Use a fresh account or disposable environment and one shell. You run setup
-and authorize the scope. Codex can run the
-supervisor commands in steps 8, 9 and 11 on your behalf. Review native
-permissions before delegation. Run each assignment once and stop at
-unexpected errors. Steps 8–11 require separate authorization for inference.
+## Short compatibility trial
+
+Already installed? Use the [two-launch prompt](prompts.md#disposable-compatibility-trial)
+in a separate session. Agree on the launcher, model, provider, allowed
+data, overall time limit, trial evidence and cleanup first. Explicitly
+authorize inference, fixture creation, baseline Git operations and QA.
+Only the fixture is in scope for edits. A disposable checkout cannot
+isolate native hooks, account activity, memory or other external effects.
+
+1. Use the verified [Python fixture](../examples/python/Makefile) and
+   existing approved tools from step 1. Skip installation, profile setup
+   and the optional investigation. Set `SOURCE` to the verified source
+   root and `S` to the installed scripts directory. With `umask 077`,
+   use a fresh private directory outside other projects for `CFG` (trial
+   files only). Use canonical absolute paths. Set `PROJECT` to a new sibling path. Run step 5 from
+   outside the fixture, skipping its `PROJECT=` line.
+2. From the fixture run
+   `python3 -I -B "$S/doctor.py" --model ID --launcher PATH` and the
+   approved baseline `make qa`. Expect one passing test. Doctor will
+   warn about missing configured verification because the next step
+   supplies the plan directly to the runner.
+3. Stay in the fixture for steps 9–13. In both launches replace `--profile lab` with
+   `--model ID --launcher PATH --check 'make qa'` using the approved
+   values and Make on PATH. This exact Make entry gives Qwen full QA
+   on each attempt. Use `--item 1 --total 1` for the single exercise
+   and retain `--unit greeting --repairs 0` across both launches.
+   The test-only failure is a planned negative control. A different
+   failure or absent evidence leaves the exercise incomplete.
+
+Report the trial as its own session under normal reporting rules. For
+example, accepting the corrected greeting counts as one accepted item
+with a correction and no first-pass credit. Keep its results separate from
+ordinary development metrics. The exercise tests existing-file edits.
+It cannot establish new-file creation, trust or access in another project.
+
+## Timing and authorization for both paths
+
+Agree on one hard deadline. Immediately before each launch set the
+corresponding shell variable below to the positive whole seconds still
+available, allowing for startup, cleanup and review. Follow the
+[deadline guidance](../skill/references/codex-waiting.md#resolve-and-preserve-the-deadline).
+Respect stricter limits. Skip a launch if insufficient time remains.
+An explicit `--limit` overrides the client's wall time. Stop on refusal
+or unexpected results. Confirm worker exit and lock release after each
+launch. Keep partial work and evidence private on interruption.
+
+For the full walkthrough, follow [source verification](installation.md#verify-the-source)
+and start in the verified directory containing `install.py`. Use a fresh
+account or disposable environment and one shell. Review and authorize
+setup, project creation and local Git operations first. Inference needs
+separate explicit approval. Run each assignment once.
 
 ## 1. Check prerequisites
 
@@ -40,9 +84,8 @@ S="$DEST/scripts"
 
 ## 3. Configure a provider
 
-Follow [provider setup](providers.md) to install the client and select
-a local service or authorized hosted route. Check `command -v qwen`.
-Use the same model in the client and profile.
+Follow [native setup](qwen-code.md) and choose an approved
+[provider](providers.md) and model for this exercise. Check `command -v qwen`.
 Initialize the external configuration first. This tutorial assumes a
 fresh account. Stop if the files already contain your own configuration.
 
@@ -93,7 +136,9 @@ project a local Git identity for the initial commit only.
 ```sh
 PROJECT="$HOME/greeting-lab"
 mkdir "$PROJECT" || exit 1
-cp -R "$SOURCE/examples/python/." "$PROJECT/"
+for file in Makefile greeting.py test_greeting.py; do
+  cp "$SOURCE/examples/python/$file" "$PROJECT/" || exit 1
+done
 git -C "$PROJECT" init
 git -C "$PROJECT" add Makefile greeting.py test_greeting.py
 git -C "$PROJECT" -c user.name=Example -c user.email=demo@example.invalid commit -m "Initial example"
@@ -135,9 +180,8 @@ make qa
 Doctor should identify project verification. To change checks later,
 edit only that private string. Review `protect` if dependencies change.
 The next invocation reads the updated text without a rebuild.
-Doctor checks prerequisites without launching the model. Confirm the
-[native permissions](configuration.md#client-environment) for editing and
-the exact QA command before delegation. Stop on a permission refusal.
+Review [native access](qwen-code.md#review-native-access)
+for the intended edits and QA command. The trial tests actual access. Stop on a permission refusal.
 Review the mode and action with the operator. Expect lint and one passing
 test in QA. For a moved checkout assess its new location, verify
 identity and create a separate profile. See [common fixes](faq.md).
@@ -154,12 +198,14 @@ Propose a test first. No writes yet.” Decide how to verify the change.
 
 ## 8. Investigate the example
 
+This optional launch requires separate inference authorization.
 The brief requests an explanation. The client retains its normal permissions.
 Use a disposable checkout for this exercise.
 
 ```sh
 printf '%s\n' 'Read greeting.py once. Explain greet("Sam") without editing.' > "$CFG/read.md"
-python3 -I -B "$S/run.py" "$CFG/read.md" --profile lab --investigate --unit inspect --item 1 --total 2
+python3 -I -B "$S/run.py" "$CFG/read.md" --profile lab --investigate --unit inspect --item 1 --total 2 \
+  --limit "${READ_SECONDS:?Set the remaining budget}"
 ```
 
 Expect `review` with no QA claim. Check the answer against the function
@@ -167,11 +213,11 @@ and inspect `git status --short`. Stop on unexpected edits or refusals.
 
 ## 9. Write the regression first
 
-Authorize only the test edit. The new test should fail.
+For this launch authorize only the test edit. The new test should fail.
 This is a scope instruction. The worker must still attempt full QA.
 These [runner options](cli.md#options) name one behavior (`--unit`),
 keep its item and total through correction, disable automatic repairs for
-the failing exercise and use the default batch deadline. A new
+the failing exercise and pass the remaining time. A new
 `--kind correction` pass gets fresh context. The operator must carry forward any
 overall deadline.
 
@@ -179,13 +225,15 @@ overall deadline.
 printf '%s\n' 'Edit only test_greeting.py. Change only Hello to Welcome. Leave the test failing and report blocked if a source edit would be required.' > "$CFG/test.md"
 rc=0
 python3 -I -B "$S/run.py" "$CFG/test.md" --profile lab --unit greeting --item 2 --total 2 \
-  --repairs 0 || rc=$?
+  --repairs 0 --limit "${TEST_SECONDS:?Set the remaining budget}" || rc=$?
 printf 'Expected exit 1 for a blocked test. Received %s\n' "$rc"
 ```
 
 ## 10. Inspect the failure
 
-Expect `attention`. Verify the retained test with `git diff`. Check the
+Expect exit 1 and `attention`. Check `pass-1-1.json` for
+`worker_reported_blocked` with a Qwen summary. An exit code alone
+cannot distinguish a test mismatch from a refusal. Verify the retained test with `git diff`. Check the
 worker's QA failure for a mismatch between `Hello, Sam!` and `Welcome, Sam!`.
 Use the worker evidence and [missing evidence procedure in step 12](#12-check-the-evidence).
 Handoff's supervisor logs do not contain the worker's test output.
@@ -198,7 +246,8 @@ test and unchanged implementation. Investigate any unrelated failure.
 printf '%s\n' 'Test now expects Welcome, Sam! Actual result is Hello, Sam! Preserve the test.' > "$CFG/facts.md"
 printf '%s\n' 'In greeting.py change only Hello to Welcome using native tools. Preserve punctuation and the final newline.' > "$CFG/fix.md"
 python3 -I -B "$S/run.py" "$CFG/fix.md" --profile lab --unit greeting --item 2 --total 2 \
-  --kind correction --context-file "$CFG/facts.md"
+  --kind correction --context-file "$CFG/facts.md" --repairs 0 \
+  --limit "${FIX_SECONDS:?Recalculate the remaining budget}"
 ```
 
 ## 12. Check the evidence
@@ -210,8 +259,10 @@ reported success. Handoff did not observe the worker's checks or save
 their output. Only separately approved supervisor checks produce
 `check-*.log` files and recorded exits. This tutorial schedules none.
 
-Look for lint and test output after the last edit in Qwen Code's session
-history or project logs, if retained. Check the [Make safeguards](validation.md).
+For each attempt, require `structured_output` alone after the last tool
+result. Check authorized evidence such as trial-specific project logs
+or redacted tool results supplied by the operator for lint and tests
+after the last edit. Avoid browsing session history. Check the [Make safeguards](validation.md).
 A summary or command request alone cannot prove execution. If the output
 is unavailable, treat QA as unverified and hold acceptance. Preserve the
 edits and seek the missing evidence or approval for a focused check.
@@ -229,6 +280,7 @@ git diff -- greeting.py test_greeting.py
 Expect two literal substitutions only. Check for duplicate statements,
 which might pass these tests. Ask Codex to review behavior,
 preservation and evidence, then decide whether to accept. No commit is
-required. For [removal or rollback](installation.md), stop all workers
-first. Remove only your own verified discovery link on uninstall.
+required. Remove only authorized disposable artifacts after review.
+For [removal or rollback](installation.md), stop all workers first.
+Remove only your own verified discovery link on uninstall.
 Profiles and batch evidence are separate private data.

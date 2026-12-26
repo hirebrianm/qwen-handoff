@@ -14,7 +14,7 @@ Version 0.1.0. See the [release notes](docs/release-notes.md).
 
 You'll need Codex with skill support, Git, a local filesystem with directory
 locking and Python 3.10+ on Linux or 3.13+ on macOS. Before delegating,
-have a [configured Qwen Code client](docs/providers.md), a model with
+have a [configured Qwen Code client](docs/qwen-code.md), a model with
 tool support and a Git project with an initial commit. The supervisor
 uses the Python standard library.
 
@@ -34,31 +34,45 @@ Use the release's installation guide. Preview the supported installer,
 apply it to a private destination and verify status and installed files
 against the source. Keep one supported Codex registration.
 Verify fresh discovery and version, or explain any restart still needed.
-Show me how to assess a project and delegate one small change.
-Do not start inference or change native Qwen settings or permissions.
+Show me how to request a read-only readiness check.
+Retain the verified source for maintenance. Do not inspect personal
+configuration or consumer projects, change Qwen Code or start inference.
 ```
 
-Prefer to install by hand? Follow the [manual commands](docs/installation.md)
-or the [disposable Python tutorial](docs/tutorial.md). Keep the verified
-source for maintenance. In a fresh Codex conversation, check discovery.
+Prefer to install by hand? Follow the [manual commands](docs/installation.md).
 
-> Locate $qwen-handoff. Confirm one enabled copy and show its installed
-> path and VERSION. Do not launch a worker.
+## Check readiness
+
+In a fresh Codex conversation, ask for this optional check. You can do
+it before choosing a project or installing [Qwen Code](docs/qwen-code.md).
+
+```text
+Use $qwen-handoff for a read-only readiness assessment without a project.
+Check installation integrity, correspondence with trusted source if
+available, registration, fresh discovery, version and host prerequisites.
+Identify the intended Qwen Code launcher. Check trusted package metadata
+and option definitions for version and required headless interfaces.
+Distinguish model and provider settings from observed behavior.
+
+Use only authorized nonsecret information. Ask before inspecting personal
+configuration or wrappers. Do not read credentials, environment files,
+memories, session history or consumer projects. Do not run the client, change
+settings, write files or start inference.
+
+Report Verified, Warning, Blocker and Unverified findings with evidence
+and the smallest useful next step.
+```
+
+See a [sample report](docs/diagnostics.md#readiness-before-choosing-a-project).
+To try the client without touching a real project, separately authorize
+the [disposable greeting trial](docs/prompts.md#disposable-compatibility-trial).
 
 ## Delegate your first change
 
-Start in the project you want to use.
-
-> Use $qwen-handoff to assess this checkout without running project code
-> or inference. Propose a small change, acceptance criteria and a verification
-> plan. Show which checks Qwen would run. Wait for my approval.
-
-Review the proposed paths, commands and their effects. Confirm the model,
-endpoint, native permissions and hooks. Once the plan is agreed, try this.
-
-> Use $qwen-handoff for the agreed change only. Have Qwen add a regression,
-> implement the fix and run the approved checks. Review the complete diff
-> and evidence independently. Leave the changes uncommitted.
+[Assess the intended checkout](docs/prompts.md#assess-an-existing-project)
+and review the proposed scope, model, provider, access and checks.
+Then [authorize one small assignment](docs/prompts.md#first-implementation).
+This is where you can confirm actual project permissions.
 
 Qwen handles formatting, lint and in-scope fixes, then runs full QA after
 the last change on every development attempt. Put checks in the assignment

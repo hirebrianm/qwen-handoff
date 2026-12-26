@@ -106,10 +106,15 @@ cmp "$LINK/SKILL.md" "$DEST/SKILL.md"
 ```
 
 Restart the host if needed and open a fresh Codex conversation to
-[verify discovery](../README.md#install-with-codex). Confirm one enabled
+[verify discovery](../README.md#check-readiness). Confirm one enabled
 skill resolving to the installed `SKILL.md` and check its sibling `VERSION`.
 A file comparison alone cannot establish discovery. Keep source and backup
-trees outside discovery. No inference is needed. Next, [assess a project](onboarding.md).
+trees outside discovery. No inference is needed.
+
+Try the [optional readiness prompt](../README.md#check-readiness) before
+choosing a checkout. The installer leaves Qwen Code and personal guidance
+alone. The setup guide, examples and installer remain in the verified
+source copy.
 
 ## What the installer verifies
 
