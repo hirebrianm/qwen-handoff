@@ -1197,8 +1197,24 @@ class RunnerTest(unittest.TestCase):
                         code=code,
                     )
                     prompt = (self.repo / "prompt").read_text()
-                    for line in ("Retain names", "Observed mismatch", "Send structured_output alone"):
+                    for line in (
+                        "Retain names",
+                        "Observed mismatch",
+                        "Send structured_output alone",
+                        "You may use Git for read-only inspection within task scope and native permissions",
+                        "Leave Git mutations and publication to explicitly authorized operators",
+                        "Stay within the supplied assignment, authorized clarifications and context",
+                        "native context recovery and authorized evidence",
+                        "Codex manages continuity, private supervision records",
+                        "Avoid duplicating supervisor records or consulting unrelated history",
+                        "Use authorized temporary space",
+                        "Keep scratch out of supervisor storage",
+                        ".qwen directory alone does not authorize artifact creation",
+                        self.brief.read_text(),
+                    ):
                         self.assertEqual(prompt.count(line), 1)
+                    self.assertNotIn("Keep Git operations", prompt)
+                    self.assertNotIn("Do not reopen records", prompt)
                     self.assertNotIn("Run approved tests", prompt)
                     self.assertEqual(prompt.count("make qa"), int(not flags))
                     self.assertEqual("Test the exact regression" in prompt, not flags and kind != "initial")

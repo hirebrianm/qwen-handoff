@@ -7,6 +7,9 @@
   fixes and regression coverage after independent review.
 - Prioritize authorized development, scale optional checks to the risk
   and report promptly when work finishes early or cannot proceed.
+- Clarify read-only Git inspection, authorization for Git changes and
+  publication, and how native context recovery coexists with private
+  supervision records.
 
 ## v0.1.0
 

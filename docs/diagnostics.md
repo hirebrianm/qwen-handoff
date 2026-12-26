@@ -34,6 +34,33 @@ existing file and creating one can require different permissions. Confirm
 the cause before retrying. Preserve explicit denials and obtain approval
 for any permission change.
 
+## Conflicting native instructions
+
+If a worker resumes an old task or follows obsolete preferences, compare
+the supplied assignment with the global `QWEN.md`, project instructions,
+managed memories and context recovery hooks active under the selected
+launcher. Check custom launch wrappers for injected instructions and
+[temporary directory overrides](configuration.md#client-environment).
+Qwen Code owns instruction discovery and permissions. Handoff does not
+parse, override or migrate native guidance.
+
+Preserve the original configuration. With approval, narrow the conflicting
+rule at its source. For example, limit mandatory assignment logs and
+conversational reports to interactive work. Codex maintains continuity and
+private records during supervision. Workers can recover native context
+and use authorized evidence, then send `structured_output` alone after the
+last tool result. Preserve unrelated memory, hooks and checkpointing settings.
+
+Use authorized temporary space. An existing `.qwen` directory grants no
+artifact permissions. Keep worker scratch separate from the private batch
+identified by `QWEN_WORK_DIR`.
+
+For self-review, distinguish relevant read-only Git inspection such as
+`git diff` from changes to Git state. Respect native permissions and task
+scope. Leave staging, commits, stash or pop, restores, resets, branch
+and worktree changes, history edits and publication to explicitly
+authorized operators.
+
 ## Host cannot create private batch storage
 
 Doctor checks existing paths without testing future writes. If launch fails

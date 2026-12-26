@@ -9,8 +9,12 @@ description: >-
 
 # Qwen Handoff
 
-Codex plans, supervises, communicates, reviews and handles Git. Qwen Code
-implements, formats, tests and fixes changes. The project owns its checks.
+Codex plans and supervises assignments, maintains continuity and private
+records, communicates, and decides acceptance after independent review.
+Qwen Code implements, formats, tests and fixes changes. The project owns
+its checks. Workers may use Git for read-only inspection within scope and
+native permissions. Only explicitly authorized operators may change Git
+state or publish.
 Use existing authorization throughout its scope. Setup alone does not authorize
 inference, publishing, changing client permissions or resuming stopped work.
 
