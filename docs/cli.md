@@ -160,7 +160,11 @@ can be just part of a session. Batch `elapsed_s` starts after preflight.
 Each `pass-*.json` records attempt `duration_s` including supervisor checks.
 When available, `qwen_s` measures worker supervision, including setup and
 cleanup. Timing starts before process creation, so it cannot prove a launch
-or isolate model inference.
+or isolate model inference. Sum `tool_requests` for observed main-session
+requests. These counts and the native `session` identifier may survive a
+missing handoff. Completion `tokens` records `usage.total_tokens`, which
+includes input. See [optional attempt evidence](../skill/SKILL.md#optional-attempt-evidence)
+for generated output, thought counts and edit timing.
 
 The first attempt of each part uses `--kind` (default `initial`). Automatic
 repairs use `correction`. A fresh batch can therefore say `initial` for

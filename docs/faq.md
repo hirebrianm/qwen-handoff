@@ -56,8 +56,7 @@ semantic correctness or substitute for backups.
 
 **When do I get a report?** Codex sends an [engineering report](../skill/SKILL.md#finish-the-session)
 automatically at session end, including early stops while the host can
-respond. The opening gives the outcome at a glance. For example, an
-overnight session with one visible allowance window might begin like this.
+respond. Here is a complete illustrative report with one allowance window.
 
 ```markdown
 ## Example Project · Development complete
@@ -66,7 +65,30 @@ overnight session with one visible allowance window might begin like this.
 **Weekly 21% → 20% · Consumed 1 pp · 1 accepted · 1 commit · Clean**
 
 March 3, 2026, 11:30 PM – March 4, 2026, 12:30 AM UTC
+
+Fixed pagination so the final page includes its last record.
+Qwen reported passing project QA. Independent review confirmed the
+boundary test failed before the fix and passed afterward.
+
+| Item | Effort | Execution | First edit | Generated | Reasoning | Result |
+| --- | --- | ---: | ---: | ---: | ---: | --- |
+| 1 | low | 45:00 | 02:10 | 12,000 | 25.0% | Accepted |
+
+Outside Qwen 15:00 · 0 corrections (00:00, 0.0%) · 0 recoveries\
+1 developer QA run (Qwen report) · 3,000 thought tokens · 24 tool requests
+
+`fix/pagination` at `abc1234` · No outstanding work.
+
+Weekly reset March 6, 2026 at 9 AM UTC. Concurrent account activity may contribute.
 ```
+
+**Where do the numbers come from?** Effort is the request. Reasoning
+is the reported thought share of generated output, which already includes
+those tokens. Combine counts before calculating percentages. Neither the
+request nor the percentage proves how a provider applied an effort setting.
+First edit measures from the first inference request to the first successful
+repository change for that attempt. `None` requires evidence of no edit.
+A tool request alone cannot show whether an edit or QA ran.
 
 **What counts as first-pass acceptance?** If Qwen fixes a failing test
 within the initial attempt and Codex accepts that work, it counts.
@@ -77,43 +99,51 @@ scope gets a new item. Investigations, inspection-only work and unfinished
 items stay out of the denominator. Report unfinished work separately.
 
 **How much worker time went to corrections?** The
-[performance table](../skill/SKILL.md#session-performance) shows correction
+[session summary](../skill/SKILL.md#session-performance) shows correction
 time as a share of total Qwen time. For example, 20 minutes of corrections
 in 60 minutes of worker execution gives `00:20:00 (33.3% of Qwen)`.
 This covers the whole correction launch, including Qwen's verification.
 Time outside Qwen can include planning, review and waiting. It cannot
 measure Codex inference.
 
-**What if the session stops early?** Report what is known. For example,
-if one assignment is interrupted, worker timing is incomplete and the
-host offers no usage data, the opening might be as follows.
+**What if the session stops early?** Missing structured completion leaves
+the item unresolved. Existing [attempt records](cli.md) and authorized
+metadata can still support individual measurements. This example has no
+recorded effort, incomplete token coverage and no reliable edit timing.
 
 ```markdown
 ## Example Project · Interrupted
 
-**Elapsed 00:12:00 · Qwen unavailable · First-pass acceptance N/A**\
+**Elapsed 00:12:00 · Qwen 00:10:00 (83.3%) · First-pass acceptance N/A**\
 **Codex usage unavailable · 0 accepted · 0 commits · Uncommitted edits**
 
 March 4, 2026 · 9:00 AM – 9:12 AM UTC
+
+The worker stopped before handoff. The patch awaits QA and independent review.
+
+| Item | Execution | Generated | Result |
+| --- | ---: | ---: | --- |
+| 1 | 10:00 | Partial 800 | Interrupted |
+
+Outside Qwen 02:00 · 0 corrections (00:00, 0.0%) · 0 recoveries\
+Only the first response has usage. Thought counts, edit timing and QA runs
+are unavailable. Tool requests are Partial (4 observed before truncation).
+
+`fix/pagination` at `abc1234` · Review retained changes before resuming item 1.
+The host offers no allowance readings.
 ```
 
 **How do I read the Codex allowance report?** The [skill](../skill/SKILL.md#codex-allowance-reporting)
-shows remaining allowance for each window with a reading at session start
-or finish. With no readings, the opening and allowance section both say
-“Codex usage unavailable”. If one reading is missing, its cell shows “—”
-and consumption is unavailable. In the first example, the host showed
-79% used at the start and 80% used at the end. The detailed table shows
-the corresponding balances.
+shows remaining allowance. In the first example the host reported 79% used
+then 80% used. Readings retain their precision, so 79.25% used becomes
+20.75% remaining. “No visible change” can hide small changes. Complex
+comparisons get a table. For example, a confirmed reset and a missed
+reading each prevent subtraction even if the balance fell.
 
 | Window | Start remaining | End remaining | Consumption |
-| --- | --: | --: | --: |
-| Weekly | 21% | 20% | 1 percentage point |
-
-Concurrent activity on the account may contribute. Known next reset dates
-and local times appear below the table. Readings retain their precision,
-so 79.25% used becomes 20.75% remaining. “No visible change” can hide
-small changes. A reset, possible reset or missing reading prevents a
-consumption calculation for that window.
+| --- | --: | --: | --- |
+| Five hours | 21% | 19% | Reset |
+| Weekly | 20.75% | — | Unavailable |
 
 **How much will I save?** There is no guaranteed saving. Delegating
 implementation can reduce premium-model work while increasing total time.

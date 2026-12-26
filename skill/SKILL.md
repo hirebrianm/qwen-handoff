@@ -88,32 +88,22 @@ labels, readings, precision and reset details. Never poll, inspect credentials,
 call unsupported endpoints or delay work. Never assume a plan or window
 or infer usage from tokens, time or previous sessions.
 
-Always include usage in the opening and the Codex allowance section.
-With no readings, write **Codex usage unavailable** in both. Explain any
-known cause below, distinguishing missed readings from an unavailable
-host capability. Otherwise show each window observed at either boundary
-in the opening and in this mandatory table. The row is illustrative.
+Show every window observed at either boundary in the opening. With no
+readings use **Codex usage unavailable** once. Explain known gaps, distinguishing
+a missed reading from an unavailable host capability.
 
-```markdown
-| Window | Start remaining | End remaining | Consumption |
-|---|---:|---:|---:|
-| Weekly | 21% | 20% | 1 percentage point |
-```
-
-- Always show **remaining** allowance. Convert each used reading with
-  `100% − used` and preserve each reading's displayed precision.
-- Check resets even if the balance fell. Use “Reset” for a confirmed
-  reset or “Possible reset” for an unexplained increase. Mark missing
-  readings “—” and incompatible or incomplete comparisons “unavailable”.
-  Never subtract across any of these gaps or resets.
-- Otherwise subtract end remaining from start remaining and report at the
-  coarser precision in percentage points (pp in the opening). If the displayed
-  change rounds to zero, write “No visible change” in both places.
-
-Below the table, give each known next reset date and time in the operator's
-local time zone, labeled by window and zone. Mention that concurrent
-activity on the same account may contribute. Never attribute the full observed
-change to the session alone.
+- Show remaining allowance (`100% − used`) at each reading's displayed precision.
+  Check resets even if the balance fell. Use “Reset” for confirmed resets,
+  “Possible reset” for unexplained increases and “—” for missing readings.
+  Consumption is unavailable across resets, gaps or incompatible readings.
+- Otherwise subtract end remaining from start remaining at the coarser
+  precision in percentage points (pp). For rounded zero use “No visible change”.
+- For one straightforward window let the opening carry the numbers. Finish
+  with a short allowance line giving any known next reset in local date,
+  time and zone and noting that concurrent account activity may contribute.
+  For multiple windows, resets, ambiguous or incomplete readings or requested
+  diagnostics, detail Window, Start remaining, End remaining and Consumption
+  in a table with the same qualifications and reset times by window.
 
 ## Start in the selected checkout
 
@@ -332,69 +322,104 @@ table or field list. Keep the heading, two bold lines and timestamp.
 {Date} · {start time} – {finish time} {zone}
 ```
 
-Repeat the allowance segment per observed window or replace it with
-`Codex usage unavailable`. Replace numeric fields and units with the
-applicable labels for gaps, resets or unchanged readings. Respect operator
-display preferences and show both dates across midnight. Count only local
-commits made this session.
+Repeat the allowance segment per observed window. Substitute the applicable
+labels for gaps, resets or unchanged readings. Respect display preferences,
+show both dates across midnight and count only local commits made this session.
 
-Follow with brief **Engineering results**, **Validation and independent
-acceptance**, **Session performance**, **Codex allowance** and **Repository
-checkpoint and outstanding work** sections. Separate Qwen's claims from
-observed checks and acceptance. Include branch, HEAD and retained edits.
-Briefly explain known material validation, scheduling or operational delays.
+Follow with concise engineering results, then validation and independent
+acceptance. Distinguish Qwen's claims from verified outcomes. Give assignment
+performance, a short session summary, the repository checkpoint (branch,
+HEAD, retained edits and outstanding work), then allowance details as needed.
+Report each fact once where practical. Aim for 250–450 words excluding tables
+or fewer when sufficient. Skip routine comparisons, tool breakdowns and extra
+headings. Explain material delays, failures, refusals, unresolved requirements
+and risks fully. Expand for complex work. Reserve detailed diagnostics,
+recommendations and separate artifacts for requests.
 
 ### Session performance
 
-Use a two-column Markdown table (Measure, Result) with the following rows.
-Identify known carryovers. Preserve prior reports and count only this session's
-execution. Use measurements at recorded precision and round only for display.
-Label partial evidence and mark unknowns “unavailable” with a brief reason.
-When recorded, include `requested_reasoning_effort` by item alongside
-Qwen execution in this table. Label it requested and
-distinguish deliberate changes. Never infer provider application.
+Prefer a compact Markdown table. Effort means requested reasoning only.
+Show each recorded `requested_reasoning_effort` and any deliberate change.
+Never guess missing values. Omit columns unavailable for every row and
+explain gaps briefly. Keep [live progress](#report-useful-progress) compact
+with requested effort and no token statistics.
 
-- **Elapsed**, **Qwen execution**, **Qwen share**, **Time outside Qwen**.
-  Use HH:MM:SS for durations. Elapsed spans the two wall-clock instants.
-  Sum `qwen_s` from `pass-*.json` once per batch, part and attempt, including
-  corrections and recoveries. The interval includes supervision overhead
-  and cannot isolate model inference. Exclude supervisor checks, `duration_s`,
-  status and summary copies.
-  Compute `100 × Qwen / elapsed` (one decimal place) and `elapsed − Qwen`.
-  Both are unavailable for incomplete, inconsistent or overlapping worker timings,
-  nonpositive elapsed time or Qwen time outside the elapsed interval.
-  Outside time can include review, validation, startup and waiting. It cannot
-  establish Codex usage, supervisor cost or wasted time.
-- **Accepted assignments**, **First-pass acceptance**. Reconcile acceptance
-  before reporting. Count each logical development item independently accepted
-  this session once. Exclude investigations, inspection-only work and unresolved
-  items. Show the fraction and percentage accepted on the first
-  implementation attempt out of all accepted, e.g. `8/10 (80%)`. A correction,
-  recovery or substantive supervisor repair disqualifies that item from
-  the numerator. Qwen may fix its own errors and rerun failed QA within
-  that first attempt. Use item history, never subtract launch counts.
-  Note when recovery alone was needed and the implementation was unchanged.
-  Use `N/A` for no accepted assignments and `unavailable` for incomplete evidence.
-- **Correction launches**, **Recovery launches**, **Developer QA executions**.
-  Count each confirmed launch once by demonstrated purpose, using `kind` as
-  supporting evidence. Corrections address unmet requirements and include automatic
-  repairs. Recoveries restore interrupted work or a missing handoff. Flag
-  ambiguous launches without guessing a split. Count developer QA runs backed
-  by evidence, including failures and reruns. Attribute worker reports to Qwen.
-  Never infer QA execution from requests, attempts or supervisor checks.
-- **Correction execution**. Sum `qwen_s` for correction launches and show
-  `100 × correction seconds / total Qwen seconds` to one decimal place.
-  With complete evidence, show `00:00:00` for no correction time and `N/A`
-  for the percentage if total Qwen time is zero. The share is unavailable
-  for incomplete, inconsistent or overlapping worker timings or unclear attribution.
-- **Interrupted or unfinished assignments**. Identify unresolved and
-  abandoned items separately from accepted work.
+```markdown
+| Item | Effort | Execution | First edit | Generated | Reasoning | Result |
+| --- | --- | ---: | ---: | ---: | ---: | --- |
+| 1 Correction | low | 03:20 | 00:45 | 1,200 | 25.0% | Accepted |
+```
 
-Before sending, verify the compact header, allowance and table agreement.
-Recheck elapsed versus worker time, percentages, logical items, local
-commits and Git status. Identify missing evidence and separate completed
-from unfinished work. Only on request add product evaluation, supervisor
-diagnostics, performance analysis, recommendations or separate artifacts.
+Show attempts for short sessions. For long ones group by logical item,
+identifying significant failed, interrupted or expensive attempts as included
+details. Keep first edit tied to its attempt. Identify carryovers, preserve
+earlier reports and count only this session's execution. Use recorded precision
+until display (MM:SS allowed under an hour outside the opening, shares to
+one decimal place). Reconcile the opening, table and summary.
+
+- Elapsed spans the recorded instants. Sum `qwen_s` from `pass-*.json`
+  once per batch, part and attempt including interruptions, corrections
+  and recoveries. This includes supervision overhead and cannot isolate
+  inference. Exclude supervisor checks, `duration_s`, status and summary copies.
+  Show `100 × Qwen / elapsed` and time outside Qwen (`elapsed − Qwen`).
+  Both are unavailable for incomplete, inconsistent or overlapping timings,
+  nonpositive elapsed or Qwen time outside that interval. Outside time may
+  include review, startup, validation and waiting. It cannot establish waste,
+  cost or Codex usage.
+- Count each logical development item independently accepted this session
+  once. Exclude investigations, inspection-only and unresolved work. Identify
+  unfinished and abandoned items. Divide items accepted on the first
+  implementation attempt by all accepted items, using full item history.
+  A correction, recovery or substantive supervisor repair rules out
+  first-pass credit. Self-fixes and QA reruns within that attempt qualify.
+  Note unchanged work recovered solely for a missing handoff.
+  Use `N/A` for zero accepted and `Unavailable` for incomplete evidence.
+- Count confirmed launches by purpose, using `kind` as support. Corrections
+  address unmet requirements including automatic repairs. Recoveries restore
+  interrupted work or missing handoffs. Flag ambiguous splits. Sum correction
+  `qwen_s` and show its percentage of total Qwen time. Use zero time for
+  confirmed no corrections. The share is `Unavailable` for incomplete,
+  inconsistent or overlapping timings or unclear attribution and `N/A`
+  for a confirmed zero denominator. Count evidenced developer QA runs
+  including failures and reruns. Attribute worker claims. Never infer QA
+  from requests, launch counts or supervisor checks.
+
+### Optional attempt evidence
+
+At close, even without structured completion, prefer existing attempt records.
+Sum main-session `tool_requests` counts once per attempt, including failed
+requests and structured output. Requests alone prove neither execution nor edits.
+Report the session count without a category breakdown.
+
+Use only authorized assignment-specific native metadata. Match the pass
+`session`, checkout and attempt boundaries unambiguously. Time proximity
+alone is insufficient. Exclude unrelated sessions, child activity and duplicate
+events. Read only necessary identifiers, counts, timestamps, targets and
+outcomes. Skip sources without safe metadata access. Never search history,
+inspect transcripts, credentials or raw arguments, retain reasoning text,
+enable collection or poll. Optional data never changes acceptance standards
+or delays development, review or reporting.
+
+- Sum generated output and reported thought tokens separately across distinct
+  inference responses, including retries. Use one source per measurement.
+  Exclude pass `tokens` (includes input). Require generated counts inclusive
+  of thoughts. Never add thoughts again, estimate from lengths or mistake a
+  default zero for a reported count. Show both session totals. For Reasoning
+  per row and session use `100 × sum(thoughts) / sum(generated)` on matched
+  counts only. Reject negative counts or thoughts exceeding output. Never
+  average percentages. Use `N/A` for zero generated.
+- First edit runs from the first recorded inference request to completion
+  of the first confirmed successful change to assigned repository content.
+  Confirm the target and effect with a successful tool result or equivalent
+  evidence. Require comparable timestamps and coverage through that edit. Exclude
+  failed or no-op writes, experiments, scratch files, task lists, supervisor
+  artifacts and unrelated activity. File times or a final diff alone cannot
+  establish timing. Use `None` only with sufficient evidence of no edit.
+- Use `Unavailable` for insufficient evidence. Mark known subsets `Partial`
+  with their limits, including truncated streams. Never present a later edit
+  as first across a gap or mix populations in a ratio.
+
+Before sending, check arithmetic, item outcomes, commits and Git status.
 
 ## License
 

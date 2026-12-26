@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Condense final reports around assignment outcomes. Include first edit
+  timing, generated and thought tokens, reasoning share and tool requests
+  where existing evidence permits, including interrupted attempts.
 - Add optional `--reasoning-effort` with ordered operator approvals tied
   to an explicit project model. Doctor checks prerequisites. Progress
   and reports show requested effort. Environment delivery is temporary.

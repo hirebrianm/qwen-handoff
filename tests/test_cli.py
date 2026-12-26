@@ -105,7 +105,7 @@ def run_qa(target="qa", expected_failure=None):
         print(event_line(dict(type="result",subtype="success",is_error=False,terminal_reason="completed",
                               structured_result=dict(status="ready",summary="premature"))))
     print(event_line(dict(type="user",message=dict(content=[result]))),flush=True)
-    if status=="late-result":
+    if status in ("late-result","no-handoff"):
         sys.exit(0)
 
 if status == "missing-inventory":
@@ -175,7 +175,7 @@ if status == "native":
 if status=="separate-lint":
     run_qa("lint")
     run_qa()
-if status in ("qa","both","missing-inventory","late-result"):
+if status in ("qa","both","missing-inventory","late-result","no-handoff"):
     run_qa()
 if status=="child-buffered":
     print(event_line(dict(type="assistant",parent_tool_use_id="child",message=dict(content=[dict(type="tool_use",id="child-edit",name="edit")]))),flush=True)
@@ -361,6 +361,22 @@ class RunnerTest(unittest.TestCase):
         shutil.rmtree(native)
         self.assertEqual(ordinary(), baseline)
         self.assertEqual(self.repo.with_name(self.repo.name + ".efforts").read_text().splitlines(), ["b"] * 3)
+
+    def test_attempt_evidence_survives_missing_completion(self):
+        (self.repo / "Makefile").write_text("qa:\n\t@echo checked\n")
+        self.reasoning(verification="Run make qa.")
+        event = self.invoke(
+            "--profile", "demo", "--reasoning-effort", "b", scenario="no-handoff", code=1, legacy=False
+        )
+        record = json.loads((Path(event["dir"]) / "pass-1-1.json").read_text())
+        self.assertEqual(record["outcome"], "interrupted")
+        self.assertIn("missing completion", event["reason"])
+        self.assertEqual(record["session"], "main")
+        self.assertEqual(record["requested_reasoning_effort"], "b")
+        self.assertEqual(record["tool_requests"], {"run_shell_command": 1})
+        self.assertGreater(record["qwen_s"], 0)
+        self.assertNotIn("tokens", record)
+        self.assertNotIn("worker_status", record)
 
     def test_reasoning_parts_repair_and_supervisor_isolation(self):
         check = self.tools / "probe"

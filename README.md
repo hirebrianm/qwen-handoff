@@ -105,7 +105,9 @@ Codex groups routine updates, relays blockers and refusals immediately
 and [reports the session outcome](skill/SKILL.md#finish-the-session)
 automatically. The [compact summary](docs/faq.md#cost-and-speed) shows
 elapsed time, Qwen's share, first-pass acceptance and remaining allowances
-or an explicit notice when usage is unavailable.
+or an explicit notice when usage is unavailable. An assignment table shows
+outcomes and, where supported by evidence, requested effort, first edit
+timing, generated tokens and reasoning share.
 A host must be present to report. Audio is off unless configured privately.
 
 ## What stays under your control

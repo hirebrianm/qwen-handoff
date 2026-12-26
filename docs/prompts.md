@@ -147,5 +147,6 @@ a [final engineering report](../skill/SKILL.md#finish-the-session) when
 the session ends, even after a stop if the host can still respond. No
 special prompt is needed. The [session summary](faq.md#cost-and-speed)
 includes worker time, first-pass acceptance and allowance availability.
-Basic correction, recovery and QA counts are standard. Ask separately
+The assignment table and session totals use available evidence for corrections,
+recoveries, QA, tool requests, edit timing and token usage. Ask separately
 for detailed performance analysis or recommendations.
