@@ -157,22 +157,24 @@ a missed reading from an unavailable host capability.
 
 ## Schedule assignments
 
-Prioritize useful authorized development over optional checks. Treat targets
-and deadlines as boundaries. Never invent work, extend checks or sleep to
-fill time. Never optimize for Qwen's execution share or assignment count.
+Move straight to review and the next authorized work when a batch ends.
+Favor productive development over optional checks. Never invent work,
+extend checks or sleep to fill time. Minimize avoidable interruptions and
+restarts. Never optimize for execution share, assignment count or launch speed.
 
-Size each assignment using complexity and observed durations of similar work
-when available. Allow for discovery, implementation, formatting, full QA,
-corrections and independent review. Avoid fixed time slices. Narrow scope
-or defer work if needed. Never rush Qwen or weaken validation.
+Estimate duration to plan scope. Check that a complete attempt can fit.
+With a binding cutoff, normally give each batch the remaining authorized
+window less one proportionate completion reserve, subject to applicable
+limits. Otherwise leave the default intact unless a real constraint applies.
+Never convert estimates into timeouts, divide time among hypothetical
+attempts or shorten a launch just because it is a correction.
 
 At a **scheduling target**, stop dispatching and defer new optional checks.
-Let productive work reach a validated checkpoint with required QA and
-independent review within existing limits.
-Keep inactivity, repetition and process cleanup safeguards in force.
-An **explicit hard deadline**, STOP or cancellation always takes precedence,
-even mid-assignment. Never silently extend a limit. Follow the
-[scheduling and deadline guidance](references/codex-waiting.md#schedule-the-next-assignment).
+Never pass a target as `--limit`. Let productive work finish required QA
+and review within existing limits.
+A **hard deadline**, STOP or cancellation takes precedence even mid-assignment.
+Apply the same [dispatch and budget rules](references/codex-waiting.md#schedule-the-next-assignment)
+to initial work, corrections, recoveries and authorized resumptions.
 
 ## Choose reasoning effort
 
@@ -205,18 +207,18 @@ Effort never reduces engineering, QA or independent acceptance standards.
 
 ## Delegate one behavior
 
-Give each fresh worker a concise private brief proportionate to the task.
-Define scope by behavior, concrete acceptance criteria and exclusions.
-Treat paths as pointers unless a file boundary is required. Reference private
-evidence only when explicitly authorized. Omit credentials, raw supervision
-records and unrelated history. Ask Qwen to flag conflicts or unexpected
-constraints without weakening requirements.
+Define behavior, acceptance criteria and exclusions in a private brief.
+Use paths as pointers unless scope requires a file boundary. Reference only
+authorized evidence. Omit credentials, raw supervision records and unrelated
+history. Ask Qwen to flag conflicts or constraints without weakening requirements.
 
-Share relevant verified findings, constraints and known failure cases.
-Point to known patterns, helpers, fixtures and test tables worth extending.
-Label assumptions and revisit findings affected by later edits. Prefer
-existing evidence to verify interfaces, command behavior and consequential
-assumptions. Delegate unresolved investigation to Qwen.
+Pass on relevant knowledge already established. Explain how the affected
+components interact, where to integrate the change, which helpers, patterns
+or tests to reuse, and what reproduced the problem. Include confirmed
+behavior, failed approaches and why they failed. Distinguish assumptions
+and open decisions from verified facts. Recheck facts affected by edits.
+Do not redo the investigation to prepare the brief. Leave unresolved
+investigation and implementation choices within scope to Qwen.
 
 For edits, identify affected documentation, relevant boundary and
 failure cases, and potentially obsolete test expectations.
@@ -264,11 +266,8 @@ It leaves native access unchanged. Never promise enforced read-only access.
 If required, confirm the operator has arranged it independently before launch.
 Use `--validate-investigation` only for approved checks. With `--inspect-first`,
 defer formatting and testing until the edits have been reviewed and approved.
-Each batch has a four-hour deadline by default. Qwen Code manages internal
-retries and may consume the full budget. Never stop work based on inferred
-retry state. For a hard session deadline calculate the remaining `--limit`
-before each launch. Never pass a scheduling target as `--limit`. Follow the
-[waiting and deadline guidance](references/codex-waiting.md).
+Use the [waiting and deadline guidance](references/codex-waiting.md).
+Qwen Code owns internal retries. Never stop based on inferred retry state.
 
 ## Review or correct
 
@@ -276,10 +275,9 @@ before each launch. Never pass a scheduling target as `--limit`. Follow the
   validation with Qwen only when inputs are stable, resources and outputs
   are independent and supervision stays responsive. Never rely on results
   from changing inputs. Verify that evidence applies to the delivered change.
-- On `quiet`, `long_turn` or `long_batch`, inspect private status and the last
-  useful event. If the worker repeats the same failure without progress,
-  intervene promptly. For missing file endings, ask Qwen to use the project's
-  formatter on affected files and rerun QA. Inspect the diff.
+- On `quiet`, `long_turn`, `long_batch` or a concrete concern, assess
+  [worker health](references/codex-waiting.md#assess-worker-health).
+  Allow productive work to continue. Apply mandatory stops regardless of progress.
 - On an immediate stop request create an empty `STOP` in the active batch
   directory. Before a batch exists, interrupt the foreground supervisor.
   Verify exit, cleanup and retained changes. A user stop overrides all budgets.
@@ -291,11 +289,8 @@ before each launch. Never pass a scheduling target as `--limit`. Follow the
   preserved work and the decision needed. Stop the assignment. Never grant access,
   retry a refusal or suggest a bypass. Verify cleanup and wait for the
   operator to resolve the issue before resuming.
-- On `attention` or a missing structured result, preserve edits and inspect
-  the exact failure. Never infer success from QA alone. If authorized, send
-  a focused `--kind correction` or one narrower `--kind recovery --repairs 0`
-  with the same item and verified facts via a private `--context-file`.
-  Do not repeat a failing strategy or replay transcripts.
+- On `attention` or missing completion, verify exit and cleanup, preserve
+  edits and inspect the exact failure. Never infer success from QA alone.
 - On `review`, independently assess the whole delivery against the original
   acceptance criteria before requesting corrections. Check behavior, the
   full diff including new files, unrelated changes, warnings, test quality
@@ -309,14 +304,23 @@ before each launch. Never pass a scheduling target as `--limit`. Follow the
   authorized work and use project guidance and evidence to set scope,
   duration and a stopping criterion. Stop there unless findings, material
   uncertainty, demonstrated risk or operator requirements justify an extension.
-- Prioritize correctness. Combine required fixes and regression coverage
-  sharing a behavior, cause or acceptance criterion. Give exact reproductions,
-  expected and actual results, verified facts or code references when they
-  narrow the search. Explain the impact of maintainability and documentation
-  defects. Separate unrelated work. Never launch solely for optional
-  cleanup, simplification or preferences in code or prose. Require fresh
-  developer QA. Never lower acceptance standards to improve first-pass rates.
-  Commit only with authorization. Never publish automatically.
+- For a separate authorized follow-up, supply a focused **replacement brief**
+  as the assignment file. Preserve item, unit, history, applicable requirements
+  and safeguards. Keep the requested effort unless a change is authorized.
+  Identify work to preserve, exact gaps, relevant architecture,
+  reproductions, expected and actual results, regression coverage and remaining
+  acceptance criteria. Carry the full applicable developer plan through
+  the profile or brief. Require fresh QA for development and a separate
+  structured handoff. Respect investigation and inspection limits.
+- Use `--kind correction` for unmet requirements. Group related fixes and
+  tests. Explain the impact and separate unrelated work. Use one narrower
+  `--kind recovery --repairs 0` for interrupted work or missing handoff.
+  A private `--context-file` can add facts to the supplied brief. Avoid
+  appending fixes to stale instructions, replaying transcripts or repeating
+  failed strategies. Automatic repairs reuse the part's brief with diagnostics.
+- Never launch solely for optional cleanup, simplification or preferences.
+  Never lower acceptance standards to improve first-pass rates. Commit only
+  with authorization. Never publish automatically.
 - Keep the checkout, branch, HEAD, logical item, attempt history, acceptance
   decision, unfinished work and evidence locations in private session context.
 

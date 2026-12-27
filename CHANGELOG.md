@@ -17,11 +17,12 @@
 - Preserve assignment identity through final review and resumption.
   Report correction time and its share of Qwen execution, and explain
   significant delays when known.
-- Scope assignments by behavior, pass verified findings to fresh workers
-  and check changed documentation against project evidence. Group related
-  fixes and regression coverage after independent review.
-- Prioritize authorized development, scale optional checks to the risk
-  and report promptly when work finishes early or cannot proceed.
+- Scope assignments by behavior, transfer verified findings and check
+  changed documentation against project evidence. Group related fixes and
+  regression coverage in focused replacement briefs for separate follow-ups.
+- Allocate remaining execution time after a proportionate reserve. Base
+  discretionary intervention on evidence of progress or failure.
+  Scale optional checks to risk and report promptly when work ends.
 - Clarify read-only Git inspection and who may change Git state or publish.
   Identify `QWEN_WORK_DIR` as private supervisor storage while preserving
   native context recovery and authorized temporary workspaces.

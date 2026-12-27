@@ -38,7 +38,7 @@ operator verification. Never signal a stale PID from an old status file.
 
 | Event | Default trigger and action |
 | --- | --- |
-| `quiet` | 600 seconds without progress. Inspect private status and the last useful event |
+| `quiet` | 600 seconds without progress. Assess the last useful event and private status as needed |
 | `long_turn` | Three warning intervals, normally 1,800 seconds since turn activity while still streaming. Assess useful progress |
 | Inactivity | 1,200 seconds without progress. Stop and preserve edits |
 | `long_batch` | 7,200 seconds since batch start. Assess health once, continue if healthy |
@@ -63,7 +63,10 @@ delay exit. Reserve time for cleanup and verify retained files.
 Assistant, user and result events, selected stream events and check output
 advance the progress clock. Retry chatter and stderr alone do not. The two
 per-process warnings share a single warning flag. The batch warning is separate.
-Status is refreshed periodically. A host wait yield does not end the batch.
+Periodic status refreshes and host yields require no routine intervention.
+Use [existing evidence](../skill/references/codex-waiting.md#assess-worker-health)
+to assess convergence. Streaming can continue without progress toward a
+solution. Conversely, useful investigation may precede the first edit.
 
 - **Repetition.** A run of 2,048 identical consecutive ASCII punctuation
   characters in eligible live main-session thinking deltas in one block stops
@@ -73,9 +76,9 @@ Status is refreshed periodically. A host wait yield does not end the batch.
 Qwen Code manages internal retries. Handoff does not read client session
 files or try to infer when retries are exhausted.
 A long silent wait can still hit the idle limit. Repeated streaming can
-consume time and provider charges until the deadline. Choose a suitable
-`--limit` for unattended work and carry the remaining session budget
-across separate launches. Preserve edits and review before recovery.
+consume time and provider charges until the deadline. Preserve the
+[remaining budget](../skill/references/codex-waiting.md#resolve-and-preserve-the-deadline)
+across separately launched batches. Preserve edits and review before recovery.
 The [architecture decision](architecture.md#leave-internal-retries-to-qwen-code)
 requires future owner approval, compelling need and reliable observable
 evidence before reintroducing predictive retry supervision.

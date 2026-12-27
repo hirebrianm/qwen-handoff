@@ -53,12 +53,16 @@ worker.
 | `--limit S` | 14400 | Positive total batch deadline in seconds |
 
 Item, total, milestone and label are reporting metadata. They do not change
-the worker's permissions or the time budget.
+the worker's permissions or the time budget. Avoid sensitive text.
 Qwen Code chooses its approval mode for every task. The runner does
 not set tool grants, exclusions, approval mode or plan mode.
-Keep `--unit` stable across corrections and recovery. Avoid sensitive text.
+Keep `--item` and `--unit` stable across corrections and recovery. For a
+separately launched follow-up supply a [replacement brief](../skill/SKILL.md#review-or-correct)
+as the positional assignment. `--kind` classifies the attempt and
+`--context-file` adds facts. Neither replaces any part of the supplied brief.
+
 `--limit` covers preflight after argument parsing, all parts, checks and
-corrections. The default leaves the client's time limit intact. An explicit
+automatic repairs. The default leaves the client's time limit intact. An explicit
 `--limit` also sends the remaining whole seconds via `--max-wall-time`,
 overriding the client setting. Native retries can use the full budget.
 The deadline is cooperative. See [timing limits](safeguards.md) and the

@@ -32,6 +32,25 @@ class BudgetTest(unittest.TestCase):
             self.assertIsNone(fresh.limit(reserve=0, minimum=1))
             self.assertEqual(fresh.limit(reserve=0, minimum=1, cap=30), 30)
 
+    def test_launch_minimum_gates_the_remaining_window_without_slicing_it(self):
+        plan = budget.Budget(deadline=3600)
+        with patch.object(budget.time, "monotonic", return_value=120) as now:
+            # 58 minutes left, with ten for remaining session obligations.
+            self.assertEqual(plan.limit(reserve=600, minimum=300), 2880)
+            # Finishing early leaves the unused allowance for the next batch.
+            now.return_value += 240
+            self.assertEqual(plan.limit(reserve=600, minimum=900), 2640)
+            now.return_value = 1500
+            self.assertEqual(plan.limit(reserve=600, minimum=300), 1500)
+            self.assertEqual(plan.limit(reserve=600, minimum=300, cap=480), 480)
+            with self.assertRaises(TimeoutError):
+                plan.limit(reserve=600, minimum=300, cap=299)
+            now.return_value = 2700
+            self.assertEqual(plan.limit(reserve=600, minimum=300), 300)
+            now.return_value += 0.1
+            with self.assertRaises(TimeoutError):
+                plan.limit(reserve=600, minimum=300)
+
     def test_daylight_changes(self):
         zone = "America/Chicago"
         with self.assertRaisesRegex(ValueError, "nonexistent"):

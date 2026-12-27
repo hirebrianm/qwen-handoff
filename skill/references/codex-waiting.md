@@ -1,18 +1,45 @@
 # Waiting in Codex Code Mode
 
-Wait on one foreground worker at a time. Use the longest practical
-interruptible blocking wait. Keep the execution session, batch directory
-for STOP and requested effort across host yields. Continue the same
-session without launching another worker.
-Where supported, let the host absorb routine yields and phase events without
-returning to the model. Host limits may force a return. A yield alone calls
-for neither a chat update nor a status check.
+Use the longest practical interruptible blocking wait on one foreground
+worker. Retain its execution session, batch directory for STOP and requested
+effort. Where supported, let the host absorb routine yields and phase events.
+If the host returns early, continue the same session silently. Never relaunch
+or inspect status just because a wait yielded.
 
-Return promptly for warnings, decisions, STOP or user questions. Relay
-permission issues and blockers immediately. Even while waiting, use the
+Return promptly on completion, warnings, decisions, STOP or user questions.
+Relay permission issues and blockers immediately. Use the
 [full live header](../SKILL.md#report-useful-progress) with recorded effort.
-Never shorten waits, poll, replay logs or wake the model for updates or
-metrics. A runner cannot reopen a closed conversation.
+Never shorten waits or wake the model for updates or metrics. A runner
+cannot reopen a closed conversation.
+
+## Assess worker health
+
+Elapsed time can prompt a check at an existing decision point. Start with
+the warning or last useful event. Consult private `status.json` only if it
+adds evidence. A health assessment alone needs no chat update.
+
+- A process can exist while hung. Ongoing inference can produce a stream
+  without converging. Use phase, `idle_s`, `elapsed_s` and per-attempt
+  `tool_requests` as context. Counts cannot show what was learned,
+  whether edits succeeded or whether QA ran.
+  Snapshots show changes at operation boundaries. Treat live files as provisional.
+- Continue when evidence shows a narrowing cause, a new reproduction,
+  relevant edits or advancing verification. Investigation can progress before
+  any edit. Protect active editing, QA and structured completion from premature
+  interruption. Time, throughput, tokens, request counts or lack of edits
+  alone never justify a discretionary stop.
+- Intervene promptly on unsafe activity, confirmed hangs or failures,
+  material drift or demonstrated repetition without progress. For example,
+  distinguish testing a new hypothesis from repeating a disproved approach.
+  Apply [stop and review safeguards](../SKILL.md#review-or-correct) before
+  redirecting work. Never infer native retry state. STOP, cancellation,
+  refusal, deadlines, inactivity and repetition safeguards remain binding
+  even during QA.
+
+If a decision depends on retained work, use the smallest authorized read-only
+check. Avoid polling, repeated diffs, token surveillance and transcript
+inspection. If evidence is inconclusive and no concrete risk requires action,
+resume the blocking wait within existing limits.
 
 ## Schedule the next assignment
 
@@ -23,13 +50,13 @@ permission to continue past a stated time. Follow the
 [scheduling policy](../SKILL.md#schedule-assignments) even when the
 total number of assignments is unknown.
 
-Before dispatch, compare the scope and complexity with similar completed
-assignments. Use durations already known from the session. Existing
-`duration_s` values cover individual attempts, including supervisor checks.
-Allow for differences in hardware, model, provider, inference speed, project
-size and QA cost. With little history, choose a cohesive, independently
-testable change and leave room for uncertainty. Reassess at the next
-dispatch using what actually took time.
+Estimate scope from complexity and comparable work when available.
+Attempt `duration_s` includes supervisor checks. Allow for model and
+context size, provider latency, hardware, concurrent workloads and QA cost.
+Use known conditions without probing resources. With little history choose
+cohesive, independently testable scope. Adjust planning at the next dispatch
+using actual experience. If work cannot credibly fit, narrow within authority
+or defer it. Never rush or reduce required verification.
 
 When a target applies, launch one assignment at a time. The runner processes
 `--next` parts automatically, so keep independent work out of that queue.
@@ -41,10 +68,12 @@ without evidence.
 
 ## Resolve and preserve the deadline
 
-Each batch defaults to 14,400 seconds. Explicit `--limit` seconds replace
-that default and override the client setting via `--max-wall-time`.
-Keep any stricter native limit. Native retries, parts, checks and corrections all consume
-that time. A new launch starts a new batch, so preserve the session cutoff.
+The four-hour (14,400-second) supervisor default bounds unattended activity
+without overriding native settings. Explicit `--limit` replaces it and sends
+remaining whole seconds via `--max-wall-time` at each worker launch,
+overriding the client's setting. Preserve stricter native and authorized
+limits. Preflight, native retries, parts, checks and automatic repairs share
+one batch deadline. Activity and warnings never renew it.
 
 Resolve the requested date and zone from operator context, including the
 day after midnight. State the resolved target or deadline with date, zone and offset.
@@ -59,18 +88,30 @@ a verified explicit UTC offset. Never guess an offset.
    `Budget.start(None)` if there is only a scheduling target or no cutoff.
    Keep that object across the session. It converts absolute instants to
    monotonic time. Never restart the clock for a correction.
-2. Before each new launch call `limit(reserve=..., minimum=..., cap=...)`
-   on that budget. Use `minimum` to decide whether the work fits, including
-   discovery, edits, formatting, QA, checks and likely corrections.
-   Reserve time for launch overhead, cleanup, review and checkpointing.
-   Use `cap` only for an actual batch limit. Never turn an estimate or
-   target into a timeout.
-   Preserve any stricter authorized or native limit. Pass the
-   returned positive seconds as `--limit`, omit it for None and skip the
-   launch on TimeoutError. Account for the default batch limit even when
-   the helper returns None. Leave room for any enabled repairs.
-   The supervisor checks the same batch deadline before each worker launch.
-   Quiet warnings never renew time.
+2. Immediately before **each new batch** call
+   `limit(reserve=..., minimum=..., cap=...)` on the same budget.
+
+   - `minimum` is a launch threshold. Budget execution for discovery, edits,
+     formatting, regression tests, full developer QA, separate structured
+     completion and required checks.
+   - `reserve` covers proportionate time outside execution for launch overhead,
+     cleanup, independent acceptance, authorized Git work, reporting and
+     established obligations. Reassess what remains. Count each cost once.
+     Avoid withholding time for speculative failures.
+   - Use `cap` only for a real batch constraint, such as an operator limit
+     or a concrete resource restriction. When passing `--limit`, cap it at
+     any stricter native limit and retain the four-hour bound unless a
+     longer batch is authorized.
+   - With a hard cutoff the helper returns remaining whole seconds less
+     reserve, subject to the supplied cap. Pass a positive result as
+     `--limit`. Skip launch on `TimeoutError`. With neither cutoff nor cap,
+     `None` means omit `--limit` and check fit against existing limits.
+     Never derive a cap from the estimate, minimum or scheduling target.
+
+   For example, 58 minutes left less ten reserved gives 2,880 seconds.
+   A five-minute correction with 25 minutes available after reserve gets
+   1,500 seconds absent tighter limits. Move on immediately if it finishes early.
+
 3. STOP and cancellation override all budgets. At the hard deadline
    interrupt safely if still needed. Confirm process and lock cleanup,
    preserve edits and mark incomplete review or validation clearly.

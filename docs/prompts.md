@@ -124,8 +124,10 @@ Clarify ambiguous dates or limits before relying on extra time.
 > Use $qwen-handoff to continue the agreed work. Hard stop by 8 AM tomorrow
 > in my local time zone, even mid-assignment. Allow time for cleanup.
 
-Codex resolves the date and zone, reserves time and carries the remaining
-budget across launches. Deadlines are [cooperative](safeguards.md).
+Codex resolves the date and zone. Each launch normally gets the
+[remaining window](../skill/references/codex-waiting.md#resolve-and-preserve-the-deadline)
+less a completion reserve, subject to stricter limits. A short estimate
+does not shorten that window. Deadlines are [cooperative](safeguards.md).
 No target overrides a hard limit, STOP or cancellation.
 
 ## Stop and resume

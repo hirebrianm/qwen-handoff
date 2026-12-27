@@ -1112,23 +1112,35 @@ class RunnerTest(unittest.TestCase):
         context = self.home / "facts"
         context.write_text("VERIFIED FACT")
         context.chmod(0o600)
-        for kind in ("initial", "correction", "recovery"):
+        previous = []
+        for kind, brief in (
+            ("initial", self.brief.read_text()),
+            ("correction", "Keep the implementation and cover the missing boundary."),
+            ("recovery", "Preserve the fix and regression. Complete verification and handoff."),
+        ):
+            self.brief = self.home / kind
+            self.brief.write_text(brief)
             event = self.invoke(
                 "--kind", kind, "--profile", "demo", "--context-file", str(context), legacy=False
             )
             self.assertEqual(event["qa_evidence"], "checks_only")
-            for record in Path(event["dir"]).glob("assignment-*.md"):
+            records = list(Path(event["dir"]).glob("assignment-*.md"))
+            self.assertEqual(len(records), 2 if kind == "initial" else 1)
+            for record in records:
                 prompt = record.read_text()
                 sequence = [
                     "Use native Qwen Code",
                     "USER RULE",
                     "PROJECT RULE",
                     "VERIFIED FACT",
-                    self.brief.read_text(),
+                    brief,
                 ]
                 offsets = [prompt.index(s) for s in sequence]
                 self.assertEqual(offsets, sorted(offsets))
                 self.assertNotIn(str(context), prompt)
+                for obsolete in previous:
+                    self.assertNotIn(obsolete, prompt)
+            previous.append(brief)
             if kind == "initial":
                 self.assertEqual(event["repairs"], 1)
                 self.assertIn("gap", (Path(event["dir"]) / "assignment-1-2.md").read_text())
