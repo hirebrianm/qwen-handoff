@@ -65,18 +65,18 @@ intervention or acceptance for spacing. Use [interruptible waits](references/cod
 During intermediate updates, give measurements only when they explain a decision or stall.
 
 For every live update, including waits and [outcomes](#report-assignment-outcomes),
-use one icon and separate inline code spans as shown. Leave a blank line
-before commentary. Prefer one short sentence.
+use one icon and one inline code span per field. Separate them with one
+ordinary space only. Leave a blank line before commentary. Prefer one short sentence.
 
-🟢 `STARTING    ·` `06:41 PM` · `Item  1` · `Effort low  ` · ` 0 done` · `fix/pagination`
+🟢 `STARTING   ` `06:41 PM` `Item  1` `Effort low  ` ` 0 done` `fix/pagination`
 
 Include the final record on each page.
 
-🟡 `CORRECTING  ·` `06:46 PM` · `Item  1` · `Effort low  ` · ` 0 done` · `fix/pagination`
+🟡 `CORRECTING ` `06:46 PM` `Item  1` `Effort low  ` ` 0 done` `fix/pagination`
 
 Independent review found that the regression fixture skipped the last page.
 
-🟠 `RECOVERING  ·` `06:50 PM` · `Item  1` · `Effort low  ` · ` 0 done` · `fix/pagination`
+🟠 `RECOVERING ` `06:50 PM` `Item  1` `Effort low  ` ` 0 done` `fix/pagination`
 
 The corrected test passed, but the structured handoff is missing.
 
@@ -84,9 +84,8 @@ Use 🟢 `RESUMED` for authorized resumptions and 🟡 `PROGRESS` for other
 developments. Align fields across the session using nonbreaking spaces
 (U+00A0) for padding. Expand widths as needed. Never truncate.
 
-- Left-align the uppercase state to at least 11 characters, then append
-  a nonbreaking space and `·` inside that span. Use zero-padded local
-  12-hour time (`HH:MM AM/PM`) without a zone in routine live headers.
+- Left-align the uppercase state to at least 11 characters. Use zero-padded
+  local 12-hour time (`HH:MM AM/PM`) without a zone in routine live headers.
   Identify the zone in final session timestamps, explicit deadlines and
   whenever local time is ambiguous.
 - Right-align item and `done` counts to at least two characters each.
@@ -95,8 +94,8 @@ developments. Align fields across the session using nonbreaking spaces
 - After the item, left-align the requested effort value to the longest
   authorized identifier in the applicable profile (five characters here).
   Use the exact `--reasoning-effort` at launch, then `requested_reasoning_effort`
-  or `requested effort` in `progress_line`. Omit the field and its separator
-  without a recorded request. Never infer effort or provider application.
+  or `requested effort` in `progress_line`. Omit the field without a
+  recorded request. Never infer effort or provider application.
 - After the `done` count, end with the full verified branch name
   (or detached identity) in its own unpadded span. Allow natural wrapping.
 
@@ -338,7 +337,7 @@ share, tool requests and developer QA runs. Use compact lines for one attempt.
 Mark “First pass” only when earned. For multiple attempts use a table, adding
 Effort when requests differ, then totals including corrections and recoveries.
 
-✅ `ACCEPTED    ·` `06:51 PM` · `Item  1` · `Effort low  ` · ` 1 done` · `fix/pagination`
+✅ `ACCEPTED   ` `06:51 PM` `Item  1` `Effort low  ` ` 1 done` `fix/pagination`
 
 Verified the last-page fix and recovered the handoff. Release checks remain.
 
