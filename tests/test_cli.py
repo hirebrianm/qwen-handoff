@@ -16,6 +16,7 @@ from unittest.mock import patch
 
 import checkout
 import run
+import runtime
 import test_repos
 
 WORKER = """
@@ -1101,9 +1102,36 @@ class RunnerTest(unittest.TestCase):
         self.assertEqual(result["qa_evidence"], "checks_only")
         self.assertEqual((self.repo.parent / "order").read_text().splitlines(), ["requested"])
 
+    def test_correction_delivers_only_selected_context_within_byte_limit(self):
+        with patch.dict(os.environ, self.env):
+            work = runtime.work_directory(checkout.identify(self.repo))
+        checkpoint = work / "item-7-0123456789abcdef0123456789abcdef.md"
+        checkpoint.write_text("Private review notes")
+        checkpoint.chmod(0o600)
+        context = self.home / "facts"
+        facts = "é" * 4096
+        context.write_bytes((facts + "!").encode())
+        context.chmod(0o600)
+        args = (*self.model, "--kind", "correction", "--item", "7", "--context-file", str(context))
+        self.assertIn("8192", self.invoke(*args, legacy=False, code=2))
+        self.assertFalse((self.repo / "worker.json").exists())
+        context.write_bytes(facts.encode())
+        event = self.invoke(*args, legacy=False)
+        self.assertEqual(Path(event["dir"]).parent, work / "assignments")
+        prompt = (self.repo / "prompt").read_text()
+        self.assertIn(facts, prompt)
+        self.assertIn(self.brief.read_text(), prompt)
+        self.assertNotIn(checkpoint.name, prompt)
+        self.assertNotIn("Private review notes", prompt)
+        self.assertEqual(checkpoint.read_text(), "Private review notes")
+
     def test_context_guidance_and_repair(self):
         check = self.tools / "probe"
-        check.write_text("#!/bin/sh\nif [ ! -f ../once ]; then : > ../once; echo gap; exit 1; fi\n")
+        check.write_text(
+            "#!/bin/sh\n"
+            "if [ ! -f ../once ]; then : > ../once; echo first-gap; exit 1; fi\n"
+            "if [ ! -f ../twice ]; then : > ../twice; echo second-gap; exit 1; fi\n"
+        )
         check.chmod(0o700)
         self.profile(model="synthetic", guidance="PROJECT RULE", final_checks=[[str(check)]])
         user = self.profile_dirs().parent / "user.json"
@@ -1121,11 +1149,19 @@ class RunnerTest(unittest.TestCase):
             self.brief = self.home / kind
             self.brief.write_text(brief)
             event = self.invoke(
-                "--kind", kind, "--profile", "demo", "--context-file", str(context), legacy=False
+                "--kind",
+                kind,
+                "--profile",
+                "demo",
+                "--context-file",
+                str(context),
+                "--repairs",
+                "2" if kind == "initial" else "0",
+                legacy=False,
             )
             self.assertEqual(event["qa_evidence"], "checks_only")
             records = list(Path(event["dir"]).glob("assignment-*.md"))
-            self.assertEqual(len(records), 2 if kind == "initial" else 1)
+            self.assertEqual(len(records), 3 if kind == "initial" else 1)
             for record in records:
                 prompt = record.read_text()
                 sequence = [
@@ -1142,8 +1178,12 @@ class RunnerTest(unittest.TestCase):
                     self.assertNotIn(obsolete, prompt)
             previous.append(brief)
             if kind == "initial":
-                self.assertEqual(event["repairs"], 1)
-                self.assertIn("gap", (Path(event["dir"]) / "assignment-1-2.md").read_text())
+                self.assertEqual(event["repairs"], 2)
+                folder = Path(event["dir"])
+                self.assertIn("first-gap", (folder / "assignment-1-2.md").read_text())
+                last = (folder / "assignment-1-3.md").read_text()
+                self.assertIn("second-gap", last)
+                self.assertNotIn("first-gap", last)
         self.assertIn(
             "outside",
             self.invoke("--profile", "demo", "--context-file", str(self.edit), legacy=False, code=2),

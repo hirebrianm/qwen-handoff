@@ -116,10 +116,9 @@ a verified explicit UTC offset. Never guess an offset.
 3. STOP and cancellation override all budgets. At the hard deadline
    interrupt safely if still needed. Confirm process and lock cleanup,
    preserve edits and mark incomplete review or validation clearly.
-   Record a durable owner-only checkpoint
-   outside the project with actual time and zone, cutoff, branch, HEAD,
-   checkout identity, scope, accepted items, unit, current item and attempt,
-   unresolved edits, evidence paths, blockers and the next safe step.
+   Record actual stop time and zone, cutoff, scope, accepted items, current
+   attempt, blockers and next safe step privately. For unfinished work use the
+   [assignment checkpoint](#assignment-checkpoint).
    Send the [final engineering report](../SKILL.md#finish-the-session)
    even after an early stop if the host can still report.
 4. Require explicit new authority before resuming. Recheck checkout,
@@ -127,3 +126,73 @@ a verified explicit UTC offset. Never guess an offset.
    invalidate stale QA and use a newly authorized cutoff. The helper's
    `resume` only constructs a fresh budget after host confirmation.
    It cannot grant permission, schedule a job or resume a worker.
+
+## Assignment checkpoint
+
+Codex maintains one private Markdown file per [qualifying item](../SKILL.md#delegate-one-behavior).
+It guides decisions. It never establishes authorization, verification or acceptance.
+Only one authorized supervisor writes. Establish handover before switching conversations.
+Keep discoveries privately during a batch. Save between batches at preparation,
+consequential findings, review, correction, interruption, recovery, resumption,
+reopening and final acceptance when something changed. Never delay STOP or alerts.
+
+### Keep only what changes decisions
+
+- Identity and state. Record the filename, checkout identity, branch, baseline
+  and current HEAD, retained changes, item, unit, requested effort and authorized changes.
+- Durable requirements and exclusions. Keep verified architecture, reproductions,
+  defects, failed approaches and findings that constrain the remaining work.
+- Cumulative checklist. For each consequential case keep expected behavior,
+  environment or mode, disposition and evidence reference or limitation.
+  Preserve regression classes and blind spots even after a fix.
+- Decision and next action. Link relevant batches and attempts, including repairs
+  and reopened work. Distinguish unresolved requirements from new authorized scope.
+  When useful, record supported causes (implementation, preparation, independent
+  review, verification environment, multiple or unknown) and recovery-only work.
+  Report causes only for material rework, intervention or owner decisions.
+
+Replace obsolete detail. Exclude secrets, transcripts, prompt copies and duplicate
+statistics. Keep records private for reopening until owner-authorized cleanup.
+Never give Qwen the record or its path.
+
+### Find and update safely
+
+Use isolated Python (`-I -B`) with only the trusted absolute installed `scripts`
+directory added to `sys.path`. Import `checkout`, `config` and `runtime` there.
+Use the same authorized profile and storage as the runner.
+
+1. Get `identity, (head, branch) = checkout.observe(root)`. For a selected
+   profile use `profile = config.load_profile(name)`, require an exact match
+   with `profile["identity"]` and use its merged `artifact_root` if present.
+   Otherwise use `None` for the default base. Resolve
+   `runtime.work_directory(identity, artifact_root, create=False)`.
+   Require durable private storage outside checkouts, Git, installations and
+   temporary roots. Never redirect silently.
+2. Directly there, alongside `assignments/`, use `item-N-UUID.md` with the
+   positive item number and a fresh `uuid.uuid4().hex` once per logical item.
+   Carry its exact basename and storage location in private handovers. Validate
+   the basename before joining paths. If unknown, check only authorized
+   `item-N-*.md` candidates here. Check for an existing match before creation.
+   Match identity, unit, baseline and scope, never number or recency alone.
+   Read with `config._read_file(path, "checkpoint")`. Retain the SHA-256 of
+   the exact bytes reviewed. Reconcile with live branch, HEAD, edits, permissions
+   and relevant batch evidence since the save before continuing. If storage
+   moved, use only authorized prior references. Never search unrelated history.
+3. With no worker active and cleanup confirmed, hold
+   `with checkout.locked_checkout(root, identity):` across the entire update.
+   Recheck profile, work directory (`create=True` only for creation), branch,
+   HEAD, retained work and matching candidates. Repeat the private read.
+   Require the reviewed digest, or absence and no existing match for first
+   creation. On contention or discrepancy stop and reconcile. Never retry
+   a stale write.
+4. Under that lock write concise UTF-8 (at most 64 KiB) to a same-directory
+   `tempfile.mkstemp` file (0600 in private 0700 storage). Flush, `os.fsync`,
+   close, then `os.replace` the destination. Verify bytes and refresh the digest.
+   Clean up only your unpromoted temporary file. Release before launching.
+
+The lock coordinates cooperating writers only during the transaction. If a
+record is unexpectedly missing, stale, ambiguous or contradictory, reconcile
+against the checkout and original evidence with the active supervisor before
+writing or dispatching. Never recreate blindly. If storage or permission fails,
+report the gap, retain references and next steps in authorized private session
+context and defer unsafe continuation. Never bypass restrictions.

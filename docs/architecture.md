@@ -115,6 +115,20 @@ Missing or conflicting evidence proves neither success nor failure.
 A protocol violation can interrupt a pass while the underlying QA result
 remains unknown.
 
+### Preserve decisions across batches
+
+A batch records attempts. Only Codex can connect them to an evolving
+requirement, recognize a reopened item or decide which evidence remains
+applicable. For consequential work Codex maintains a single
+[private assignment checkpoint](../skill/references/codex-waiting.md#assignment-checkpoint)
+beside the checkout's batch storage. The checkout lock serializes cooperative
+updates. Comparing the reviewed bytes detects intervening changes between
+conversations. Neither mechanism grants authority over the next batch.
+
+The runner never auto-loads these notes. Codex selects facts for the next brief,
+reconciles automatic repair results and independently reviews cumulative
+acceptance cases. Simple first-pass work needs no extra record.
+
 ### Report at assignment and session boundaries
 
 Only the host knows when supervision began, which assignments passed

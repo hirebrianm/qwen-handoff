@@ -49,6 +49,9 @@ gets a directory named by a SHA-256 digest of its identity. Use a private
 artifact base outside the project and Git metadata. Symlinked components
 and writable non-sticky ancestor directories are refused. Doctor checks
 the same path restrictions without creating missing directories.
+For continuity across sessions, keep the base stable and durable. Follow the
+[checkpoint procedure](../skill/references/codex-waiting.md#assignment-checkpoint)
+before resuming retained work. Changing the base does not migrate records.
 See [client environment](#client-environment) for differences between processes.
 
 Select a profile with `run.py BRIEF --profile NAME --investigate`. The runner never

@@ -15,7 +15,9 @@
   disposable compatibility trial. The introductory trial uses two
   Python files and standard-library tests without extra packages or
   build tools.
-- Preserve assignment identity through final review and resumption.
+- Preserve requirements, findings and cumulative acceptance cases in a
+  private Codex checkpoint for complex or interrupted work and corrections.
+  Reassess recurring failures and flag predictable gates before unattended work.
   Report correction time and its share of Qwen execution, and explain
   significant delays when known.
 - Scope work by independently useful behavior and choose effort for remaining

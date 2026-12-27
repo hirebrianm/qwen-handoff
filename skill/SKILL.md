@@ -155,6 +155,13 @@ a missed reading from an unavailable host capability.
 
 ## Schedule assignments
 
+Before substantial unattended work, compare the available window with
+reachable approved backlog. Identify predictable milestone and release
+gates, external dependencies, owner decisions and independent work allowed
+by the agreed order. Flag likely early exhaustion and restrictions before
+dispatch while the owner can respond. Proceed under existing authority.
+Never infer permission to cross gates, publish or take external actions.
+
 Move straight to review and the next authorized work when a batch ends.
 Favor productive development over optional checks. Never invent work,
 extend checks or sleep to fill time. Minimize avoidable interruptions and
@@ -213,6 +220,12 @@ Effort never reduces engineering, QA or independent acceptance standards.
 
 ## Delegate one behavior
 
+Use a private [assignment checkpoint](references/codex-waiting.md#assignment-checkpoint)
+for risky or complex preparation, a substantive correction, an interruption
+with consequential retained work, cross-session recovery or resumption,
+reopening or a consequential verification gap. Reconcile it before follow-up
+and maintain it through final disposition. Skip it for routine first-pass work.
+
 Keep the private brief concise. Define behavior, acceptance criteria and exclusions.
 Use paths as pointers unless scope requires a file boundary. Reference only
 authorized evidence. Omit credentials, raw supervision records and unrelated
@@ -259,7 +272,11 @@ result and send `structured_output` alone in a separate turn. A combined
 handoff requires attention because Qwen Code can skip a sibling action.
 
 Extra checks follow each ready part, with final extras on the last part.
-Failure skips later commands. Repairs repeat the applicable list.
+Failure skips later commands. After eligible check failures, runner repairs
+reuse the part's brief and context with retained paths and the latest
+diagnostic, then repeat the applicable list. They cannot incorporate later
+supervisor findings. When control returns, reconcile relevant failures and
+repairs with the checkpoint using the batch's pass records and check evidence.
 
 Run the installed scripts with isolated Python using absolute paths. For example,
 with `S` set to the installed scripts directory and `BRIEF` to the private file, launch one item.
@@ -314,20 +331,34 @@ Qwen Code owns internal retries. Never stop based on inferred retry state.
   authorized work and use project guidance and evidence to set scope,
   duration and a stopping criterion. Stop there unless findings, material
   uncertainty, demonstrated risk or operator requirements justify an extension.
-- For a separate authorized follow-up, supply a focused **replacement brief**
-  as the assignment file. Preserve item, unit, history, applicable requirements
-  and safeguards. Keep the requested effort unless a change is authorized.
-  Identify work to preserve, exact gaps, relevant architecture,
-  reproductions, expected and actual results, regression coverage and remaining
-  acceptance criteria. Carry the full applicable developer plan through
-  the profile or brief. Require fresh QA for development and a separate
-  structured handoff. Respect investigation and inspection limits.
-- Use `--kind correction` for unmet requirements. Group related fixes and
-  tests. Explain the impact and separate unrelated work. Use one narrower
-  `--kind recovery --repairs 0` for interrupted work or missing handoff.
-  A private `--context-file` can add facts to the supplied brief. Avoid
-  appending fixes to stale instructions, replaying transcripts or repeating
-  failed strategies. Automatic repairs reuse the part's brief with diagnostics.
+- Review original requirements and cumulative cases, including prior fixes.
+  Recheck affected cases when edits, fixture or environment changes invalidate
+  evidence. Reuse unaffected results only where still applicable.
+  A local pass covers only exercised modes and cases. Missing required proof
+  blocks acceptance. Record consequential findings and disposition.
+- Before substantive correction, identify the failed requirement, reproduction
+  or evidence and behavior to preserve. Separate confirmed causes from
+  uncertainty. Check what the brief and verification missed and which related
+  cases share the assumption (including sibling fixtures). Correct deficient
+  instructions. An unknown cause may warrant focused authorized investigation.
+- On recurrence, regression, disproportionate complexity or repeated blind
+  spots, reassess scope, supervisor assumptions, missing architectural facts,
+  verification environments and design. Look for simpler existing mechanisms
+  and duplicated state or scaffolding. Improve the approach before another
+  launch or surface the decision. Never use an arbitrary retry threshold.
+- Group related fixes and tests under `--kind correction` for unmet requirements.
+  Use one narrower `--kind recovery --repairs 0` for interrupted work or missing
+  handoff. Preserve item, unit and history. Change effort only with authority.
+- For each separate authorized follow-up, give a focused **replacement brief**.
+  Carry forward retained work, applicable requirements, exclusions, safeguards,
+  verified facts, exact gaps, impact, expected vs observed behavior, reproductions
+  and remaining acceptance and regression cases. Include the full applicable
+  plan via profile or brief, fresh developer QA and separate structured
+  handoff. Respect investigation and inspection limits.
+  Never paste obsolete briefs or the checkpoint. Optional `--context-file`
+  supplies curated facts to every part (private absolute path outside checkout,
+  1–8192 UTF-8 bytes). Keep mandatory instructions in the brief or plan.
+  Refocus or defer if they cannot fit. Never silently truncate.
 - Never launch solely for optional cleanup, simplification or preferences.
   Never lower acceptance standards to improve first-pass rates. Commit only
   with authorization. Never publish automatically.

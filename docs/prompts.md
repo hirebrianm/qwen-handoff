@@ -112,6 +112,9 @@ Stop after this assignment.
 
 > Use $qwen-handoff to continue development until 8 AM tomorrow.
 
+Before an unattended session, Codex [checks the reachable backlog](../skill/SKILL.md#schedule-assignments)
+and flags foreseeable gates while you can still resolve them.
+
 With an agreed scope and time zone, “continue development until” sets a
 [dispatch target](../skill/references/codex-waiting.md#schedule-the-next-assignment).
 Finish early if the agreed work is complete or blocked. At the target,
