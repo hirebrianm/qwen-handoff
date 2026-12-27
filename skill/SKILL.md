@@ -68,15 +68,15 @@ For every live update, including waits and [outcomes](#report-assignment-outcome
 use one icon and separate inline code spans as shown. Leave a blank line
 before commentary. Prefer one short sentence.
 
-🟢 `STARTING    ·` `06:41 PM CST` · `Item  1` · `Effort low  ` · ` 0 done` · `fix/pagination`
+🟢 `STARTING    ·` `06:41 PM` · `Item  1` · `Effort low  ` · ` 0 done` · `fix/pagination`
 
 Include the final record on each page.
 
-🟡 `CORRECTING  ·` `06:46 PM CST` · `Item  1` · `Effort low  ` · ` 0 done` · `fix/pagination`
+🟡 `CORRECTING  ·` `06:46 PM` · `Item  1` · `Effort low  ` · ` 0 done` · `fix/pagination`
 
 Independent review found that the regression fixture skipped the last page.
 
-🟠 `RECOVERING  ·` `06:50 PM CST` · `Item  1` · `Effort low  ` · ` 0 done` · `fix/pagination`
+🟠 `RECOVERING  ·` `06:50 PM` · `Item  1` · `Effort low  ` · ` 0 done` · `fix/pagination`
 
 The corrected test passed, but the structured handoff is missing.
 
@@ -86,7 +86,9 @@ developments. Align fields across the session using nonbreaking spaces
 
 - Left-align the uppercase state to at least 11 characters, then append
   a nonbreaking space and `·` inside that span. Use zero-padded local
-  12-hour time with AM/PM and zone.
+  12-hour time (`HH:MM AM/PM`) without a zone in routine live headers.
+  Identify the zone in final session timestamps, explicit deadlines and
+  whenever local time is ambiguous.
 - Right-align item and `done` counts to at least two characters each.
   `done` counts only logical assignments independently accepted this session.
   Keep formal acceptance terms in the session summary.
@@ -336,7 +338,7 @@ share, tool requests and developer QA runs. Use compact lines for one attempt.
 Mark “First pass” only when earned. For multiple attempts use a table, adding
 Effort when requests differ, then totals including corrections and recoveries.
 
-✅ `ACCEPTED    ·` `06:51 PM CST` · `Item  1` · `Effort low  ` · ` 1 done` · `fix/pagination`
+✅ `ACCEPTED    ·` `06:51 PM` · `Item  1` · `Effort low  ` · ` 1 done` · `fix/pagination`
 
 Verified the last-page fix and recovered the handoff. Release checks remain.
 

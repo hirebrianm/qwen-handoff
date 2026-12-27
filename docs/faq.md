@@ -59,11 +59,11 @@ changes and reports [assignment outcomes](../skill/SKILL.md#report-assignment-ou
 When more work remains, even just release checks, the completion message
 includes available metrics before that work begins.
 
-🟢 `STARTING    ·` `11:54 PM UTC` · `Item  1` · `Effort low  ` · ` 0 done` · `fix/pagination`
+🟢 `STARTING    ·` `11:54 PM` · `Item  1` · `Effort low  ` · ` 0 done` · `fix/pagination`
 
 Fix pagination on the final page.
 
-✅ `ACCEPTED    ·` `11:58 PM UTC` · `Item  1` · `Effort low  ` · ` 1 done` · `fix/pagination`
+✅ `ACCEPTED    ·` `11:58 PM` · `Item  1` · `Effort low  ` · ` 1 done` · `fix/pagination`
 
 Confirmed the final page includes its last record.
 
@@ -83,7 +83,7 @@ reported 500 generated tokens without a thought count.
 
 March 3, 2026, 11:54 PM – March 4, 2026, 12:06 AM UTC
 
-✅ `ACCEPTED    ·` `12:06 AM UTC` · `Item  2` · `Effort high ` · ` 2 done` · `fix/pagination`
+✅ `ACCEPTED    ·` `12:06 AM` · `Item  2` · `Effort high ` · ` 2 done` · `fix/pagination`
 
 Fixed duplicate results after reconnect. Item 2 needed recovery after
 stopping before its first edit.
@@ -147,7 +147,7 @@ recorded effort, incomplete token coverage and no reliable edit timing.
 
 March 4, 2026 · 9:00 AM – 9:12 AM UTC
 
-⚠️ `INTERRUPTED ·` `09:12 AM UTC` · `Item  1` · ` 0 done` · `fix/pagination`
+⚠️ `INTERRUPTED ·` `09:12 AM` · `Item  1` · ` 0 done` · `fix/pagination`
 
 The worker stopped before handoff. The patch awaits QA and independent review.
 
