@@ -2,10 +2,10 @@
 
 ## Unreleased
 
-- Align live updates by lifecycle, time, item, requested effort and
-  `done` count, with the full branch last. Skip routine updates on host yields.
-  Include available metrics at item completion and consolidate at session end.
-  Show matched totals for partial reasoning shares and normalize rounded durations.
+- Combine item and `done` count, then show bare requested effort and the
+  full branch. Skip routine updates on host yields. Report metrics at item
+  completion and consolidate all items at session end. Show weighted totals,
+  matched counts for partial shares and normalized durations.
 - Add optional `--reasoning-effort` with ordered operator approvals tied
   to an explicit project model. Doctor checks prerequisites. Progress
   and reports show requested effort. Environment delivery is temporary.
@@ -17,9 +17,10 @@
 - Preserve assignment identity through final review and resumption.
   Report correction time and its share of Qwen execution, and explain
   significant delays when known.
-- Scope assignments by behavior, transfer verified findings and check
-  changed documentation against project evidence. Group related fixes and
-  regression coverage in focused replacement briefs for separate follow-ups.
+- Scope work by independently useful behavior and choose effort for remaining
+  uncertainty. Transfer verified findings, review complexity and check docs
+  against project evidence. Group related fixes and regression coverage
+  in focused replacement briefs for separate follow-ups.
 - Allocate remaining execution time after a proportionate reserve. Base
   discretionary intervention on evidence of progress or failure.
   Scale optional checks to risk and report promptly when work ends.

@@ -64,40 +64,38 @@ between routine messages. Never schedule a wakeup or delay supervision,
 intervention or acceptance for spacing. Use [interruptible waits](references/codex-waiting.md).
 During intermediate updates, give measurements only when they explain a decision or stall.
 
-For every live update, including waits and [outcomes](#report-assignment-outcomes),
-use one icon and one inline code span per field. Separate them with one
-ordinary space only. Leave a blank line before commentary. Prefer one short sentence.
+For each live update, including waits and [outcomes](#report-assignment-outcomes),
+use one icon and one inline code span per field, separated by single ordinary
+spaces. After a blank line, give the finding, action or outcome in one or two
+short sentences. Skip recaps and routine mechanics. Expand for blockers,
+safety, authorization or decisions.
 
-🟢 `STARTING   ` `06:41 PM` `Item  1` `Effort low  ` ` 0 done` `fix/pagination`
+🟢 `STARTING   ` `06:41 PM` `#1 - 0 done` `low  ` `fix/pagination`
 
 Include the final record on each page.
 
-🟡 `CORRECTING ` `06:46 PM` `Item  1` `Effort low  ` ` 0 done` `fix/pagination`
+🟡 `CORRECTING ` `06:46 PM` `#1 - 0 done` `low  ` `fix/pagination`
 
-Independent review found that the regression fixture skipped the last page.
+The regression fixture skipped the last page.
 
-🟠 `RECOVERING ` `06:50 PM` `Item  1` `Effort low  ` ` 0 done` `fix/pagination`
+🟠 `RECOVERING ` `06:50 PM` `#1 - 0 done` `low  ` `fix/pagination`
 
 The corrected test passed, but the structured handoff is missing.
 
 Use 🟢 `RESUMED` for authorized resumptions and 🟡 `PROGRESS` for other
-developments. Align fields across the session using nonbreaking spaces
-(U+00A0) for padding. Expand widths as needed. Never truncate.
+developments. Right-pad with nonbreaking spaces (U+00A0). Expand as
+needed, never truncate.
 
-- Left-align the uppercase state to at least 11 characters. Use zero-padded
-  local 12-hour time (`HH:MM AM/PM`) without a zone in routine live headers.
-  Identify the zone in final session timestamps, explicit deadlines and
-  whenever local time is ambiguous.
-- Right-align item and `done` counts to at least two characters each.
-  `done` counts only logical assignments independently accepted this session.
-  Keep formal acceptance terms in the session summary.
-- After the item, left-align the requested effort value to the longest
-  authorized identifier in the applicable profile (five characters here).
-  Use the exact `--reasoning-effort` at launch, then `requested_reasoning_effort`
-  or `requested effort` in `progress_line`. Omit the field without a
-  recorded request. Never infer effort or provider application.
-- After the `done` count, end with the full verified branch name
-  (or detached identity) in its own unpadded span. Allow natural wrapping.
+- Pad the uppercase state to 11 characters. Use zero-padded local
+  `HH:MM AM/PM` without a zone unless ambiguous. Identify the zone
+  for explicit deadlines and final timestamps.
+- Combine `#item - count done` in one span. Expand for larger numbers.
+  Count only logical assignments independently accepted this session.
+- Show the bare requested effort padded to the longest approved identifier
+  (five characters here). Use `--reasoning-effort` at launch, then
+  `requested_reasoning_effort` or `requested effort` in `progress_line`.
+  Omit without a recorded request. Never infer effort or provider application.
+- End with the full verified branch or detached identity, unpadded. Allow wrapping.
 
 Follow the operator's notification preferences. Audio is off by default.
 Assume no platform, device, command, sound or schedule. Quiet hours suppress
@@ -162,10 +160,13 @@ Favor productive development over optional checks. Never invent work,
 extend checks or sleep to fill time. Minimize avoidable interruptions and
 restarts. Never optimize for execution share, assignment count or launch speed.
 
-For shorter cycles, narrow scope before dispatch. Choose a coherent,
-independently verifiable behavior. Separate unrelated work without splitting
-related changes by file count or adding needless launches. Never cut regression
-coverage, developer QA or independent review to meet an estimate.
+Prefer the smallest independently useful, verifiable change that leaves
+a valid intermediate state. Shorten cycles through scope and focused briefs.
+Before substantial work, identify independent behaviors or design decisions.
+Split before dispatch if accepting one first reduces investigation, rework
+or correction complexity enough to justify another launch. Keep inseparable
+requirements together. Exclude speculative improvements. Never relabel
+corrections as new items or cut coverage, developer QA or independent review.
 
 Use estimates and prior durations to plan scope and check fit only. Never
 impose discretionary timeouts for simplicity, attempt type, reasoning effort,
@@ -188,14 +189,14 @@ for each new assignment. Use Doctor's approved order from least to most
 (`reasoning_effort_env` in the private project profile). Never rank names
 by spelling. Pass `--reasoning-effort VALUE` to `run.py` with that profile.
 
-Prefer the lowest effort likely to succeed. Favor lower effort for well-defined
-changes, established patterns, documentation, focused regression tests and
-corrections with an independently established cause. Weigh context quality,
-reproducibility and existing evidence. Favor
-higher effort for interacting requirements, uncertainty, complex algorithms,
-concurrency, architecture or difficult correctness investigations. Reserve
-exceptional effort for genuinely difficult problems. File count, size,
-language or correction status alone cannot decide. Never escalate automatically.
+Choose the lowest approved effort likely to succeed given this item's
+remaining uncertainty, evidence, context and reproducibility. A complex
+milestone can contain simple work. Favor lower effort for established
+patterns, docs, focused tests and known causes. Consider higher effort
+for interacting requirements, difficult algorithms, concurrency, design
+decisions or uncertain diagnoses. Reserve exceptional effort for genuinely
+hard problems. Never decide by size, language or correction status alone
+or escalate automatically.
 
 Temporary environment delivery requires a reviewed client and provider.
 The project profile must explicitly set `model` alongside `reasoning_effort_env`.
@@ -233,11 +234,12 @@ text, edit minimally and verify changed claims, terminology, commands and
 examples against the implementation or authoritative project references.
 Include relevant failure paths, omit unsupported explanations and flag uncertainty.
 
-Ask Qwen to make the smallest complete change using native tools and project
-conventions. Skip redundant investigation, needless scaffolding, speculative
-abstractions and unrelated checks. Before delivery, have Qwen review the
-full diff including new files for correctness, scope, simplicity and accurate
-docs, remove its own unnecessary edits and preserve pre-existing work.
+Ask Qwen for the simplest complete change using native tools and established
+project patterns. Reuse helpers and fixtures. Prefer direct behavioral tests,
+table-driven or parameterized where idiomatic. Avoid duplicated scaffolding,
+redundant state, speculative abstractions and unrelated churn. Have Qwen
+review the whole diff including new files for correctness, simplicity and
+accurate docs, removing only its own unnecessary changes.
 
 Review the effective verification plan in doctor. With a named profile,
 use private `verification` instructions for recurring formatting, lint and
@@ -298,8 +300,11 @@ Qwen Code owns internal retries. Never stop based on inferred retry state.
   edits and inspect the exact failure. Never infer success from QA alone.
 - On `review`, independently assess the whole delivery against the original
   acceptance criteria before requesting corrections. Check behavior, the
-  full diff including new files, unrelated changes, warnings, test quality
-  and actual test evidence. Passing QA alone cannot establish correctness.
+  full diff including new files, warnings, scope, maintainability and actual
+  test evidence. Verify tests exercise the intended behavior. For substantial
+  growth in code, test infrastructure or design complexity, check what
+  requires it and whether existing patterns suffice. Never impose line,
+  file or test quotas. Passing QA alone cannot establish correctness.
   Treat the summary as Qwen's claim. In `qa_evidence`, `checks_only` covers
   only supervisor exits and `none` means no supervisor checks. Neither
   verifies what Qwen ran. Avoid log replays and routine QA or build reruns.
@@ -341,23 +346,26 @@ Use ✅ `ACCEPTED` only after independent review. Otherwise use
 ⛔ `BLOCKED`, ❌ `FAILED`, ⚠️ `INTERRUPTED` or 🛑 `STOPPED` as applicable
 and explain what remains. Keep the accepted count current even after reopening.
 
-Below the commentary give execution, first edit, generated tokens, reasoning
-share, tool requests and developer QA runs. Use compact lines for one attempt.
-Mark “First pass” only when earned. For multiple attempts use a table, adding
-Effort when requests differ, then totals including corrections and recoveries.
+After commentary show worker execution (Time), time to first successful
+repository edit (Edit), generated output including thoughts (Tokens) and
+matched thought share (Think). Include tool requests, thought tokens, developer QA,
+corrections and recoveries. Mark “First pass” only when earned.
 
-✅ `ACCEPTED   ` `06:51 PM` `Item  1` `Effort low  ` ` 1 done` `fix/pagination`
+Use compact lines for one attempt. For multiple attempts use this table
+with short dispositions. Add an Effort column when requests differ.
+
+✅ `ACCEPTED   ` `06:51 PM` `#1 - 1 done` `low  ` `fix/pagination`
 
 Verified the last-page fix and recovered the handoff. Release checks remain.
 
-| Attempt | Execution | First edit | Tokens | Reasoning | Result |
+| Attempt | Time | Edit | Tokens | Think | Result |
 | --- | --: | --: | --: | --: | --- |
-| Initial | 04:00 | 00:45 | 1,200 | 25.0% | Test gap |
-| Correction | 03:20 | 00:30 | 800 | 50.0% | Missing handoff |
+| Initial | 04:00 | 00:45 | 1,200 | 25.0% | Revise |
+| Correction | 03:20 | 00:30 | 800 | 50.0% | No handoff |
 | Recovery | 00:40 | None | 200 | 0.0% | Accepted |
+| **Totals** | **08:00** | | **2,200** | **31.8%** | |
 
-08:00 Qwen · 2,200 generated · 31.8% reasoning · 30 tool requests\
-2 QA runs · 1 correction · 1 recovery
+30 tool requests · 700 thought tokens · 2 reported QA passes · 1 correction · 1 recovery
 
 ## Finish the session
 
@@ -404,19 +412,29 @@ recommendations and separate artifacts for requests.
 
 ### Session performance
 
-Keep the report self-contained. Reuse underlying counts and summarize
-significant failures, interruptions and costs without repeating attempt
-tables already sent. Group by logical item. Use a short summary for one
-item or one row each for several (Item, Effort, Execution, First edit,
-Generated, Reasoning, Result). Count any newly detailed final item once.
-Show requested effort changes, tie first edit to its attempt and explain
-gaps. Omit wholly unavailable columns. Identify carryovers, preserve prior
-reports and count only this session's execution.
+Keep the report self-contained. For one item summarize briefly. For multiple
+items **always** include a table with one row per logical assignment, even
+after live reports. Use Item (number and short behavior), Effort, Time,
+Tokens, Think and Result. Include unresolved work. In the bold Totals row
+show accepted/undertaken development items, including unfinished ones in
+the denominator. Keep this separate from first-pass acceptance.
+
+Count reopened items once at final disposition. Identify carryovers, retain
+history and total only this session's work. Attribute mixed requests by
+attempt in a short note. Omit Effort when absent throughout. Summarize
+significant failures, interruptions and costs without replaying attempt
+tables unless needed to explain a material finding.
+
+In attempt and item tables, sum Time and Tokens, recompute Think and leave
+Edit blank in the bold Totals row. Put remaining metrics below in compact
+lines or a Measure/Result table. Avoid repeating header or table values.
+Use `—` for unavailable cells, `N/A` for inapplicable and zero only when confirmed.
 
 Compute totals and shares at recorded precision. Display shares to one decimal
 place. Round total seconds once, then use `divmod(total, 60)` for minutes
 and seconds and `divmod(minutes, 60)` for hours and remaining minutes.
-Use HH:MM:SS in the opening and from one hour, otherwise MM:SS is fine.
+Use HH:MM:SS in the opening. Tables can use MM:SS below an hour and
+H:MM:SS otherwise.
 Keep minutes and seconds within 00–59. For example, 59.6, 1,559.6 and 3,599.6
 seconds become 01:00, 26:00 and 01:00:00 respectively.
 
@@ -471,10 +489,10 @@ or delays development, review or reporting.
   For each share use `100 × sum(thoughts) / sum(generated)` over the same
   responses. Never average percentages. For incomplete coverage show
   `Partial` with the exact matched numerator and generated denominator
-  alongside the share. If either is unknown, omit the share. Never reconstruct
-  counts from rounded percentages. Reject negative counts or thoughts exceeding
-  output. Use 0.0% for confirmed zero thoughts with positive matched output
-  and `N/A` for zero generated.
+  beside the share or in a keyed note. If either is unknown, omit the share.
+  Never reconstruct counts from rounded percentages. Reject negative counts
+  or thoughts exceeding output. Use 0.0% for confirmed zero thoughts with
+  positive matched output and `N/A` for zero generated.
 - First edit runs from the first recorded inference request to completion
   of the first confirmed successful change to assigned repository content.
   Confirm the target and effect with a successful tool result or equivalent

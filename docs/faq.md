@@ -59,16 +59,16 @@ changes and reports [assignment outcomes](../skill/SKILL.md#report-assignment-ou
 When more work remains, even just release checks, the completion message
 includes available metrics before that work begins.
 
-🟢 `STARTING   ` `11:54 PM` `Item  1` `Effort low  ` ` 0 done` `fix/pagination`
+🟢 `STARTING   ` `11:54 PM` `#1 - 0 done` `low  ` `fix/pagination`
 
 Fix pagination on the final page.
 
-✅ `ACCEPTED   ` `11:58 PM` `Item  1` `Effort low  ` ` 1 done` `fix/pagination`
+✅ `ACCEPTED   ` `11:58 PM` `#1 - 1 done` `low  ` `fix/pagination`
 
 Confirmed the final page includes its last record.
 
-03:20 Qwen · First edit 00:45 · 1,200 generated · 25.0% reasoning\
-14 tool requests · 1 QA run · First pass
+03:20 Qwen · First edit 00:45 · 1,200 tokens · 25.0% reasoning\
+14 tool requests · 300 thought tokens · 1 reported QA pass · First pass
 
 When the last item ends with the session, its outcome and metrics appear
 once in the [session report](../skill/SKILL.md#finish-the-session).
@@ -78,45 +78,54 @@ reported 500 generated tokens without a thought count.
 ```markdown
 ## Example Project · Development complete
 
-**Elapsed 00:12:00 · Qwen 00:10:00 (83.3%) · First-pass acceptance 1/2 (50%)**\
+**Elapsed 00:12:00 · Qwen 00:10:00 (83.3%) · First-pass acceptance 1/2 (50.0%)**\
 **Weekly 21% → 20% · Consumed 1 pp · 2 accepted · 1 commit · Clean**
 
 March 3, 2026, 11:54 PM – March 4, 2026, 12:06 AM UTC
 
-✅ `ACCEPTED   ` `12:06 AM` `Item  2` `Effort high ` ` 2 done` `fix/pagination`
+✅ `ACCEPTED   ` `12:06 AM` `#2 - 2 done` `high ` `fix/pagination`
 
-Fixed duplicate results after reconnect. Item 2 needed recovery after
-stopping before its first edit.
+Fixed duplicate results after reconnect. Independent review reproduced
+both defects and verified both fixes.
 
-| Attempt | Execution | First edit | Tokens | Reasoning | Result |
-| --- | ---: | ---: | ---: | ---: | --- |
-| Initial | 02:00 | None | 500 | Unavailable | Interrupted |
+| Attempt | Time | Edit | Tokens | Think | Result |
+| --- | --: | --: | --: | --: | --- |
+| Initial | 02:00 | None | 500 | — | Interrupted |
 | Recovery | 04:40 | 00:33 | 1,500 | 60.0% | Accepted |
+| **Totals** | **06:40** | | **2,000** | **Partial 60.0%** | |
 
-Item 2 used 25 tool requests and one QA run. Qwen reported both items passed QA.
-Independent review reproduced both failures and confirmed both fixes.
+Item 2 · 25 tool requests · 1 reported QA pass · Partial Think 900 thoughts / 1,500 matched tokens
 
-| Item | Effort | Execution | First edit | Generated | Reasoning | Result |
-| --- | --- | ---: | ---: | ---: | ---: | --- |
-| 1 | low | 03:20 | 00:45 | 1,200 | 25.0% | Accepted |
-| 2 | high | 06:40 | Recovery 00:33 | 2,000 | Partial 900/1,500 (60.0%) | Accepted |
+| Item | Effort | Time | Tokens | Think | Result |
+| --- | --- | --: | --: | --: | --- |
+| #1 Pagination | low | 03:20 | 1,200 | 25.0% | Accepted |
+| #2 Reconnect | high | 06:40 | 2,000 | Partial 60.0% | Accepted |
+| **Totals** | | **10:00** | **3,200** | **Partial 44.4%** | **2/2** |
 
-Outside Qwen 02:00 · 0 corrections (00:00, 0.0%) · 1 recovery · 39 tool requests\
-3,200 generated · Partial reasoning 1,200 thoughts / 2,700 matched generated (44.4%)
+| Measure | Result |
+| --- | --: |
+| Outside Qwen | 02:00 |
+| Launches | 3 |
+| Corrections | 0 · 00:00 (0.0%) |
+| Recoveries | 1 |
+| Tool requests | 39 |
+| Partial Think | 1,200 thoughts / 2,700 matched tokens |
+| Developer QA | 2 reported passes |
 
 `fix/pagination` at `abc1234` · No outstanding work.
 
 Weekly reset March 6, 2026 at 9 AM UTC. Concurrent account activity may contribute.
 ```
 
-**Where do the numbers come from?** Effort is the request. Reasoning
+**Where do the numbers come from?** Effort is the request. Think
 is the reported thought share of generated output, which already includes
 those tokens. The example combines 300 and 900 thoughts over 1,200 and
 1,500 matched generated tokens. If the matched denominator is unknown,
 the percentage is unavailable. Neither measure proves provider behavior.
-First edit measures from the first inference request to the first successful
-repository change for that attempt. `None` requires evidence of no edit.
-A tool request alone cannot show whether an edit or QA ran.
+Time measures worker execution. Edit runs from the first inference request
+to the first successful repository change for that attempt. `None` requires
+evidence of no edit. A tool request alone cannot show whether an edit or
+QA ran. A dash means unavailable, `N/A` means inapplicable and zero requires evidence.
 
 **What counts as first-pass acceptance?** If Qwen fixes a failing test
 within the initial attempt and Codex accepts that work, it counts.
@@ -124,7 +133,10 @@ A separate correction or recovery prevents first-pass credit, even if
 only the handoff needed recovery. If final review finds a missed requirement,
 reopen the original item and count it once when accepted. New authorized
 scope gets a new item. Investigations, inspection-only work and unfinished
-items stay out of the denominator. Report unfinished work separately.
+items stay out of the first-pass denominator. The table counts accepted
+development items over all undertaken, including unfinished ones. With
+one corrected acceptance and one blocked item, those results are `0/1`
+first-pass and `1/2` accepted overall.
 
 **How much worker time went to corrections?** The
 [session summary](../skill/SKILL.md#session-performance) shows correction
@@ -147,17 +159,15 @@ recorded effort, incomplete token coverage and no reliable edit timing.
 
 March 4, 2026 · 9:00 AM – 9:12 AM UTC
 
-⚠️ `INTERRUPTED` `09:12 AM` `Item  1` ` 0 done` `fix/pagination`
+⚠️ `INTERRUPTED` `09:12 AM` `#1 - 0 done` `fix/pagination`
 
 The worker stopped before handoff. The patch awaits QA and independent review.
 
-| Item | Execution | Generated | Result |
-| --- | ---: | ---: | --- |
-| 1 | 10:00 | Partial 800 | Interrupted |
+10:00 Qwen · Partial 800 tokens · Partial 4 tool requests · 1 launch\
+Outside Qwen 02:00 · 0 corrections (00:00, 0.0%) · 0 recoveries
 
-Outside Qwen 02:00 · 0 corrections (00:00, 0.0%) · 0 recoveries\
 Only the first response has usage. Thought counts, edit timing and QA runs
-are unavailable. Tool requests are Partial (4 observed before truncation).
+are unavailable. Tool requests cover only the stream before truncation.
 
 `fix/pagination` at `abc1234` · Review retained changes before resuming item 1.
 The host offers no allowance readings.
@@ -174,6 +184,12 @@ reading each prevent subtraction even if the balance fell.
 | --- | --: | --: | --- |
 | Five hours | 21% | 19% | Reset |
 | Weekly | 20.75% | — | Unavailable |
+
+**When should I split a change?** A last-page fix can ship before a
+separate reconnect fix if each works independently. Keep a cursor format
+change with the reader compatibility it requires. Reuse existing fixtures
+and exercise the boundary directly before expanding the test harness.
+A missed case in the original scope stays with that item.
 
 **How much will I save?** There is no guaranteed saving. Delegating
 implementation can reduce premium-model work while increasing total time.
