@@ -38,14 +38,15 @@ operator verification. Never signal a stale PID from an old status file.
 
 | Event | Default trigger and action |
 | --- | --- |
-| `quiet` | 600 seconds without progress. Assess the last useful event and private status as needed |
+| `quiet` | 600 seconds without recognized activity. Assess the last useful event and private status as needed |
 | `long_turn` | Three warning intervals, normally 1,800 seconds since turn activity while still streaming. Assess useful progress |
-| Inactivity | 1,200 seconds without progress. Stop and preserve edits |
+| Inactivity | 1,200 seconds without recognized activity, even during silent developer QA. Stop and preserve edits |
 | `long_batch` | 7,200 seconds since batch start. Assess health once, continue if healthy |
-| Deadline | 14,400 seconds across preflight, parts, checks and corrections. Set a positive `--limit` in seconds to override it |
+| Deadline | 14,400 seconds across preflight, parts, checks and automatic repairs. Stop even if productive |
 
 Every batch has a cooperative deadline, checked again before review.
-The default preserves the native time budget. An explicit `--limit`
+The default preserves the native time budget. Reserve `--limit` for a
+hard deadline or batch maximum set by the owner. It replaces the default and
 also passes the remaining whole seconds as `--max-wall-time`, overriding
 the native setting. Keep any stricter budget when choosing this value.
 With less than one second left the runner refuses to start a worker.
@@ -53,16 +54,20 @@ No activity resets the deadline.
 
 Each brief uses a nonblocking open and must
 be a regular file within 1 MiB. Git queries have a ten-second cap reduced
-to remaining time. Make discovery and snapshots have separate scan limits
-bounded by the batch deadline. The runner rechecks before launching.
+to remaining time. Make discovery and snapshots each have a 15-second
+scan limit bounded by the batch deadline. The runner rechecks before launching.
 Before batch creation no STOP path exists. Interrupt the foreground
 supervisor there. STOP is checked between operations and in the worker
 loop. Filesystem calls, metadata reads, process creation and cleanup can
 delay exit. Reserve time for cleanup and verify retained files.
 
-Assistant, user and result events, selected stream events and check output
-advance the progress clock. Retry chatter and stderr alone do not. The two
-per-process warnings share a single warning flag. The batch warning is separate.
+Assistant, user and result events reset both turn and activity clocks.
+Stream events `content_block_start`, `content_block_delta` and `message_stop`
+also reset activity. Retry chatter and worker stderr alone do not.
+Supervisor check output resets activity but never extends the separate
+per-check timeout (120 seconds by default). That timeout does not apply
+to developer QA inside the worker. `quiet` and `long_turn` share one warning
+per process. The batch warning is separate.
 Periodic status refreshes and host yields require no routine intervention.
 Use [existing evidence](../skill/references/codex-waiting.md#assess-worker-health)
 to assess convergence. Streaming can continue without progress toward a

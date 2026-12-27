@@ -162,12 +162,17 @@ Favor productive development over optional checks. Never invent work,
 extend checks or sleep to fill time. Minimize avoidable interruptions and
 restarts. Never optimize for execution share, assignment count or launch speed.
 
-Estimate duration to plan scope. Check that a complete attempt can fit.
-With a binding cutoff, normally give each batch the remaining authorized
-window less one proportionate completion reserve, subject to applicable
-limits. Otherwise leave the default intact unless a real constraint applies.
-Never convert estimates into timeouts, divide time among hypothetical
-attempts or shorten a launch just because it is a correction.
+For shorter cycles, narrow scope before dispatch. Choose a coherent,
+independently verifiable behavior. Separate unrelated work without splitting
+related changes by file count or adding needless launches. Never cut regression
+coverage, developer QA or independent review to meet an estimate.
+
+Use estimates and prior durations to plan scope and check fit only. Never
+impose discretionary timeouts for simplicity, attempt type, reasoning effort,
+throughput or session pacing. Omit `--limit` unless the owner imposed a
+hard deadline or batch maximum. The four-hour default stops even active work.
+With a binding deadline, use the remaining authorized window less one
+proportionate completion reserve, subject to stricter limits.
 
 At a **scheduling target**, stop dispatching and defer new optional checks.
 Never pass a target as `--limit`. Let productive work finish required QA
@@ -207,7 +212,7 @@ Effort never reduces engineering, QA or independent acceptance standards.
 
 ## Delegate one behavior
 
-Define behavior, acceptance criteria and exclusions in a private brief.
+Keep the private brief concise. Define behavior, acceptance criteria and exclusions.
 Use paths as pointers unless scope requires a file boundary. Reference only
 authorized evidence. Omit credentials, raw supervision records and unrelated
 history. Ask Qwen to flag conflicts or constraints without weakening requirements.

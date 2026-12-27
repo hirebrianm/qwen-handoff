@@ -4,7 +4,8 @@ Use the longest practical interruptible blocking wait on one foreground
 worker. Retain its execution session, batch directory for STOP and requested
 effort. Where supported, let the host absorb routine yields and phase events.
 If the host returns early, continue the same session silently. Never relaunch
-or inspect status just because a wait yielded.
+or inspect status just because a wait yielded. Never use a host timeout,
+a shorter idle threshold or a discretionary stop to pace work.
 
 Return promptly on completion, warnings, decisions, STOP or user questions.
 Relay permission issues and blockers immediately. Use the
@@ -34,7 +35,7 @@ adds evidence. A health assessment alone needs no chat update.
   Apply [stop and review safeguards](../SKILL.md#review-or-correct) before
   redirecting work. Never infer native retry state. STOP, cancellation,
   refusal, deadlines, inactivity and repetition safeguards remain binding
-  even during QA.
+  even during QA. A silent tool can reach the idle limit while still working.
 
 If a decision depends on retained work, use the smallest authorized read-only
 check. Avoid polling, repeated diffs, token surveillance and transcript
@@ -55,8 +56,9 @@ Attempt `duration_s` includes supervisor checks. Allow for model and
 context size, provider latency, hardware, concurrent workloads and QA cost.
 Use known conditions without probing resources. With little history choose
 cohesive, independently testable scope. Adjust planning at the next dispatch
-using actual experience. If work cannot credibly fit, narrow within authority
-or defer it. Never rush or reduce required verification.
+using actual experience. Check fit against binding limits only. Narrow scope
+within authority or defer work that cannot credibly fit. Never rush or
+reduce required verification.
 
 When a target applies, launch one assignment at a time. The runner processes
 `--next` parts automatically, so keep independent work out of that queue.
@@ -98,15 +100,14 @@ a verified explicit UTC offset. Never guess an offset.
      cleanup, independent acceptance, authorized Git work, reporting and
      established obligations. Reassess what remains. Count each cost once.
      Avoid withholding time for speculative failures.
-   - Use `cap` only for a real batch constraint, such as an operator limit
-     or a concrete resource restriction. When passing `--limit`, cap it at
-     any stricter native limit and retain the four-hour bound unless a
-     longer batch is authorized.
-   - With a hard cutoff the helper returns remaining whole seconds less
-     reserve, subject to the supplied cap. Pass a positive result as
-     `--limit`. Skip launch on `TimeoutError`. With neither cutoff nor cap,
-     `None` means omit `--limit` and check fit against existing limits.
-     Never derive a cap from the estimate, minimum or scheduling target.
+   - If the owner imposed neither a hard deadline nor a batch maximum,
+     omit `cap`. The helper returns `None` even with a reserve. Omit `--limit`
+     and check fit against existing limits. Never allocate time slices.
+   - Otherwise cap only at the owner's batch maximum, any stricter native
+     limit and the four-hour safeguard unless a longer batch is expressly
+     authorized. A hard cutoff gives remaining whole seconds less reserve,
+     subject to that cap. Without a cutoff the helper returns the cap itself.
+     Pass positive seconds as `--limit`. Skip launch on `TimeoutError`.
 
    For example, 58 minutes left less ten reserved gives 2,880 seconds.
    A five-minute correction with 25 minutes available after reserve gets
