@@ -351,19 +351,20 @@ repository edit (Edit), generated output including thoughts (Tokens) and
 matched thought share (Think). Include tool requests, thought tokens, developer QA,
 corrections and recoveries. Mark “First pass” only when earned.
 
-Use compact lines for one attempt. For multiple attempts use this table
-with short dispositions. Add an Effort column when requests differ.
+Use compact lines for one attempt. For multiple attempts use four columns
+with short dispositions. Keep one row per attempt, numbering repeated
+corrections or recoveries. If effort varies, key a short note to the rows.
 
 ✅ `ACCEPTED   ` `06:51 PM` `#1 - 1 done` `low  ` `fix/pagination`
 
 Verified the last-page fix and recovered the handoff. Release checks remain.
 
-| Attempt | Time | Edit | Tokens | Think | Result |
-| --- | --: | --: | --: | --: | --- |
-| Initial | 04:00 | 00:45 | 1,200 | 25.0% | Revise |
-| Correction | 03:20 | 00:30 | 800 | 50.0% | No handoff |
-| Recovery | 00:40 | None | 200 | 0.0% | Accepted |
-| **Totals** | **08:00** | | **2,200** | **31.8%** | |
+| Attempt | Time / Edit | Tokens / Think | Result |
+| --- | --: | --: | --- |
+| Initial | 04:00 / 00:45 | 1,200 / 25.0% | Revise |
+| Correction | 03:20 / 00:30 | 800 / 50.0% | No handoff |
+| Recovery | 00:40 / None | 200 / 0.0% | Accepted |
+| **Totals** | **08:00** | **2,200 / 31.8%** | |
 
 30 tool requests · 700 thought tokens · 2 reported QA passes · 1 correction · 1 recovery
 
@@ -414,21 +415,23 @@ recommendations and separate artifacts for requests.
 
 Keep the report self-contained. For one item summarize briefly. For multiple
 items **always** include a table with one row per logical assignment, even
-after live reports. Use Item (number and short behavior), Effort, Time,
-Tokens, Think and Result. Include unresolved work. In the bold Totals row
-show accepted/undertaken development items, including unfinished ones in
-the denominator. Keep this separate from first-pass acceptance.
+after live reports. Use the five columns Item, Effort, Time, Tokens / Think
+and Result. Pair each item number with a short behavioral label. Include
+unresolved work. Show accepted/undertaken development items in the bold
+Totals row, counting unfinished items in the denominator. Keep this
+separate from first-pass acceptance.
 
 Count reopened items once at final disposition. Identify carryovers, retain
-history and total only this session's work. Attribute mixed requests by
-attempt in a short note. Omit Effort when absent throughout. Summarize
-significant failures, interruptions and costs without replaying attempt
-tables unless needed to explain a material finding.
+history and total only this session's work. For `Mixed` effort, identify
+requests by attempt in a short note. Summarize significant failures,
+interruptions and costs without replaying attempt tables unless needed
+to explain a material finding.
 
-In attempt and item tables, sum Time and Tokens, recompute Think and leave
-Edit blank in the bold Totals row. Put remaining metrics below in compact
-lines or a Measure/Result table. Avoid repeating header or table values.
-Use `—` for unavailable cells, `N/A` for inapplicable and zero only when confirmed.
+Never transpose either Markdown table. In bold totals sum Time and Tokens,
+recompute Think from matched counts and omit Edit. Mark gaps within each
+pair. Use `—` for unavailable, `N/A` for inapplicable and zero only when
+confirmed. Put remaining metrics below in compact lines or a Measure/Result
+table. Avoid repeating header or table values.
 
 Compute totals and shares at recorded precision. Display shares to one decimal
 place. Round total seconds once, then use `divmod(total, 60)` for minutes

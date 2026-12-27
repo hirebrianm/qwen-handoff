@@ -88,19 +88,19 @@ March 3, 2026, 11:54 PM – March 4, 2026, 12:06 AM UTC
 Fixed duplicate results after reconnect. Independent review reproduced
 both defects and verified both fixes.
 
-| Attempt | Time | Edit | Tokens | Think | Result |
-| --- | --: | --: | --: | --: | --- |
-| Initial | 02:00 | None | 500 | — | Interrupted |
-| Recovery | 04:40 | 00:33 | 1,500 | 60.0% | Accepted |
-| **Totals** | **06:40** | | **2,000** | **Partial 60.0%** | |
+| Attempt | Time / Edit | Tokens / Think | Result |
+| --- | --: | --: | --- |
+| Initial | 02:00 / None | 500 / — | Interrupted |
+| Recovery | 04:40 / 00:33 | 1,500 / 60.0% | Accepted |
+| **Totals** | **06:40** | **2,000 / 60.0%†** | |
 
-Item 2 · 25 tool requests · 1 reported QA pass · Partial Think 900 thoughts / 1,500 matched tokens
+Item 2 · 25 tool requests · 1 reported QA pass · † Partial Think 900 thoughts / 1,500 matched tokens
 
-| Item | Effort | Time | Tokens | Think | Result |
-| --- | --- | --: | --: | --: | --- |
-| #1 Pagination | low | 03:20 | 1,200 | 25.0% | Accepted |
-| #2 Reconnect | high | 06:40 | 2,000 | Partial 60.0% | Accepted |
-| **Totals** | | **10:00** | **3,200** | **Partial 44.4%** | **2/2** |
+| Item | Effort | Time | Tokens / Think | Result |
+| --- | --- | --: | --: | --- |
+| #1 Pagination | low | 03:20 | 1,200 / 25.0% | Accepted |
+| #2 Reconnect | high | 06:40 | 2,000 / 60.0%† | Accepted |
+| **Totals** | | **10:00** | **3,200 / 44.4%‡** | **2/2** |
 
 | Measure | Result |
 | --- | --: |
@@ -109,7 +109,7 @@ Item 2 · 25 tool requests · 1 reported QA pass · Partial Think 900 thoughts /
 | Corrections | 0 · 00:00 (0.0%) |
 | Recoveries | 1 |
 | Tool requests | 39 |
-| Partial Think | 1,200 thoughts / 2,700 matched tokens |
+| ‡ Partial Think | 1,200 thoughts / 2,700 matched tokens |
 | Developer QA | 2 reported passes |
 
 `fix/pagination` at `abc1234` · No outstanding work.

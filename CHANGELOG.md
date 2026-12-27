@@ -4,8 +4,9 @@
 
 - Combine item and `done` count, then show bare requested effort and the
   full branch. Skip routine updates on host yields. Report metrics at item
-  completion and consolidate all items at session end. Show weighted totals,
-  matched counts for partial shares and normalized durations.
+  completion and consolidate items at session end. Use four columns for
+  attempts and five for items. Show weighted totals, matched counts for
+  partial shares and normalized durations.
 - Add optional `--reasoning-effort` with ordered operator approvals tied
   to an explicit project model. Doctor checks prerequisites. Progress
   and reports show requested effort. Environment delivery is temporary.
