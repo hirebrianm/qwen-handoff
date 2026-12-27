@@ -115,15 +115,15 @@ Missing or conflicting evidence proves neither success nor failure.
 A protocol violation can interrupt a pass while the underlying QA result
 remains unknown.
 
-### Report at session boundaries
+### Report at assignment and session boundaries
 
 Only the host knows when supervision began, which assignments passed
-independent review and which local commits belong to the session. Codex
-uses that context and available per-attempt worker timings for the
-[automatic engineering report](../skill/SKILL.md#finish-the-session).
-A batch can end before the session does. Host allowance readings cover
-the account and can include concurrent activity. Keep reporting and
-notification preferences out of the runner. No polling is needed.
+independent review and which local commits belong to the session. A batch
+can end before its logical assignment does. Codex reports measurements
+during review and reuses them in the [session report](../skill/SKILL.md#finish-the-session).
+Account allowance readings stay at session boundaries and can include
+concurrent activity. Keep reporting and notification preferences out
+of the runner. No polling is needed.
 
 ### Spend supervision only where it changes a decision
 

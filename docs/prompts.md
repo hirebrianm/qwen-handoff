@@ -142,11 +142,10 @@ checkpoint.” When ready to resume, give fresh authorization.
 
 ## What Codex reports
 
-Codex relays blockers and refusals immediately and automatically sends
-a [final engineering report](../skill/SKILL.md#finish-the-session) when
-the session ends, even after a stop if the host can still respond. No
-special prompt is needed. The [session summary](faq.md#cost-and-speed)
-includes worker time, first-pass acceptance and allowance availability.
-The assignment table and session totals use available evidence for corrections,
-recoveries, QA, tool requests, edit timing and token usage. Ask separately
-for detailed performance analysis or recommendations.
+Codex announces each item and reports material developments. Blockers
+and refusals take priority. [Assignment outcomes](../skill/SKILL.md#report-assignment-outcomes)
+include performance measurements when available. No special prompt is needed.
+
+The [session summary](faq.md#cost-and-speed) combines related attempts and
+can include the last item's outcome. Codex sends it even after a stop if
+the host can still respond. Ask separately for diagnostics or recommendations.

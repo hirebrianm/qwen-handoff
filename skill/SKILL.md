@@ -54,21 +54,26 @@ Before supervised work begins, record the start instant, local date,
 time and zone. Obtain [Codex usage](#codex-allowance-reporting) before checkout preflight.
 Retain both across assignments, corrections, recoveries and host yields.
 
-Group routine updates by outcome. Report scope, progress and unfinished
-work. Relay blockers and refusals immediately. Respond promptly to status
-requests and STOP. Keep routine logs private.
+Announce each new logical item with its goal in one sentence. Group routine
+updates by outcome. Report material changes, interventions, corrections and
+recoveries with the reason. Relay blockers and refusals immediately. Respond
+promptly to STOP and status requests. Keep logs and routine phases private.
 
-In every live assignment update, include `Effort VALUE` immediately after
-the item when recorded. This covers announcements, waits, progress,
-corrections, recovery, resumption and completion. For example,
-`4:51 PM CST · feature/search · Item 1 · Effort high · 0 accepted`.
+Skip unchanged updates. If reassurance is useful while already engaged,
+allow roughly 10–15 minutes or longer between routine messages. This is
+guidance only. Never schedule a reporting wakeup or delay supervision,
+intervention or acceptance for spacing.
+Use [interruptible waits](references/codex-waiting.md). During work, give
+measurements only when they explain a decision or stall.
 
-`Effort` means requested reasoning. It does not verify provider application.
-For an announcement use the exact `--reasoning-effort` in the launch command.
-For subsequent updates carry forward that attempt's `requested_reasoning_effort`
-or the runner's `requested effort` field in `progress_line`. Keep grouped
-items distinct. Without a recorded request leave the update unchanged.
-Never infer effort from the model, task or defaults.
+Use local time, zone, item and outcome or accepted count. Include the verified
+branch where useful. For example, `6:06 PM CST · Item 2 · Effort low · 0 accepted`.
+
+Include `Effort VALUE` after the item in every live assignment update when
+recorded, including waits, corrections, recovery, resumption and completion.
+It denotes requested reasoning only. Use the launch's exact `--reasoning-effort`,
+then that attempt's `requested_reasoning_effort` or `requested effort` in
+`progress_line`. Omit it when absent. Never infer it or provider application.
 
 Follow the operator's notification preferences. Audio is off by default.
 Assume no platform, device, command, sound or schedule. Quiet hours suppress
@@ -240,8 +245,6 @@ retries and may consume the full budget. Never stop work based on inferred
 retry state. For a hard session deadline calculate the remaining `--limit`
 before each launch. Never pass a scheduling target as `--limit`. Follow the
 [waiting and deadline guidance](references/codex-waiting.md).
-Keep the foreground session open and relay material events. Do not launch
-a second worker after a host yield.
 
 ## Review or correct
 
@@ -293,6 +296,27 @@ a second worker after a host yield.
 - Keep the checkout, branch, HEAD, logical item, attempt history, acceptance
   decision, unfinished work and evidence locations in private session context.
 
+## Report assignment outcomes
+
+Report independent acceptance or explain what remains after a block,
+interruption or failure. Prioritize alerts and cleanup. Give
+[available measurements](#session-performance) at review. If the session ends here,
+send one combined final report.
+
+A first-pass summary can fit in three lines.
+
+```text
+6:25 PM CST · Item 2 · Effort low · ACCEPTED
+Qwen 07:34 · First edit 03:42 · 24,325 generated · 69.7% reasoning
+44 tool requests · 1 QA run · First pass
+```
+
+For multiple attempts, use a short table when useful. Show each attempt's
+effort, execution, first edit, generated tokens, reasoning share and result.
+Total worker time, tool requests, developer QA runs, corrections and recoveries
+for the item. Reuse the underlying counts at session end. Never wait for
+optional data or request extra allowance readings.
+
 ## Finish the session
 
 An attempt or commit alone does not end the session. When all authorized
@@ -338,24 +362,22 @@ recommendations and separate artifacts for requests.
 
 ### Session performance
 
-Prefer a compact Markdown table. Effort means requested reasoning only.
-Show each recorded `requested_reasoning_effort` and any deliberate change.
-Never guess missing values. Omit columns unavailable for every row and
-explain gaps briefly. Keep [live progress](#report-useful-progress) compact
-with requested effort and no token statistics.
+Make the final report self-contained. For multiple items use one row per
+logical assignment. Summarize significant failed, interrupted or expensive
+attempts without repeating earlier breakdowns. For one item use a short
+summary or the [assignment report](#report-assignment-outcomes).
 
 ```markdown
 | Item | Effort | Execution | First edit | Generated | Reasoning | Result |
 | --- | --- | ---: | ---: | ---: | ---: | --- |
-| 1 Correction | low | 03:20 | 00:45 | 1,200 | 25.0% | Accepted |
+| 1 | low | 03:20 | 00:45 | 1,200 | 25.0% | Accepted |
 ```
 
-Show attempts for short sessions. For long ones group by logical item,
-identifying significant failed, interrupted or expensive attempts as included
-details. Keep first edit tied to its attempt. Identify carryovers, preserve
-earlier reports and count only this session's execution. Use recorded precision
-until display (MM:SS allowed under an hour outside the opening, shares to
-one decimal place). Reconcile the opening, table and summary.
+Effort denotes requested reasoning. Show deliberate changes. Keep first
+edit tied to its attempt. Omit wholly unavailable columns and explain gaps.
+Identify carryovers, preserve prior reports and count only this session's execution.
+Use recorded precision until display (MM:SS allowed under an hour outside
+the opening, shares to one decimal place). Reconcile the opening and totals.
 
 - Elapsed spans the recorded instants. Sum `qwen_s` from `pass-*.json`
   once per batch, part and attempt including interruptions, corrections
@@ -386,10 +408,10 @@ one decimal place). Reconcile the opening, table and summary.
 
 ### Optional attempt evidence
 
-At close, even without structured completion, prefer existing attempt records.
-Sum main-session `tool_requests` counts once per attempt, including failed
-requests and structured output. Requests alone prove neither execution nor edits.
-Report the session count without a category breakdown.
+Use existing attempt records even without structured completion. Report
+item and session totals for main-session `tool_requests`. Count each attempt
+once, including failed requests and structured output. Requests alone prove
+neither execution nor edits.
 
 Use only authorized assignment-specific native metadata. Match the pass
 `session`, checkout and attempt boundaries unambiguously. Time proximity
@@ -404,10 +426,14 @@ or delays development, review or reporting.
   inference responses, including retries. Use one source per measurement.
   Exclude pass `tokens` (includes input). Require generated counts inclusive
   of thoughts. Never add thoughts again, estimate from lengths or mistake a
-  default zero for a reported count. Show both session totals. For Reasoning
-  per row and session use `100 × sum(thoughts) / sum(generated)` on matched
-  counts only. Reject negative counts or thoughts exceeding output. Never
-  average percentages. Use `N/A` for zero generated.
+  default zero for a reported count. Report both session totals separately.
+  For each share use `100 × sum(thoughts) / sum(generated)` over the same
+  responses. Never average percentages. For incomplete coverage show
+  `Partial` with the exact matched numerator and generated denominator
+  alongside the share. If either is unknown, omit the share. Never reconstruct
+  counts from rounded percentages. Reject negative counts or thoughts exceeding
+  output. Use 0.0% for confirmed zero thoughts with positive matched output
+  and `N/A` for zero generated.
 - First edit runs from the first recorded inference request to completion
   of the first confirmed successful change to assigned repository content.
   Confirm the target and effect with a successful tool result or equivalent

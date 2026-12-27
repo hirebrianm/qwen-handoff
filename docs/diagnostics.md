@@ -170,7 +170,7 @@ unattended work.
 | Missing or stale QA | Check actual execution after edits against the approved plan. Repeat QA after any correction. |
 | Repeated formatting failure | Inspect the bytes, especially the final newline. Use the project's formatter on affected files, review changes and rerun QA. Stop a repeated loop. |
 | Successful QA but no structured completion | Preserve the changes. Verify client support for streamed JSON, partial messages and structured output. Request a focused recovery. |
-| Missing or frequent updates | Use `--item` and [group related events](../skill/SKILL.md#report-useful-progress). Keep routine phases private. |
+| Missing or frequent updates | Use `--item`. Check host wait limits and update instructions. [Continue the same wait](../skill/references/codex-waiting.md) across yields. Keep routine phases private. |
 | Batch deadline | Inspect retained edits and incomplete checks. Native retries can consume the full budget. Review the remaining time before launching a correction. |
 
 ## Operator recovery

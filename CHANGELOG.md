@@ -2,9 +2,10 @@
 
 ## Unreleased
 
-- Condense final reports around assignment outcomes. Include first edit
-  timing, generated and thought tokens, reasoning share and tool requests
-  where existing evidence permits, including interrupted attempts.
+- Report performance at assignment review and consolidate by item at
+  session end. Show first edit timing, token counts, reasoning share and
+  tool requests where supported, including interrupted attempts. Identify
+  matched totals for partial shares. Skip routine updates on host yields.
 - Add optional `--reasoning-effort` with ordered operator approvals tied
   to an explicit project model. Doctor checks prerequisites. Progress
   and reports show requested effort. Environment delivery is temporary.

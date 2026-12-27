@@ -1,20 +1,18 @@
 # Waiting in Codex Code Mode
 
-Wait on one foreground worker at a time. Keep its execution session and
-batch directory so STOP reaches the right worker. Use the longest practical
-interruptible blocking wait the host supports. Continue the same session
-after a yield. Where supported, handle routine yields and phase events in
-the host without returning to the model. Avoid short polling loops, log
-replays and extra checks just to report time.
+Wait on one foreground worker at a time. Use the longest practical
+interruptible blocking wait. Keep the execution session, batch directory
+for STOP and requested effort across host yields. Continue the same
+session without launching another worker.
+Where supported, let the host absorb routine yields and phase events without
+returning to the model. Host limits may force a return. A yield alone calls
+for neither a chat update nor a status check.
 
-Wake the host on a `permission` event, a blocker, STOP or a decision that
-needs review. Forward access issues immediately. Keep routine phase events private.
-Across yields, retain the current attempt's requested effort. Include
-`Effort VALUE` after the item in every [live update](../SKILL.md#report-useful-progress)
-when recorded, including while waiting. Use existing evidence only.
-Never wake the model solely for a routine update. Handle
-warnings promptly and surface issues that need action. Host limits can
-affect timing. A runner cannot reopen a closed conversation.
+Return promptly for warnings, decisions, STOP or user questions. Relay
+permission issues and blockers immediately. Include recorded effort in
+[live updates](../SKILL.md#report-useful-progress) even while waiting.
+Never shorten waits, poll, replay logs or wake the model for updates or
+metrics. A runner cannot reopen a closed conversation.
 
 ## Schedule the next assignment
 

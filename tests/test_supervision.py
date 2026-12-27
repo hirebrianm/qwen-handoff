@@ -51,7 +51,8 @@ class SupervisionTest(unittest.TestCase):
             spawn.return_value.poll.return_value = 0
             with self.assertRaisesRegex(run.Stop, reason):
                 self.batch.supervise(["synthetic"], "qwen", self.folder / "log", inference=True)
-        return [(e["event"], e["elapsed_s"]) for e in map(json.loads, output.getvalue().splitlines())]
+        events = map(json.loads, output.getvalue().splitlines())
+        return [(e["event"], e.get("elapsed_s")) for e in events]
 
     def test_expiry_before_retry_and_stop_precedence(self):
         self.batch.deadline = self.batch.start + 20
@@ -116,6 +117,15 @@ class SupervisionTest(unittest.TestCase):
             self.assertEqual(record["checks_passed"], completed)
             self.assertEqual(record["checks_started"], completed)
             self.assertNotIn("check_exit", record)
+
+    def test_private_status_refreshes_do_not_repeat_item_progress(self):
+        self.batch.state.update(item=2, attempt=1, requested_reasoning_effort="low")
+        self.batch.deadline = self.batch.start + 960
+        ticks = [(t, True) for t in (120, 240, 600, 900, 960)]
+        self.assertEqual(self.timeline(ticks, "deadline"), [("progress", None)])
+        status = json.loads((self.folder / "status.json").read_text())
+        self.assertEqual(status["elapsed_s"], 900)
+        self.assertIn("requested effort low", status["progress_line"])
 
     def test_quiet_then_idle(self):
         self.assertEqual(

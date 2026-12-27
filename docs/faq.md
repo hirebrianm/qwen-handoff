@@ -54,28 +54,43 @@ semantic correctness or substitute for backups.
 
 ## Cost and speed
 
-**When do I get a report?** Codex sends an [engineering report](../skill/SKILL.md#finish-the-session)
-automatically at session end, including early stops while the host can
-respond. Here is a complete illustrative report with one allowance window.
+**When do I get a report?** Codex announces new items, explains material
+changes and reports [assignment outcomes](../skill/SKILL.md#report-assignment-outcomes).
+For example, the first item in a session might start and finish like this.
+
+```text
+11:54 PM UTC · Item 1 · Effort low · 0 accepted
+Fix pagination on the final page.
+
+11:58 PM UTC · Item 1 · Effort low · ACCEPTED
+Qwen 03:20 · First edit 00:45 · 1,200 generated · 25.0% reasoning
+14 tool requests · 1 QA run · First pass
+```
+
+The last item can close in the [session report](../skill/SKILL.md#finish-the-session).
+In this example item 2 required recovery. Its interrupted initial attempt
+reported 500 generated tokens without a thought count.
 
 ```markdown
 ## Example Project · Development complete
 
-**Elapsed 01:00:00 · Qwen 00:45:00 (75.0%) · First-pass acceptance 1/1 (100%)**\
-**Weekly 21% → 20% · Consumed 1 pp · 1 accepted · 1 commit · Clean**
+**Elapsed 00:12:00 · Qwen 00:10:00 (83.3%) · First-pass acceptance 1/2 (50%)**\
+**Weekly 21% → 20% · Consumed 1 pp · 2 accepted · 1 commit · Clean**
 
-March 3, 2026, 11:30 PM – March 4, 2026, 12:30 AM UTC
+March 3, 2026, 11:54 PM – March 4, 2026, 12:06 AM UTC
 
-Fixed pagination so the final page includes its last record.
-Qwen reported passing project QA. Independent review confirmed the
-boundary test failed before the fix and passed afterward.
+Fixed final-page pagination and duplicate results after reconnect.
+Item 2 stopped before editing and needed recovery. Qwen reported both
+QA runs passed. Independent review reproduced both failures before the
+fixes and confirmed both regression tests now pass.
 
 | Item | Effort | Execution | First edit | Generated | Reasoning | Result |
 | --- | --- | ---: | ---: | ---: | ---: | --- |
-| 1 | low | 45:00 | 02:10 | 12,000 | 25.0% | Accepted |
+| 1 | low | 03:20 | 00:45 | 1,200 | 25.0% | Accepted |
+| 2 | high | 06:40 | Recovery 00:33 | 2,000 | Partial 900/1,500 (60.0%) | Accepted |
 
-Outside Qwen 15:00 · 0 corrections (00:00, 0.0%) · 0 recoveries\
-1 developer QA run (Qwen report) · 3,000 thought tokens · 24 tool requests
+Outside Qwen 02:00 · 0 corrections (00:00, 0.0%) · 1 recovery · 39 tool requests\
+3,200 generated · Partial reasoning 1,200 thoughts / 2,700 matched generated (44.4%)
 
 `fix/pagination` at `abc1234` · No outstanding work.
 
@@ -84,8 +99,9 @@ Weekly reset March 6, 2026 at 9 AM UTC. Concurrent account activity may contribu
 
 **Where do the numbers come from?** Effort is the request. Reasoning
 is the reported thought share of generated output, which already includes
-those tokens. Combine counts before calculating percentages. Neither the
-request nor the percentage proves how a provider applied an effort setting.
+those tokens. The example combines 300 and 900 thoughts over 1,200 and
+1,500 matched generated tokens. If the matched denominator is unknown,
+the percentage is unavailable. Neither measure proves provider behavior.
 First edit measures from the first inference request to the first successful
 repository change for that attempt. `None` requires evidence of no edit.
 A tool request alone cannot show whether an edit or QA ran.
