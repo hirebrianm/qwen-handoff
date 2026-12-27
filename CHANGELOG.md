@@ -2,8 +2,8 @@
 
 ## Unreleased
 
-- Align live updates by lifecycle, time, item, requested effort and accepted
-  count, with the full branch last. Skip routine updates on host yields.
+- Align live updates by lifecycle, time, item, requested effort and
+  `done` count, with the full branch last. Skip routine updates on host yields.
   Include available metrics at item completion and consolidate at session end.
   Show matched totals for partial reasoning shares and normalize rounded durations.
 - Add optional `--reasoning-effort` with ordered operator approvals tied
