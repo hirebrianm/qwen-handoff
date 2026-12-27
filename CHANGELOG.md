@@ -2,9 +2,9 @@
 
 ## Unreleased
 
-- Show lifecycle, branch, item, requested effort and accepted count in
-  live updates. Skip routine updates on host yields. Include available
-  performance metrics at item completion and consolidate at session end.
+- Align live updates by lifecycle, time, item, requested effort and accepted
+  count, with the full branch last. Skip routine updates on host yields.
+  Include available metrics at item completion and consolidate at session end.
   Show matched totals for partial reasoning shares and normalize rounded durations.
 - Add optional `--reasoning-effort` with ordered operator approvals tied
   to an explicit project model. Doctor checks prerequisites. Progress

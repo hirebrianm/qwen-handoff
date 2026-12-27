@@ -64,29 +64,38 @@ between routine messages. Never schedule a wakeup or delay supervision,
 intervention or acceptance for spacing. Use [interruptible waits](references/codex-waiting.md).
 During intermediate updates, give measurements only when they explain a decision or stall.
 
-Use this Markdown layout for every live assignment update, including waits,
-resumptions and [outcomes](#report-assignment-outcomes). Keep the header alone,
-then a blank line and one or two short sentences.
+For every live update, including waits and [outcomes](#report-assignment-outcomes),
+use one icon and separate inline code spans as shown. Leave a blank line
+before commentary. Prefer one short sentence.
 
-🟢 **STARTING** · 6:41 PM CST · `fix/pagination` · Item 1 · Effort low · 0 accepted
+🟢 `STARTING    ·` `06:41 PM CST` · `Item  1` · `Effort low  ` · ` 0 accepted` · `fix/pagination`
 
 Include the final record on each page.
 
-🟡 **CORRECTING** · 6:46 PM CST · `fix/pagination` · Item 1 · Effort low · 0 accepted
+🟡 `CORRECTING  ·` `06:46 PM CST` · `Item  1` · `Effort low  ` · ` 0 accepted` · `fix/pagination`
 
 Independent review found that the regression fixture skipped the last page.
 
-🟡 **RECOVERING** · 6:50 PM CST · `fix/pagination` · Item 1 · Effort low · 0 accepted
+🟠 `RECOVERING  ·` `06:50 PM CST` · `Item  1` · `Effort low  ` · ` 0 accepted` · `fix/pagination`
 
-The corrected test passed. Recovering the missing structured handoff.
+The corrected test passed, but the structured handoff is missing.
 
-Always show the marker and bold state, local time and zone, verified branch
-in code (or detached identity), logical item and current session count of
-independently accepted items. Use 🟡 **PROGRESS** for other developments.
-Show `Effort VALUE` immediately after the item for every recorded request.
-Use the exact `--reasoning-effort` at launch, then that attempt's
-`requested_reasoning_effort` or `requested effort` in `progress_line`.
-Omit the segment otherwise. Never infer effort or provider application.
+Use 🟢 `RESUMED` for authorized resumptions and 🟡 `PROGRESS` for other
+developments. Align fields across the session using nonbreaking spaces
+(U+00A0) for padding. Expand widths as needed. Never truncate.
+
+- Left-align the uppercase state to at least 11 characters, then append
+  a nonbreaking space and `·` inside that span. Use zero-padded local
+  12-hour time with AM/PM and zone.
+- Right-align both numbers to at least two characters each. Count only
+  items independently accepted this session.
+- After the item, left-align the requested effort value to the longest
+  authorized identifier in the applicable profile (five characters here).
+  Use the exact `--reasoning-effort` at launch, then `requested_reasoning_effort`
+  or `requested effort` in `progress_line`. Omit the field and its separator
+  without a recorded request. Never infer effort or provider application.
+- After the accepted count, end with the full verified branch name
+  (or detached identity) in its own unpadded span. Allow natural wrapping.
 
 Follow the operator's notification preferences. Audio is off by default.
 Assume no platform, device, command, sound or schedule. Quiet hours suppress
@@ -317,8 +326,8 @@ continuing. When item and session end together, put the outcome and metrics
 once after the [final opening](#finish-the-session). Alerts and cleanup take
 priority. Never wait for optional data or request extra allowance readings.
 
-Use ✅ **ACCEPTED** only after independent review. Otherwise use
-⛔ **BLOCKED**, ❌ **FAILED**, ⚠️ **INTERRUPTED** or 🛑 **STOPPED** as applicable
+Use ✅ `ACCEPTED` only after independent review. Otherwise use
+⛔ `BLOCKED`, ❌ `FAILED`, ⚠️ `INTERRUPTED` or 🛑 `STOPPED` as applicable
 and explain what remains. Keep the accepted count current even after reopening.
 
 Below the commentary give execution, first edit, generated tokens, reasoning
@@ -326,7 +335,7 @@ share, tool requests and developer QA runs. Use compact lines for one attempt.
 Mark “First pass” only when earned. For multiple attempts use a table, adding
 Effort when requests differ, then totals including corrections and recoveries.
 
-✅ **ACCEPTED** · 6:51 PM CST · `fix/pagination` · Item 1 · Effort low · 1 accepted
+✅ `ACCEPTED    ·` `06:51 PM CST` · `Item  1` · `Effort low  ` · ` 1 accepted` · `fix/pagination`
 
 Verified the last-page fix and recovered the handoff. Release checks remain.
 
