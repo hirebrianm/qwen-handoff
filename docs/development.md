@@ -29,6 +29,11 @@ Use `make fmt` deliberately on this project's Python files and review
 the diff. Formatting in consumer projects follows their own conventions.
 Use `make test-gates` to exercise injected failures in disposable copies.
 
+When changing a limit or stop condition, apply the
+[design guidance](architecture.md#evaluate-a-proposed-change). Exercise both
+the failure and legitimate work near the boundary. Keep expensive scale
+measurements separate from routine regressions.
+
 ## Branch management
 
 Qwen Handoff integrates changes on `main`. Give each development branch a

@@ -57,6 +57,24 @@ can change discovery. Check that it includes `AGENTS.md` if instructions
 are missing. Keep the guide outside the installed payload. Consumer
 projects choose their own conventions.
 
+### Supervise with minimal interference
+
+Help the supervisor delegate, preserve knowledge, observe results and recover
+efficiently. Reuse existing authority, project conventions and applicable
+evidence. Avoid routine approvals, per-project exceptions and repeated discovery.
+Keep ordinary work lightweight and scale preparation and review to demonstrated risk.
+
+Prefer an observation when the supervisor can decide safely. A large workload
+or unusual event alone establishes no danger. Treat engineering failures as
+opportunities for in-scope correction. Stop promptly where continuing could
+violate authority, lose work, compromise process ownership or invalidate required
+evidence. Preserve recoverable work and distinguish a known failure from a gap.
+
+Keep permission, process completion, observed behavior, verification and independent
+acceptance separate. Report material uncertainty without routine noise.
+Absent explicit constraints, consumption and utilization inform judgment without
+setting targets or stop conditions.
+
 ### Give each decision one owner
 
 Codex owns architecture, authorized assignments, independent review and
@@ -149,6 +167,12 @@ refusal handling ahead of diagnostics. Use the foreground stream for progress,
 tool boundaries and structured results. Scanning private transcripts or
 running a separate monitor would add cost and expose sensitive data.
 
+Size alone is a poor proxy for resource pressure. Stream Git names and file
+content. Keep path metadata and fingerprints for complete comparisons.
+Use the shared deadline and stop on incomplete reads, unsafe traversal or
+resource failure. Bound diagnostic storage separately from successful execution.
+See [operational limits](safeguards.md#native-access-and-validation).
+
 An interrupt during launch or termination must leave the lock in place until
 bounded group signaling and reaping finish. Otherwise a surviving
 descendant could write during the next assignment.
@@ -182,13 +206,18 @@ remain independent of retry policy. See [safeguards](safeguards.md).
 
 ### Evaluate a proposed change
 
-Every runtime mechanism has a maintenance cost. Identify a demonstrated
-failure or concrete user need. Unsupported scenarios alone do not justify
-complexity. Consider deletion, simplification, native capabilities,
-configuration and clearer prompts before adding runtime work. For a new
-mechanism, document who owns the decision, which observation supports
-it, what happens when that observation is missing and the ongoing cost
-across supported platforms.
+Require a demonstrated need for runtime complexity. Document who owns
+each new decision, the evidence supporting it and what happens when that
+evidence is missing. Consider simplifying existing behavior first.
+
+For a proposed mandatory restriction identify the concrete harm and evidence
+that intervention is necessary. Compare existing protections, removal,
+simpler native behavior and supervisor review. Choose the least disruptive
+adequate response. Justify any threshold against realistic workloads.
+Consider portability, large checkouts, unattended work, visible consequences,
+recovery, configuration and ongoing maintenance. Apply this judgment in
+ordinary design and review without a separate approval step.
+
 Exercise a failing case and a successful control. Retain the original
 failure case when replacing a safeguard. Reviewers must challenge
 duplication, unnecessary restrictions and assumptions about native

@@ -19,6 +19,10 @@ Elapsed time can prompt a check at an existing decision point. Start with
 the warning or last useful event. Consult private `status.json` only if it
 adds evidence. A health assessment alone needs no chat update.
 
+- A large checkout can spend time listing paths and hashing before launch
+  or review. Reuse prior observations when applicable. Let the scan finish
+  within its limits. An incomplete scan needs reconciliation before relying
+  on it. Avoid exclusions or new per-project requirements to force a pass.
 - A process can exist while hung. Ongoing inference can produce a stream
   without converging. Use phase, `idle_s`, `elapsed_s` and per-attempt
   `tool_requests` as context. Counts cannot show what was learned,
@@ -29,8 +33,9 @@ adds evidence. A health assessment alone needs no chat update.
   any edit. Protect active editing, QA and structured completion from premature
   interruption. Time, throughput, tokens, request counts or lack of edits
   alone never justify a discretionary stop.
-- Intervene promptly on unsafe activity, confirmed hangs or failures,
-  material drift or demonstrated repetition without progress. For example,
+- Intervene promptly on unsafe activity, confirmed operational failure,
+  hangs, material drift or demonstrated repetition without progress.
+  Leave ordinary in-scope test failures to the developer. For example,
   distinguish testing a new hypothesis from repeating a disproved approach.
   Apply [stop and review safeguards](../SKILL.md#review-or-correct) before
   redirecting work. Never infer native retry state. STOP, cancellation,

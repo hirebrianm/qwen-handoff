@@ -58,8 +58,9 @@ formatter on the intended files and verify the bytes. Remove only your temporary
 VERIFY = """Wait for edits to finish. Run any required developer checks in the foreground and read the results.
 Fix in-scope failures and repeat verification after your last change. Quick checks cannot
 replace full QA. Report what ran. Never exceed assignment scope to obtain a pass.
-If required checks are skipped, unavailable, cancelled or still failing after two fixes,
-preserve the work and report blocked.
+Continue while fixes make concrete progress within authorization and time. If required
+checks are skipped, unavailable, cancelled or still failing without a viable next step,
+preserve the work and report blocked. Do not repeat an ineffective approach.
 """
 
 
@@ -336,14 +337,31 @@ class Batch:
         self.state.pop("changed_count", None)
         self.state["audit_incomplete"] = True
 
-    def audit(self):
+    def audit(self, checkpoint=None, *, stopping=False):
         if not hasattr(self.args, "checkout"):
             return None
         self.invalidate_audit()
-        bound, revision = checkout.observe(Path.cwd(), deadline=self.deadline)
-        if bound != self.args.checkout or revision != self.baseline:
+        # Preserve a best-effort observation on cancellation without making
+        # STOP wait for an entire large checkout or starting new work.
+        deadline = min(self.deadline, time.monotonic() + GRACE_S) if stopping else self.deadline
+
+        def check():
+            if checkpoint is not None:
+                checkpoint()
+            self.remaining()
+
+        root = Path.cwd()
+        if checkout.observe(root, deadline=deadline) != (self.args.checkout, self.baseline):
             raise Stop("Git HEAD or branch changed during batch")
-        current = workspace.snapshot(Path.cwd(), self.args.rules["inputs"], deadline=self.deadline)
+        current = workspace.snapshot(
+            root,
+            self.args.rules["inputs"],
+            deadline=deadline,
+            idle=self.args.idle,
+            cancel=None if stopping else check,
+        )
+        if checkout.observe(root, deadline=deadline) != (self.args.checkout, self.baseline):
+            raise Stop("Git HEAD or branch changed during batch")
         changed = workspace.changes(self.args.initial, current)
         self.state.pop("audit_incomplete")
         self.state.update(changed_count=len(changed), changed_paths=changed[:100])
@@ -530,8 +548,13 @@ class Batch:
         if signal.getsignal(signal.SIGCHLD) == signal.SIG_IGN:
             raise Stop("SIGCHLD is ignored. Start the supervisor with default child handling")
         before = self.audit()
+        if inference:
+            # Only supervisor checks compare their own before/after maps.
+            before = None
         self.progress = time.monotonic()
-        check_limit = float("inf") if inference else self.progress + self.args.check_timeout
+        check_limit = float("inf")
+        if not inference and self.args.check_timeout < self.deadline - self.progress:
+            check_limit = self.progress + self.args.check_timeout
         if self.progress >= self.deadline:
             raise Stop("batch deadline")
         self.publish(phase=phase)
@@ -541,6 +564,8 @@ class Batch:
         result, buf, self.result_defect = None, b"", False
         drain_until = None
         initialized = False
+        truncated = False
+        tail = b""
         with selectors.DefaultSelector() as watch, log.open("ab") as out, _interrupts() as checkpoint:
             self.remaining()
             env = (
@@ -548,7 +573,14 @@ class Batch:
                 if inference
                 else validation.environment(runtime.worker_environment(self.folder))
             )
-            self.remaining()
+            seconds = int(self.remaining())
+            if inference and prompt is not None:
+                if seconds < 1:
+                    raise Stop("batch deadline too close to launch")
+                # Charge the pre-launch audit before forwarding an explicit limit.
+                if self.args.limit is not None:
+                    cmd.extend(["--max-wall-time", str(seconds)])
+                cmd.extend(["-p", "Perform the assignment supplied on stdin."])
             finished = False
             checkpoint()
             try:
@@ -618,14 +650,25 @@ class Batch:
                         data = os.read(key.fd, 65536)
                         if not data:
                             watch.unregister(key.fd)
+                            if truncated:
+                                out.write(tail)
                             if not buf:
                                 continue
                             data = b"\n"
                         if not inference:
-                            if out.tell() + len(data) > validation.OUTPUT_LIMIT:
-                                raise Stop("independent validation output limit")
-                            out.write(data)
-                            out.flush()
+                            # Keep a bounded log and the final diagnostic without
+                            # interrupting a verbose check or inferring its result.
+                            tail = (tail + data)[-3000:]
+                            if not truncated:
+                                space = validation.OUTPUT_LIMIT - out.tell()
+                                out.write(data[:space])
+                                if len(data) > space:
+                                    truncated = True
+                                    self.state.setdefault("truncated_logs", []).append(log.name)
+                                    marker = b"\n... truncated ...\n"
+                                    out.truncate(validation.OUTPUT_LIMIT - len(marker) - len(tail))
+                                    out.write(marker)
+                                out.flush()
                             self.progress = time.monotonic()
                             continue
                         *lines, buf = (buf + data).split(b"\n")
@@ -697,7 +740,7 @@ class Batch:
                 # One observation after cleanup feeds both pass and final records.
                 stopped = (self.folder / "STOP").exists()
                 try:
-                    after = self.audit()
+                    after = self.audit(checkpoint, stopping=stopped or interrupted)
                 except (Stop, ValueError, OSError, sp.SubprocessError, KeyboardInterrupt):
                     if finished and not stopped and not interrupted:
                         raise
@@ -705,7 +748,7 @@ class Batch:
                     raise Stop("stop requested")
                 if interrupted:
                     raise KeyboardInterrupt
-        if before is not None and not inference and before != after:
+        if before is not None and before != after:
             raise Stop("independent validation changed development files, preserve and review")
         if after is None and identity(self.deadline) != self.baseline:
             raise Stop("Git HEAD or branch changed during batch")
@@ -781,13 +824,6 @@ class Batch:
             "--json-schema",
             json.dumps(SCHEMA),
         ]
-        seconds = int(self.remaining())
-        if seconds < 1:
-            raise Stop("batch deadline too close to launch")
-        # An implicit supervisor deadline must leave the client's configured budget intact.
-        if self.args.limit is not None:
-            cmd.extend(["--max-wall-time", str(seconds)])
-        cmd.extend(["-p", "Perform the assignment supplied on stdin."])
         started = time.monotonic()
         try:
             with file.open("rb") as prompt:
@@ -1041,10 +1077,15 @@ def main():
         "--check-timeout",
         type=int,
         default=120,
-        help="per supervisor check in seconds (1-3600), excludes Qwen tools",
+        help="positive seconds per supervisor check within the batch deadline, excludes Qwen tools",
     )
     parser.add_argument("--warn", type=int, default=600, help="quiet warning in seconds")
-    parser.add_argument("--idle", type=int, default=1200, help="quiet stop in seconds")
+    parser.add_argument(
+        "--idle",
+        type=int,
+        default=workspace.DEFAULT_IDLE,
+        help="quiet stop in seconds, including Git listing silence",
+    )
     parser.add_argument(
         "--limit",
         type=int,
@@ -1102,8 +1143,8 @@ def main():
 def launch(parser, args, assignments, root, profile):
     if issue := runtime.platform_issue():
         parser.error(issue)
-    if not 1 <= args.check_timeout <= 3600:
-        parser.error("check timeout must be 1 to 3600 seconds")
+    if args.check_timeout <= 0:
+        parser.error("check timeout must be positive")
     if any(not shlex.split(c) for c in args.check + args.final_check):
         parser.error("empty check")
     if not all(assignments):
@@ -1133,7 +1174,7 @@ def launch(parser, args, assignments, root, profile):
     args.final_check = list(map(shlex.join, commands[n:]))
     if any(Path(cmd[0]).name in ("make", "gmake") for cmd in commands):
         args.protect.extend(workspace.make_inputs(root, deadline=args.deadline))
-    args.initial = workspace.snapshot(root, args.protect, deadline=args.deadline)
+    args.initial = workspace.snapshot(root, args.protect, deadline=args.deadline, idle=args.idle)
     args.rules = workspace.policy(args.initial, args.protect)
     if args.inspect_first:
         if commands or args.next:

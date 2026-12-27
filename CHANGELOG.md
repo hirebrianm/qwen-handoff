@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Stream workspace listings and fingerprints within the batch deadline
+  without per-checkout size tuning. Account for audits before native launch.
+- Bound supervisor logs and flag truncation while preserving check results.
+  Allow explicit check timeouts beyond one hour within the batch. Guide
+  in-scope fixes by progress and preserve independent acceptance.
 - Combine item and `done` count, then show bare requested effort and the
   full branch. Skip routine updates on host yields. Report metrics at item
   completion and consolidate items at session end. Use four columns for

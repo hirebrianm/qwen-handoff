@@ -15,15 +15,19 @@ Qwen Code implements, formats, tests and fixes changes. The project owns
 its checks. Workers may use Git for read-only inspection within scope and
 native permissions. Only explicitly authorized operators may change Git
 state or publish.
-Use existing authorization throughout its scope. Setup alone does not authorize
-inference, publishing, changing client permissions or resuming stopped work.
+Reuse existing authority, configuration and applicable evidence. Ask only for
+missing decisions or permissions. Setup alone does not authorize inference,
+publishing, changing client permissions or resuming stopped work.
+Prefer observation and proportionate review. Separate authorization, process
+exit, observed changes, verification and acceptance. A large workload or an
+ordinary test failure alone warrants no safety stop.
 
 ## Readiness on request
 
 Installation does not authorize personal audits or project inspection.
-Use only authorized nonsecret evidence. Ask before inspecting personal
-settings or wrappers. Avoid credentials, environment files, memories and
-session history. Never automatically change native configuration.
+Use only authorized nonsecret evidence. Obtain any missing authority for
+personal settings or wrapper inspection. Avoid credentials, environment
+files, memories and session history. Never automatically change native configuration.
 
 For read-only assessment, skip inference, client launches and project
 execution. Keep these checks separate.
@@ -109,6 +113,10 @@ Only new authorized scope starts a new item.
 
 ## Codex allowance reporting
 
+Honor explicit resource constraints. Otherwise use measurements to inform
+judgment without quotas, utilization targets or allowance-based stops.
+Elapsed worker time cannot establish Codex consumption.
+
 At startup and completion only, use the host's supported usage capability
 (such as `get_usage_limits` when exposed) once per boundary. Keep window
 labels, readings, precision and reset details. Never poll, inspect credentials,
@@ -141,7 +149,8 @@ a missed reading from an unavailable host capability.
    checkout with the project path. Review project instructions, build targets,
    validation commands and effects. Propose a private profile only if useful.
    Preserve existing settings. Use the selected profile's exact identity.
-3. Run `scripts/doctor.py --profile NAME` in the checkout, or use
+3. At setup or after material changes, run `scripts/doctor.py --profile NAME`
+   in the checkout, or use
    `--model ID` with the intended `--launcher PATH` for standalone work. Doctor
    checks executable resolution and a supplied ID. Review authorized
    global and project guidance for conflicts. Confirm the intended
@@ -314,7 +323,8 @@ Qwen Code owns internal retries. Never stop based on inferred retry state.
   retry a refusal or suggest a bypass. Verify cleanup and wait for the
   operator to resolve the issue before resuming.
 - On `attention` or missing completion, verify exit and cleanup, preserve
-  edits and inspect the exact failure. Never infer success from QA alone.
+  edits and inspect the exact failure. Reconcile `audit_incomplete` against
+  the checkout. Never infer success from QA alone.
 - On `review`, independently assess the whole delivery against the original
   acceptance criteria before requesting corrections. Check behavior, the
   full diff including new files, warnings, scope, maintainability and actual
@@ -324,7 +334,8 @@ Qwen Code owns internal retries. Never stop based on inferred retry state.
   file or test quotas. Passing QA alone cannot establish correctness.
   Treat the summary as Qwen's claim. In `qa_evidence`, `checks_only` covers
   only supervisor exits and `none` means no supervisor checks. Neither
-  verifies what Qwen ran. Avoid log replays and routine QA or build reruns.
+  verifies what Qwen ran. Check `truncated_logs` for gaps in required evidence.
+  Avoid log replays and routine QA or build reruns.
 - Keep all project requirements and operator-requested checks. Choose
   approved optional checks that add evidence for a specific risk, coverage
   gap or acceptance decision. Before extended validation, weigh remaining
@@ -347,7 +358,7 @@ Qwen Code owns internal retries. Never stop based on inferred retry state.
   and duplicated state or scaffolding. Improve the approach before another
   launch or surface the decision. Never use an arbitrary retry threshold.
 - Group related fixes and tests under `--kind correction` for unmet requirements.
-  Use one narrower `--kind recovery --repairs 0` for interrupted work or missing
+  Use focused `--kind recovery --repairs 0` for interrupted work or missing
   handoff. Preserve item, unit and history. Change effort only with authority.
 - For each separate authorized follow-up, give a focused **replacement brief**.
   Carry forward retained work, applicable requirements, exclusions, safeguards,

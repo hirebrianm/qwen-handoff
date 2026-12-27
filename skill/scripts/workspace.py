@@ -4,31 +4,31 @@ import hashlib
 import json
 import os
 import re
+import selectors
 import stat
 import subprocess as sp
-import tempfile
 import time
 import unicodedata
 from pathlib import Path
 
 import checkout
 
-MAX_ENTRIES = 50000
-MAX_TOTAL_BYTES = 256 * 1024 * 1024
-MAX_SECONDS = 15.0
+# Literal include expansion can fan out independently of checkout size.
+MAKE_MAX_ENTRIES = 50000
+MAKE_MAX_BYTES = 256 * 1024 * 1024
+MAKE_MAX_SECONDS = 15.0
+DEFAULT_IDLE = 1200
 
 
 def make_inputs(root, *, deadline=float("inf")):
     """Track Make entry points and literal includes. Leave Make syntax to Make."""
     todo = ["Makefile", "GNUmakefile", "makefile"]
     seen: set[str] = set()
-    deadline = min(deadline, time.monotonic() + MAX_SECONDS)
+    deadline = min(deadline, time.monotonic() + MAKE_MAX_SECONDS)
     total = entries = 0
     while todo:
         checkout.remaining(deadline)
         entries += 1
-        if entries > MAX_ENTRIES:
-            raise ValueError("Make discovery exceeded entry budget")
         name = todo.pop()
         _check_input(name)
         if name in seen:
@@ -42,18 +42,20 @@ def make_inputs(root, *, deadline=float("inf")):
                 raise ValueError("Make input must be a regular file")
             data = stream.read(2**20 + 1)
         total += len(data)
-        if total > MAX_TOTAL_BYTES or len(data) > 2**20:
+        if total > MAKE_MAX_BYTES or len(data) > 2**20:
             raise ValueError("Make discovery exceeded byte budget")
         for line in data.decode(errors="replace").splitlines():
             checkout.remaining(deadline)
             if match := re.match(r"^ *(?:-?include|sinclude)\s+(.+)", line):
-                todo.extend(
-                    str(Path(entry))
-                    for entry in match[1].partition("#")[0].split()
-                    if re.fullmatch(r"(?:\./)?[\w./+-]+", entry)
-                    and not entry.startswith("/")
-                    and ".." not in Path(entry).parts
-                )
+                for entry in match[1].partition("#")[0].split():
+                    if (
+                        not entry.startswith("/")
+                        and re.fullmatch(r"(?:\./)?[\w./+-]+", entry)
+                        and ".." not in Path(entry).parts
+                    ):
+                        if entries + len(todo) >= MAKE_MAX_ENTRIES:
+                            raise ValueError("Make discovery exceeded entry budget")
+                        todo.append(str(Path(entry)))
     return sorted(seen)
 
 
@@ -69,7 +71,10 @@ def digest(state):
 
 def changes(before, after):
     """Sorted relative paths added, deleted or altered between snapshots."""
-    return sorted(path for path in set(before) | set(after) if before.get(path) != after.get(path))
+    changed = [name for name, value in before.items() if after.get(name) != value]
+    changed.extend(name for name in after if name not in before)
+    changed.sort()
+    return changed
 
 
 def _key(name):
@@ -79,11 +84,25 @@ def _key(name):
 def protected(state, extra=()):
     """Compare the approved plan inputs at review boundaries."""
     exact = {_key(name) for name in extra}
+    if not exact:
+        return {}
     return {name: value for name, value in state.items() if _key(name) in exact}
 
 
-def _selection(root, inputs, deadline):
-    """List tracked and new development files, plus exact inputs even when ignored."""
+def _include(names, name):
+    # Include ancestors so ignored trees can be pruned without losing declared inputs.
+    while name and name not in names:
+        names.add(name)
+        name = name.rpartition("/")[0]
+
+
+def _selection(root, inputs, remaining, idle):
+    """Stream Git paths, bounding silence and sharing the batch deadline."""
+    selected: set[str] = set()
+    required: set[str] = set()
+    for name in inputs:
+        _include(required, _key(_check_input(name)))
+    selected.update(required)
     cmd = [
         checkout.trusted_git(root),
         "--no-optional-locks",
@@ -97,54 +116,67 @@ def _selection(root, inputs, deadline):
         "--others",
         "--exclude-standard",
     ]
-    with tempfile.TemporaryFile() as stream:
+    remaining()
+    with (
+        selectors.DefaultSelector() as watch,
+        sp.Popen(  # noqa: S603 - fixed Git query
+            cmd, cwd=root, env=checkout.git_environment(), stdout=sp.PIPE, stderr=sp.DEVNULL
+        ) as proc,
+    ):
         try:
-            result = sp.run(  # noqa: S603 - fixed Git query
-                cmd,
-                cwd=root,
-                env=checkout.git_environment(),
-                stdout=stream,
-                stderr=sp.DEVNULL,
-                timeout=min(checkout.TIMEOUT, checkout.remaining(deadline)),
-                check=False,
-            )
+            if proc.stdout is None:
+                raise ValueError("Git workspace listing pipe unavailable")
+            watch.register(proc.stdout, selectors.EVENT_READ)
+            pending = b""
+            until = time.monotonic() + idle
+            while True:
+                wait = min(remaining(), until - time.monotonic())
+                if wait <= 0:
+                    raise ValueError("Git workspace listing timed out")
+                if not watch.select(min(wait, 1)):
+                    continue
+                chunk = os.read(proc.stdout.fileno(), 65536)
+                if not chunk:
+                    break
+                *paths, pending = (pending + chunk).split(b"\0")
+                for path in paths:
+                    if not path:
+                        raise ValueError("Git workspace listing failed on an empty path")
+                    _include(selected, _key(os.fsdecode(path.rstrip(b"/"))))
+                until = time.monotonic() + idle
+            if proc.wait(timeout=min(checkout.TIMEOUT, remaining())) or pending:
+                raise ValueError("Git workspace listing failed or incomplete")
         except sp.TimeoutExpired:
             raise ValueError("Git workspace listing timed out") from None
-        if result.returncode:
-            raise ValueError("Git workspace listing failed")
-        if stream.tell() > MAX_ENTRIES * 4096:
-            raise ValueError("workspace listing exceeds path budget")
-        stream.seek(0)
-        paths = stream.read()
-    if paths.count(b"\0") > MAX_ENTRIES:
-        raise ValueError(f"snapshot exceeded {MAX_ENTRIES} entries")
-    selected = {_key(os.fsdecode(name.rstrip(b"/"))) for name in paths.split(b"\0") if name}
-    required = {_key(_check_input(name)) for name in inputs}
-    # Include ancestors so ignored trees can be pruned without losing declared inputs.
-    for names in (selected, required):
-        for name in list(names):
-            while "/" in name:
-                name = name.rpartition("/")[0]
-                if name in names:
-                    break
-                names.add(name)
-    return selected | required, required
+        finally:
+            if proc.returncode is None:
+                proc.kill()
+    return selected, required
 
 
 def _walk_error(error):
     raise error
 
 
+def _identity(info):
+    return info.st_dev, info.st_ino, info.st_mode
+
+
 def _stamp(info):
-    return (info.st_dev, info.st_ino, info.st_size, info.st_mode, info.st_mtime_ns, info.st_ctime_ns)
+    return _identity(info), info.st_size, info.st_mtime_ns, info.st_ctime_ns
 
 
-def snapshot(root, inputs=(), *, deadline=float("inf")):
-    """Return ``{relative POSIX path: sha256 identifier}`` for a checkout.
+def snapshot(root, inputs=(), *, deadline=float("inf"), idle=DEFAULT_IDLE, cancel=None):
+    """Fingerprint selected files without following links or returning partial results."""
+    next_check = 0.0
 
-    Never follows symlinks and refuses special files; fails closed with
-    ValueError on errors, changing files or budget overruns.
-    """
+    def remaining():
+        nonlocal next_check
+        if cancel is not None and time.monotonic() >= next_check:
+            cancel()
+            next_check = time.monotonic() + 1
+        return checkout.remaining(deadline)
+
     top = os.fspath(root)
     try:
         root_info = os.lstat(top)
@@ -153,64 +185,69 @@ def snapshot(root, inputs=(), *, deadline=float("inf")):
     if stat.S_ISLNK(root_info.st_mode) or not stat.S_ISDIR(root_info.st_mode):
         raise ValueError(f"snapshot root must be a real directory: {top}")
     state = {}
-    total = 0
-    count = 0
-    deadline = min(deadline, time.monotonic() + MAX_SECONDS)
     flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
     try:
-        selected, required = _selection(top, inputs, deadline)
+        selected, required = _selection(top, inputs, remaining, idle)
+        pending_dirs = {".": _identity(root_info)}
         for dirpath, dirnames, filenames, fd in os.fwalk(
             top, topdown=True, follow_symlinks=False, onerror=_walk_error
         ):
-            if time.monotonic() > deadline:
-                raise ValueError(f"snapshot exceeded {MAX_SECONDS:g}s deadline")
+            remaining()
             base = os.path.relpath(dirpath, top).replace(os.sep, "/")
+            if pending_dirs.pop(base, None) != _identity(os.fstat(fd)):
+                raise ValueError(f"directory changed during snapshot: {base}")
             entries = dirnames + filenames
             dirnames.clear()
             for name in entries:
                 if name == ".git":
                     continue
-                if time.monotonic() > deadline:
-                    raise ValueError(f"snapshot exceeded {MAX_SECONDS:g}s deadline")
+                remaining()
                 rel = name if base == "." else f"{base}/{name}"
                 key = _key(rel)
                 if key not in selected:
                     continue
                 info = os.lstat(name, dir_fd=fd)
-                count += 1
-                if count > MAX_ENTRIES:
-                    raise ValueError(f"snapshot exceeded {MAX_ENTRIES} entries")
                 mode = info.st_mode & 0o7777
                 if stat.S_ISDIR(info.st_mode):
                     state[rel] = _ident("dir", mode, b"")
+                    pending_dirs[rel] = _identity(info)
                     dirnames.append(name)
                     continue
                 if stat.S_ISLNK(info.st_mode):
                     if key in required:
                         raise ValueError(f"linked validation input requires review: {rel}")
                     target = os.readlink(name, dir_fd=fd)
+                    if _stamp(os.lstat(name, dir_fd=fd)) != _stamp(info):
+                        raise ValueError(f"link changed during snapshot: {rel}")
                     state[rel] = _ident("symlink", mode, os.fsencode(target))
                     continue
                 if not stat.S_ISREG(info.st_mode):
                     raise ValueError(f"refusing special file: {rel}")
-                if total + info.st_size > MAX_TOTAL_BYTES:
-                    raise ValueError(f"snapshot exceeded {MAX_TOTAL_BYTES} bytes")
                 checksum = hashlib.sha256(f"file:{mode:o}\n".encode())
                 with os.fdopen(os.open(name, flags, dir_fd=fd), "rb") as handle:
                     if _stamp(os.fstat(handle.fileno())) != _stamp(info):
                         raise ValueError(f"file changed before snapshot: {rel}")
-                    while chunk := handle.read(65536):
-                        total += len(chunk)
-                        if total > MAX_TOTAL_BYTES:
-                            raise ValueError(f"snapshot exceeded {MAX_TOTAL_BYTES} bytes")
-                        if time.monotonic() > deadline:
-                            raise ValueError(f"snapshot exceeded {MAX_SECONDS:g}s deadline")
+                    # A growing file must never extend its own scan indefinitely.
+                    left = info.st_size
+                    while left:
+                        remaining()
+                        chunk = handle.read(min(left, 65536))
+                        if not chunk:
+                            raise ValueError(f"short read during snapshot: {rel}")
+                        left -= len(chunk)
                         checksum.update(chunk)
-                    if _stamp(os.lstat(name, dir_fd=fd)) != _stamp(info):
+                    if handle.read(1) or _stamp(os.lstat(name, dir_fd=fd)) != _stamp(info):
                         raise ValueError(f"file changed during snapshot: {rel}")
                 state[rel] = checksum.hexdigest()
+        # fwalk can skip a directory replaced by a symlink after lstat.
+        if pending_dirs:
+            raise ValueError("directory disappeared during snapshot")
     except OSError as exc:
         raise ValueError(f"snapshot failed: {exc}") from None
+    except MemoryError:
+        raise ValueError("insufficient memory for workspace snapshot") from None
+    if cancel is not None:
+        cancel()
     checkout.remaining(deadline)
     return state
 

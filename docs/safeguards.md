@@ -52,14 +52,14 @@ the native setting. Keep any stricter budget when choosing this value.
 With less than one second left the runner refuses to start a worker.
 No activity resets the deadline.
 
-Each brief uses a nonblocking open and must
-be a regular file within 1 MiB. Git queries have a ten-second cap reduced
-to remaining time. Make discovery and snapshots each have a 15-second
-scan limit bounded by the batch deadline. The runner rechecks before launching.
-Before batch creation no STOP path exists. Interrupt the foreground
-supervisor there. STOP is checked between operations and in the worker
-loop. Filesystem calls, metadata reads, process creation and cleanup can
-delay exit. Reserve time for cleanup and verify retained files.
+Each brief must be a regular file within 1 MiB. The runner uses a nonblocking
+open to avoid hanging on a pipe. Git identity queries have a ten-second cap
+reduced to remaining time. Reserve time for cleanup. Before batch creation interrupt the foreground
+supervisor directly. During a batch, scans check STOP between operations,
+including while waiting for Git and reading large files. After STOP or
+interruption, a final best-effort audit gets up to two seconds of remaining
+time after cleanup. Check `audit_incomplete` and reconcile retained edits.
+Filesystem calls, process creation and cleanup can delay exit.
 
 Assistant, user and result events reset both turn and activity clocks.
 Stream events `content_block_start`, `content_block_delta` and `message_stop`
@@ -105,14 +105,31 @@ Project changes are observed, never rolled back automatically. The snapshot
 covers tracked and nonignored content plus selected validation inputs.
 See [snapshot scope](validation.md#fast-feedback-and-write-boundaries) for
 global ignore files and the limits of Make discovery.
-The limits are 50,000 entries, 256 MiB and 15 seconds per scan.
+Each scan streams Git names and hashes regular files in 64 KiB chunks.
+Memory scales with paths and fingerprints. Scans reread selected content
+and share the batch deadline. No repository byte, entry or scan-time quota
+applies. A silent Git listing can hit `--idle`. After its pipe closes Git
+has up to ten seconds to exit, within the remaining budget. Listing errors,
+unsafe inputs, detected races, resource failures or incomplete reads preclude
+a successful scan. An operating system under severe memory pressure can kill
+a process before it reports. Concurrent or transient changes can still escape observation.
+
+Separately, literal Make includes can multiply pending references. Discovery
+limits that expansion to 50,000 references including entry points, 256 MiB
+of input and 15 seconds within the batch. Exhaustion stops launch for review.
+
 The runner checks for changed validation inputs at observation points.
 Investigation without validation still observes explicit `protect` files,
 including ignored inputs, without freezing their contents.
 It cannot intercept what a native command does while executing.
 
-Explicit extra supervisor checks have a default 120-second timeout and a 1 MiB output
-limit each. The native client handles its own shell output and timeouts.
+Separate supervisor checks default to 120 seconds each within the batch.
+A verbose check keeps running. Its private log retains up to 1 MiB with a
+truncation marker and, on normal drain, the final diagnostic. Review
+`truncated_logs` for missing evidence. The runner keeps observing output
+for inactivity and checks the exit and workspace as usual.
+The native client handles its own shell output and timeouts. Client stderr
+can still grow on disk. Account for storage when relevant.
 An eligible extra check failure can trigger one repair by default, with
 up to 6,000 diagnostic bytes marked untrusted. Signals and exits 126 and
 127 skip repair. Set `--repairs 0` to disable it. See the

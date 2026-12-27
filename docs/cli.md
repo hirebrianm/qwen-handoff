@@ -47,9 +47,9 @@ worker.
 | `--check CMD` | none | Repeatable. During development full Make QA belongs to Qwen. Other commands run as argument lists after each part |
 | `--repairs N` | 1 | Supervisor check repairs per part, one of 0, 1 or 2 |
 | `--protect PATH` | none | Repeatable. Observe a dependency, freeze it during validated work |
-| `--check-timeout S` | 120 | Per extra supervisor check in seconds, 1 to 3600 |
+| `--check-timeout S` | 120 | Positive seconds per extra supervisor check, bounded by the batch |
 | `--warn S` | 600 | Quiet warning threshold in seconds |
-| `--idle S` | 1200 | Quiet stop threshold in seconds |
+| `--idle S` | 1200 | Quiet stop in seconds, including Git listing silence |
 | `--limit S` | 14400 | Positive total batch deadline in seconds |
 
 Item, total, milestone and label are reporting metadata. They do not change
@@ -119,6 +119,9 @@ before dispatch. Passing a target as `--limit` would interrupt the active batch.
   return code, negative for a signal. Only a positive exit produces
   `checks_failed`. An executable launch error gives `check_launch_error`.
   A stop or signal interrupts the attempt. Unstarted commands have no result.
+- When present, `truncated_logs` names supervisor logs shortened in this
+  batch. The exit still counts. Verify any required evidence missing from
+  retained output before acceptance.
 - A recorded report has `worker_status` of `ready` or `blocked`. A recorded
   blocked report ends the pass as `worker_reported_blocked`. A permission
   alert takes precedence, even for a valid blocked summary beginning with
@@ -262,6 +265,6 @@ exit nonzero. A profile owns its launcher, so omit `--launcher` with
 | Native tool or permission denied | Review the client policy and scope. Stop if authorization is insufficient |
 
 Argument validation errors such as `empty check`, `empty assignment`,
-`check timeout must be 1 to 3600 seconds` and
+`check timeout must be positive` and
 `need 0 < warn < idle and a positive limit` exit with a usage
 message. Correct the value and rerun.

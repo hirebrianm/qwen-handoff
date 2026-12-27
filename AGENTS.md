@@ -17,9 +17,14 @@ Contributors and reviewers must apply the [design decisions](docs/architecture.m
 - Qwen Code owns its environment, tools, permissions, approvals, provider behavior
   and retry policy. Observe native behavior. Never override decisions, reproduce client policy,
   replace native tools or duplicate permission enforcement.
-- Handoff coordinates workers, manages lifecycle, monitors and reports observations.
+- Handoff provides dependable execution, observations and essential safeguards.
   Relay refusals promptly. Attribute claims to Qwen. Ready means awaiting review.
   Never infer success or failure from uncertain evidence.
+
+Prefer observation and informed supervision. Before imposing a restriction,
+apply the [proportionality test](docs/architecture.md#evaluate-a-proposed-change).
+Avoid making projects configure around Handoff or interrupting legitimate work
+for its size, duration or consumption alone.
 
 Keep every batch bounded by the existing deadline. Qwen Code owns internal
 retries. Predictive retry supervision is retired because stream notices and
@@ -27,9 +32,8 @@ request records cannot reliably explain client decisions. Do not reintroduce
 it without a future owner-approved architectural decision demonstrating a
 compelling need and reliable observable evidence.
 
-Prefer deletion, simplification, native capabilities, configuration and clearer prompts.
-Justify runtime costs with demonstrated needs. Document significant decisions and
-upstream limits in the architecture guide.
+Prefer simplification and native capabilities. Document significant decisions
+and upstream limits in the architecture guide.
 
 ## Contributor safeguards
 

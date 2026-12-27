@@ -1743,6 +1743,33 @@ class RunnerTest(unittest.TestCase):
         self.assertFalse(event.get("qa_passed"))
         self.assertEqual((self.repo.parent / "order").read_text().splitlines(), ["full"])
 
+    def test_verbose_checks_keep_bounded_evidence_and_real_exit(self):
+        for code in (0, 1):
+            with self.subTest(code=code):
+                script = f"print('start' + 'x' * 1048576 + 'end'); raise SystemExit({code})"
+                cmd = shlex.join([sys.executable, "-IB", "-c", script])
+                event = self.invoke(*self.model, "--final-check", cmd, legacy=False, code=code)
+                self.assertEqual(event["event"], "attention" if code else "review")
+                self.assertEqual(event["checks_passed"], 1 - code)
+                self.assertEqual(event["repairs"], code)
+                folder = Path(event["dir"])
+                for attempt in range(1, 2 + code):
+                    name = f"check-1-{attempt}-1.log"
+                    self.assertIn(name, event["truncated_logs"])
+                    log = (folder / name).read_bytes()
+                    self.assertEqual(len(log), 1 << 20)
+                    self.assertTrue(log.startswith(b"start"))
+                    self.assertIn(b"... truncated ...", log)
+                    self.assertTrue(log.endswith(b"end\n"))
+                if code:
+                    self.assertIn("end\n", (folder / "assignment-1-2.md").read_text())
+
+    def test_long_check_allowance_still_requires_positive_time(self):
+        self.assertIn("positive", self.invoke(*self.model, "--check-timeout", "0", code=2))
+        event = self.invoke(*self.model, *self.check, "--check-timeout", "3601", "--limit", "60")
+        self.assertEqual(event["checks_passed"], 1)
+        self.assertNotIn("truncated_logs", event)
+
     def test_noisy_check_hits_wall_clock_deadline(self):
         noisy = shlex.join(
             [

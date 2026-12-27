@@ -10,7 +10,9 @@ Copyright 2026 Brian McGowan
 
 Apply the [design decisions](architecture.md#design-decisions) to the exact
 revision. Classify findings by evidence and impact, including findings
-outside the automated suite.
+outside the automated suite. For changed restrictions verify the
+[justification](architecture.md#evaluate-a-proposed-change), exercise
+legitimate workloads and check recovery.
 
 | Classification | Evidence and disposition |
 | --- | --- |

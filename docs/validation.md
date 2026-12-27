@@ -12,10 +12,11 @@ requires duplicating worker commands in supervisor checks.
 1. Qwen finishes edits, runs the approved checks in the foreground,
    reads results and fixes failures within scope. Repeat the plan after
    the last change, including in each correction, repair and recovery.
-   Quick checks never replace full QA. Without an approved plan report
-   the gap. If required checks are skipped, unavailable, cancelled or
-   still failing after two in-scope fixes, preserve the work and report
-   blocked. Stop sooner if further fixes would exceed scope or time.
+   Quick checks cannot replace full QA. Report a missing plan as a blocker.
+   Continue while fixes advance the assignment within scope and time.
+   Preserve work and report blocked if required checks are skipped,
+   unavailable, cancelled or still failing without a viable way forward.
+   Avoid repeating ineffective approaches.
 2. Wait for the last tool result. Send `structured_output` alone in a
    separate turn. Report what ran, outcomes, warnings and remaining gaps.
    On a permission refusal stop immediately.
@@ -102,6 +103,8 @@ than one is installed. No other target or wrapper gains that ownership.
   worker instructions. Explicit project verification can coexist with
   extras. Avoid duplicating the same work in both places. The runner
   cannot detect duplicates in prose or inside wrappers.
+- Verbose supervisor output [limits retained evidence](safeguards.md#native-access-and-validation).
+  Confirm the command exit and address consequential gaps independently.
 - The first failed supervisor check skips later commands. An eligible
   failure can start a bounded correction. Each repair repeats the
   verification instructions and applicable extra checks. See

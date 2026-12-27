@@ -54,6 +54,26 @@ class SupervisionTest(unittest.TestCase):
         events = map(json.loads, output.getvalue().splitlines())
         return [(e["event"], e.get("elapsed_s")) for e in events]
 
+    def test_audit_time_is_charged_before_native_launch(self):
+        batch = self.batch
+        batch.args.limit = 60
+        batch.deadline = batch.start + 60
+        with (
+            patch.object(run, "time") as clock,
+            patch.object(batch, "audit") as audit,
+            patch.object(run.sp, "Popen", side_effect=OSError("captured")) as spawn,
+        ):
+            clock.monotonic.return_value = batch.start
+
+            def scan():
+                clock.monotonic.return_value += 25
+
+            audit.side_effect = scan
+            with self.assertRaisesRegex(OSError, "captured"):
+                batch.supervise(["fixture"], "qwen", self.folder / "log", inference=True, prompt=io.BytesIO())
+            argv = spawn.call_args.args[0]
+            self.assertEqual(argv[argv.index("--max-wall-time") + 1], "35")
+
     def test_expiry_before_retry_and_stop_precedence(self):
         self.batch.deadline = self.batch.start + 20
         self.batch.args.inspect_first = False

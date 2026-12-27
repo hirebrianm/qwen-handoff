@@ -1,12 +1,16 @@
-"""Offline regressions for the bounded workspace snapshot helpers."""
+"""Offline regressions for the streaming workspace snapshot helpers."""
 
 import os
 import subprocess
+import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
+import run
 import test_repos
 import workspace
 
@@ -111,19 +115,63 @@ class WorkspaceTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             workspace.snapshot(self.root / "missing")
 
-    def test_entry_budget_fails_closed(self):
-        for i in range(3):
-            (self.root / f"f{i}").write_text("x")
-        self.patch("MAX_ENTRIES", 2)
-        with self.assertRaisesRegex(ValueError, "entries"):
-            workspace.snapshot(self.root)
+    def listing(self, script):
+        spawn = subprocess.Popen
 
-    def test_byte_budget_fails_closed(self):
-        (self.root / "a.bin").write_bytes(b"a" * 64)
-        (self.root / "b.bin").write_bytes(b"b" * 64)
-        self.patch("MAX_TOTAL_BYTES", 100)
-        with self.assertRaisesRegex(ValueError, "bytes"):
-            workspace.snapshot(self.root)
+        def replace_git(cmd, **kwargs):
+            return spawn([sys.executable, "-I", "-B", "-c", script], **kwargs)
+
+        return patch.object(workspace.sp, "Popen", side_effect=replace_git)
+
+    def test_streamed_paths_cross_buffers_and_old_count_limit(self):
+        # Exercise the real pipe and name selection without creating 50,001 files.
+        script = r"import sys; sys.stdout.buffer.write(b''.join(b'dir/%05d\0' % i for i in range(50001)))"
+        with self.listing(script):
+            selected, required = workspace._selection(self.root, ["ignored/a"], lambda: 10, 5)
+        self.assertEqual(len(selected), 50004)
+        self.assertTrue({"dir", "dir/00000", "dir/50000", "ignored/a"} <= selected)
+        self.assertEqual(required, {"ignored", "ignored/a"})
+
+    def test_listing_must_finish_successfully_with_complete_records(self):
+        for script in ("print('partial')", r"print('\0')", "raise SystemExit(1)"):
+            with self.listing(script), self.assertRaisesRegex(ValueError, "listing failed"):
+                workspace.snapshot(self.root)
+
+    def test_stalled_listing_is_reaped(self):
+        spawn = subprocess.Popen
+        children = []
+
+        def stall(cmd, **kwargs):
+            child = spawn([sys.executable, "-I", "-B", "-c", "import signal; signal.pause()"], **kwargs)
+            children.append(child)
+            return child
+
+        with (
+            patch.object(workspace.sp, "Popen", side_effect=stall),
+            self.assertRaisesRegex(ValueError, "listing timed out"),
+        ):
+            workspace.snapshot(self.root, deadline=time.monotonic() + 5, idle=0.1)
+        self.assertLess(children[0].returncode, 0)
+
+    def test_elapsed_scan_time_does_not_replace_batch_deadline(self):
+        path = self.root / "large"
+        path.write_bytes(b"a" * 131072)
+        expected = workspace.snapshot(self.root)
+        original = workspace.os.fdopen
+        now = time.monotonic()
+
+        def advance(*args, **kwargs):
+            nonlocal now
+            now += 20
+            return original(*args, **kwargs)
+
+        with (
+            patch.object(workspace.os, "fdopen", side_effect=advance),
+            patch.object(workspace.time, "monotonic", side_effect=lambda: now),
+        ):
+            self.assertEqual(workspace.snapshot(self.root, deadline=now + 90), expected)
+            with self.assertRaisesRegex(ValueError, "deadline"):
+                workspace.snapshot(self.root, deadline=now + 10)
 
     def test_preflight_git_and_snapshot_share_remaining_time(self):
         with (
@@ -134,25 +182,111 @@ class WorkspaceTest(unittest.TestCase):
             spawn.return_value.stdout = "commit\nmain\n"
             workspace.checkout.head(self.root, deadline=100.5)
             self.assertEqual(spawn.call_args.kwargs["timeout"], 0.5)
-            workspace.snapshot(self.root, deadline=100.25)
-            self.assertEqual(spawn.call_args.kwargs["timeout"], 0.25)
-            with self.assertRaisesRegex(ValueError, "deadline"):
-                workspace.snapshot(self.root, deadline=100)
-            self.assertEqual(spawn.call_count, 2)
+            with patch.object(workspace.selectors, "DefaultSelector") as watch:
+                select = watch.return_value.__enter__.return_value.select
+                select.side_effect = KeyboardInterrupt
+                with self.assertRaises(KeyboardInterrupt):
+                    workspace.snapshot(self.root, deadline=100.25)
+                select.assert_called_once_with(0.25)
+            with patch.object(workspace.sp, "Popen") as listing:
+                with self.assertRaisesRegex(ValueError, "deadline"):
+                    workspace.snapshot(self.root, deadline=100)
+                listing.assert_not_called()
 
     def test_include_discovery_budget(self):
         (self.root / "Makefile").write_text("include rules.mk\n")
         with self.assertRaisesRegex(ValueError, "deadline"):
             workspace.make_inputs(self.root, deadline=0)
-        self.patch("MAX_ENTRIES", 3)
+        self.patch("MAKE_MAX_ENTRIES", 3)
         with self.assertRaisesRegex(ValueError, "entry budget"):
             workspace.make_inputs(self.root)
 
-    def test_deadline_fails_closed(self):
-        (self.root / "a.txt").write_text("x")
-        self.patch("MAX_SECONDS", -1.0)
+        self.patch("MAKE_MAX_ENTRIES", 10)
+        self.patch("MAKE_MAX_BYTES", 1)
+        with self.assertRaisesRegex(ValueError, "byte budget"):
+            workspace.make_inputs(self.root)
+        self.patch("MAKE_MAX_SECONDS", -1)
         with self.assertRaisesRegex(ValueError, "deadline"):
-            workspace.snapshot(self.root)
+            workspace.make_inputs(self.root)
+        self.assertIn("Makefile", workspace.snapshot(self.root))
+
+    def test_exhaustion_does_not_return_a_partial_snapshot(self):
+        (self.root / "file").write_bytes(b"data")
+        with patch.object(workspace.hashlib, "sha256", side_effect=MemoryError):
+            with self.assertRaisesRegex(ValueError, "insufficient memory"):
+                workspace.snapshot(self.root)
+
+    def test_stop_during_audit_discards_stale_changes_and_releases_lock(self):
+        (self.root / "file").write_bytes(b"a" * 131072)
+        timeline = time.monotonic()
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        args = SimpleNamespace(
+            checkout=workspace.checkout.identify(self.root),
+            deadline=timeline + 60,
+            rules={"inputs": []},
+            idle=5,
+        )
+        with patch.object(Path, "cwd", return_value=self.root):
+            batch = run.Batch(args, Path(folder.name))
+        batch.state.update(changed_count=0, changed_paths=[])
+        opened = os.fdopen
+
+        def request_stop(*args, **kwargs):
+            (batch.folder / "STOP").touch()
+            clock.monotonic.return_value += 2
+            return opened(*args, **kwargs)
+
+        with (
+            patch.object(Path, "cwd", return_value=self.root),
+            patch.object(workspace.os, "fdopen", side_effect=request_stop),
+            patch.object(workspace, "time") as clock,
+        ):
+            clock.monotonic.return_value = timeline
+            with (
+                self.assertRaisesRegex(run.Stop, "stop requested"),
+                workspace.checkout.locked_checkout(self.root),
+            ):
+                batch.audit()
+        self.assertTrue(batch.state["audit_incomplete"])
+        self.assertNotIn("changed_paths", batch.state)
+        with workspace.checkout.locked_checkout(self.root):
+            self.assertIn("file", workspace.snapshot(self.root))
+
+    def test_same_size_edit_and_concurrent_replacement(self):
+        path = self.root / "input"
+        path.write_bytes(b"abc")
+        original = workspace.snapshot(self.root)
+        path.write_bytes(b"def")
+        self.assertEqual(workspace.changes(original, workspace.snapshot(self.root)), ["input"])
+        real = os.fstat
+
+        def swap(fd):
+            result = real(fd)
+            if os.path.samestat(result, path.stat()):
+                path.rename(self.root / "saved")
+                path.write_bytes(b"def")
+            return result
+
+        with patch.object(workspace.os, "fstat", side_effect=swap):
+            with self.assertRaisesRegex(ValueError, "changed during snapshot"):
+                workspace.snapshot(self.root)
+
+    def test_directory_swapped_for_link_cannot_hide_required_input(self):
+        sub = self.root / "sub"
+        sub.mkdir()
+        (sub / "input").touch()
+        walk = os.fwalk
+
+        def swap(*args, **kwargs):
+            for row in walk(*args, **kwargs):
+                yield row
+                sub.rename(self.root / "saved")
+                sub.symlink_to("saved")
+
+        with patch.object(workspace.os, "fwalk", side_effect=swap):
+            with self.assertRaisesRegex(ValueError, "directory disappeared"):
+                workspace.snapshot(self.root, ["sub/input"])
 
     def test_digest_is_sorted_json_and_order_insensitive(self):
         first = {"b": "2", "a": "1"}
@@ -258,17 +392,22 @@ class WorkspaceTest(unittest.TestCase):
         protected.write_text("altered")
         with self.assertRaisesRegex(ValueError, "infrastructure"):
             workspace.verify(workspace.snapshot(self.root, inputs), rules)
-        with self.assertRaisesRegex(ValueError, "bytes"):
-            workspace.snapshot(self.root, ["generated/blob"])
+        observed = workspace.snapshot(self.root, ["generated/blob"])
+        self.assertIn("generated/blob", observed)
+        with (build / "blob").open("r+b") as handle:
+            handle.seek(-1, os.SEEK_END)
+            handle.write(b"x")
+        with self.assertRaisesRegex(ValueError, "infrastructure"):
+            workspace.verify(
+                workspace.snapshot(self.root, ["generated/blob"]),
+                workspace.policy(observed, ["generated/blob"]),
+            )
 
-    def test_ignored_input_cannot_hide_behind_link_or_failed_git_query(self):
+    def test_ignored_input_cannot_hide_behind_link(self):
         (self.root / ".gitignore").write_text("generated\n")
         (self.root / "generated").symlink_to(self.root.parent, target_is_directory=True)
         with self.assertRaisesRegex(ValueError, "linked"):
             workspace.snapshot(self.root, ["generated/check"])
-        with patch.object(workspace.sp, "run", return_value=subprocess.CompletedProcess([], 1)):
-            with self.assertRaisesRegex(ValueError, "listing failed"):
-                workspace.snapshot(self.root)
 
     def test_protected_filters_and_tracks_changes(self):
         state = {

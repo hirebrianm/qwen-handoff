@@ -83,6 +83,12 @@ without reinstalling. See [Python, Go and non-Make examples](examples/README.md)
 A worker report is a claim. Codex checks the evidence before acceptance
 and can run one approved final QA and build for the whole session.
 
+Workspace scans stream file contents without per-project size tuning.
+[Operational safeguards](docs/safeguards.md) keep scans within the batch
+deadline. For verbose extra checks, the runner marks incomplete logs
+and preserves the check result. An explicit `--check-timeout` can exceed
+one hour within the batch.
+
 On this private development branch, an operator can [enable optional
 reasoning selection](docs/configuration.md#optional-reasoning-effort).
 Codex can then choose `--reasoning-effort VALUE` per assignment.
