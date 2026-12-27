@@ -56,18 +56,22 @@ semantic correctness or substitute for backups.
 
 **When do I get a report?** Codex announces new items, explains material
 changes and reports [assignment outcomes](../skill/SKILL.md#report-assignment-outcomes).
-For example, the first item in a session might start and finish like this.
+When more work remains, even just release checks, the completion message
+includes available metrics before that work begins.
 
-```text
-11:54 PM UTC · Item 1 · Effort low · 0 accepted
+🟢 **STARTING** · 11:54 PM UTC · `fix/pagination` · Item 1 · Effort low · 0 accepted
+
 Fix pagination on the final page.
 
-11:58 PM UTC · Item 1 · Effort low · ACCEPTED
-Qwen 03:20 · First edit 00:45 · 1,200 generated · 25.0% reasoning
-14 tool requests · 1 QA run · First pass
-```
+✅ **ACCEPTED** · 11:58 PM UTC · `fix/pagination` · Item 1 · Effort low · 1 accepted
 
-The last item can close in the [session report](../skill/SKILL.md#finish-the-session).
+Confirmed the final page includes its last record.
+
+03:20 Qwen · First edit 00:45 · 1,200 generated · 25.0% reasoning\
+14 tool requests · 1 QA run · First pass
+
+When the last item ends with the session, its outcome and metrics appear
+once in the [session report](../skill/SKILL.md#finish-the-session).
 In this example item 2 required recovery. Its interrupted initial attempt
 reported 500 generated tokens without a thought count.
 
@@ -79,10 +83,18 @@ reported 500 generated tokens without a thought count.
 
 March 3, 2026, 11:54 PM – March 4, 2026, 12:06 AM UTC
 
-Fixed final-page pagination and duplicate results after reconnect.
-Item 2 stopped before editing and needed recovery. Qwen reported both
-QA runs passed. Independent review reproduced both failures before the
-fixes and confirmed both regression tests now pass.
+✅ **ACCEPTED** · 12:06 AM UTC · `fix/pagination` · Item 2 · Effort high · 2 accepted
+
+Fixed duplicate results after reconnect. Item 2 needed recovery after
+stopping before its first edit.
+
+| Attempt | Execution | First edit | Tokens | Reasoning | Result |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Initial | 02:00 | None | 500 | Unavailable | Interrupted |
+| Recovery | 04:40 | 00:33 | 1,500 | 60.0% | Accepted |
+
+Item 2 used 25 tool requests and one QA run. Qwen reported both items passed QA.
+Independent review reproduced both failures and confirmed both fixes.
 
 | Item | Effort | Execution | First edit | Generated | Reasoning | Result |
 | --- | --- | ---: | ---: | ---: | ---: | --- |
@@ -134,6 +146,8 @@ recorded effort, incomplete token coverage and no reliable edit timing.
 **Codex usage unavailable · 0 accepted · 0 commits · Uncommitted edits**
 
 March 4, 2026 · 9:00 AM – 9:12 AM UTC
+
+⚠️ **INTERRUPTED** · 9:12 AM UTC · `fix/pagination` · Item 1 · 0 accepted
 
 The worker stopped before handoff. The patch awaits QA and independent review.
 

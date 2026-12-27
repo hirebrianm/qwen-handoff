@@ -2,10 +2,10 @@
 
 ## Unreleased
 
-- Report performance at assignment review and consolidate by item at
-  session end. Show first edit timing, token counts, reasoning share and
-  tool requests where supported, including interrupted attempts. Identify
-  matched totals for partial shares. Skip routine updates on host yields.
+- Show lifecycle, branch, item, requested effort and accepted count in
+  live updates. Skip routine updates on host yields. Include available
+  performance metrics at item completion and consolidate at session end.
+  Show matched totals for partial reasoning shares and normalize rounded durations.
 - Add optional `--reasoning-effort` with ordered operator approvals tied
   to an explicit project model. Doctor checks prerequisites. Progress
   and reports show requested effort. Environment delivery is temporary.

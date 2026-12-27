@@ -54,36 +54,49 @@ Before supervised work begins, record the start instant, local date,
 time and zone. Obtain [Codex usage](#codex-allowance-reporting) before checkout preflight.
 Retain both across assignments, corrections, recoveries and host yields.
 
-Announce each new logical item with its goal in one sentence. Group routine
-updates by outcome. Report material changes, interventions, corrections and
-recoveries with the reason. Relay blockers and refusals immediately. Respond
-promptly to STOP and status requests. Keep logs and routine phases private.
+Announce each new logical item with its goal. Group material developments by outcome.
+Explain corrections, recoveries and interventions. Relay blockers and
+refusals immediately. Respond promptly to STOP and status requests.
 
-Skip unchanged updates. If reassurance is useful while already engaged,
-allow roughly 10–15 minutes or longer between routine messages. This is
-guidance only. Never schedule a reporting wakeup or delay supervision,
-intervention or acceptance for spacing.
-Use [interruptible waits](references/codex-waiting.md). During work, give
-measurements only when they explain a decision or stall.
+Keep logs and routine phases private. Skip unchanged updates. If reassurance
+is useful while already engaged, allow roughly 10–15 minutes or longer
+between routine messages. Never schedule a wakeup or delay supervision,
+intervention or acceptance for spacing. Use [interruptible waits](references/codex-waiting.md).
+During intermediate updates, give measurements only when they explain a decision or stall.
 
-Use local time, zone, item and outcome or accepted count. Include the verified
-branch where useful. For example, `6:06 PM CST · Item 2 · Effort low · 0 accepted`.
+Use this Markdown layout for every live assignment update, including waits,
+resumptions and [outcomes](#report-assignment-outcomes). Keep the header alone,
+then a blank line and one or two short sentences.
 
-Include `Effort VALUE` after the item in every live assignment update when
-recorded, including waits, corrections, recovery, resumption and completion.
-It denotes requested reasoning only. Use the launch's exact `--reasoning-effort`,
-then that attempt's `requested_reasoning_effort` or `requested effort` in
-`progress_line`. Omit it when absent. Never infer it or provider application.
+🟢 **STARTING** · 6:41 PM CST · `fix/pagination` · Item 1 · Effort low · 0 accepted
+
+Include the final record on each page.
+
+🟡 **CORRECTING** · 6:46 PM CST · `fix/pagination` · Item 1 · Effort low · 0 accepted
+
+Independent review found that the regression fixture skipped the last page.
+
+🟡 **RECOVERING** · 6:50 PM CST · `fix/pagination` · Item 1 · Effort low · 0 accepted
+
+The corrected test passed. Recovering the missing structured handoff.
+
+Always show the marker and bold state, local time and zone, verified branch
+in code (or detached identity), logical item and current session count of
+independently accepted items. Use 🟡 **PROGRESS** for other developments.
+Show `Effort VALUE` immediately after the item for every recorded request.
+Use the exact `--reasoning-effort` at launch, then that attempt's
+`requested_reasoning_effort` or `requested effort` in `progress_line`.
+Omit the segment otherwise. Never infer effort or provider application.
 
 Follow the operator's notification preferences. Audio is off by default.
 Assume no platform, device, command, sound or schedule. Quiet hours suppress
 audio only. Never queue skipped audio or delay alerts, reports or completion.
 Keep preferences in private host instructions. Do not add hooks or reminders.
 
-Use the verified branch and keep `--item` and `--unit` stable across parts,
-attempts, batches, corrections, recoveries and resumptions. Supply `--total`
-only when known. Reopen the same item for unmet original requirements,
-even after provisional acceptance. Only new authorized scope starts a new item.
+Keep `--item` and `--unit` stable across parts, attempts, batches, corrections,
+recoveries and resumptions. Supply `--total` only when known. Reopen the same
+item for unmet original requirements, even after provisional acceptance.
+Only new authorized scope starts a new item.
 
 ## Codex allowance reporting
 
@@ -298,24 +311,33 @@ before each launch. Never pass a scheduling target as `--limit`. Follow the
 
 ## Report assignment outcomes
 
-Report independent acceptance or explain what remains after a block,
-interruption or failure. Prioritize alerts and cleanup. Give
-[available measurements](#session-performance) at review. If the session ends here,
-send one combined final report.
+**Include available [metrics](#session-performance) in every item completion
+message.** If work remains, even just release checks, report the item before
+continuing. When item and session end together, put the outcome and metrics
+once after the [final opening](#finish-the-session). Alerts and cleanup take
+priority. Never wait for optional data or request extra allowance readings.
 
-A first-pass summary can fit in three lines.
+Use ✅ **ACCEPTED** only after independent review. Otherwise use
+⛔ **BLOCKED**, ❌ **FAILED**, ⚠️ **INTERRUPTED** or 🛑 **STOPPED** as applicable
+and explain what remains. Keep the accepted count current even after reopening.
 
-```text
-6:25 PM CST · Item 2 · Effort low · ACCEPTED
-Qwen 07:34 · First edit 03:42 · 24,325 generated · 69.7% reasoning
-44 tool requests · 1 QA run · First pass
-```
+Below the commentary give execution, first edit, generated tokens, reasoning
+share, tool requests and developer QA runs. Use compact lines for one attempt.
+Mark “First pass” only when earned. For multiple attempts use a table, adding
+Effort when requests differ, then totals including corrections and recoveries.
 
-For multiple attempts, use a short table when useful. Show each attempt's
-effort, execution, first edit, generated tokens, reasoning share and result.
-Total worker time, tool requests, developer QA runs, corrections and recoveries
-for the item. Reuse the underlying counts at session end. Never wait for
-optional data or request extra allowance readings.
+✅ **ACCEPTED** · 6:51 PM CST · `fix/pagination` · Item 1 · Effort low · 1 accepted
+
+Verified the last-page fix and recovered the handoff. Release checks remain.
+
+| Attempt | Execution | First edit | Tokens | Reasoning | Result |
+| --- | --: | --: | --: | --: | --- |
+| Initial | 04:00 | 00:45 | 1,200 | 25.0% | Test gap |
+| Correction | 03:20 | 00:30 | 800 | 50.0% | Missing handoff |
+| Recovery | 00:40 | None | 200 | 0.0% | Accepted |
+
+08:00 Qwen · 2,200 generated · 31.8% reasoning · 30 tool requests\
+2 QA runs · 1 correction · 1 recovery
 
 ## Finish the session
 
@@ -362,22 +384,21 @@ recommendations and separate artifacts for requests.
 
 ### Session performance
 
-Make the final report self-contained. For multiple items use one row per
-logical assignment. Summarize significant failed, interrupted or expensive
-attempts without repeating earlier breakdowns. For one item use a short
-summary or the [assignment report](#report-assignment-outcomes).
+Keep the report self-contained. Reuse underlying counts and summarize
+significant failures, interruptions and costs without repeating attempt
+tables already sent. Group by logical item. Use a short summary for one
+item or one row each for several (Item, Effort, Execution, First edit,
+Generated, Reasoning, Result). Count any newly detailed final item once.
+Show requested effort changes, tie first edit to its attempt and explain
+gaps. Omit wholly unavailable columns. Identify carryovers, preserve prior
+reports and count only this session's execution.
 
-```markdown
-| Item | Effort | Execution | First edit | Generated | Reasoning | Result |
-| --- | --- | ---: | ---: | ---: | ---: | --- |
-| 1 | low | 03:20 | 00:45 | 1,200 | 25.0% | Accepted |
-```
-
-Effort denotes requested reasoning. Show deliberate changes. Keep first
-edit tied to its attempt. Omit wholly unavailable columns and explain gaps.
-Identify carryovers, preserve prior reports and count only this session's execution.
-Use recorded precision until display (MM:SS allowed under an hour outside
-the opening, shares to one decimal place). Reconcile the opening and totals.
+Compute totals and shares at recorded precision. Display shares to one decimal
+place. Round total seconds once, then use `divmod(total, 60)` for minutes
+and seconds and `divmod(minutes, 60)` for hours and remaining minutes.
+Use HH:MM:SS in the opening and from one hour, otherwise MM:SS is fine.
+Keep minutes and seconds within 00–59. For example, 59.6, 1,559.6 and 3,599.6
+seconds become 01:00, 26:00 and 01:00:00 respectively.
 
 - Elapsed spans the recorded instants. Sum `qwen_s` from `pass-*.json`
   once per batch, part and attempt including interruptions, corrections

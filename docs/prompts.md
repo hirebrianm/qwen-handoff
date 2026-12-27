@@ -142,10 +142,11 @@ checkpoint.” When ready to resume, give fresh authorization.
 
 ## What Codex reports
 
-Codex announces each item and reports material developments. Blockers
-and refusals take priority. [Assignment outcomes](../skill/SKILL.md#report-assignment-outcomes)
-include performance measurements when available. No special prompt is needed.
+Codex announces items and reports material developments. Blockers and
+refusals take priority. [Assignment outcomes](../skill/SKILL.md#report-assignment-outcomes)
+include available metrics before further work, including release checks.
 
-The [session summary](faq.md#cost-and-speed) combines related attempts and
-can include the last item's outcome. Codex sends it even after a stop if
+When an item and the session end together, Codex combines their reports.
+The [session summary](faq.md#cost-and-speed) groups attempts by item and
+preserves significant gaps. Codex sends it even after a stop if
 the host can still respond. Ask separately for diagnostics or recommendations.

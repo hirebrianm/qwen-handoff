@@ -9,8 +9,8 @@ returning to the model. Host limits may force a return. A yield alone calls
 for neither a chat update nor a status check.
 
 Return promptly for warnings, decisions, STOP or user questions. Relay
-permission issues and blockers immediately. Include recorded effort in
-[live updates](../SKILL.md#report-useful-progress) even while waiting.
+permission issues and blockers immediately. Even while waiting, use the
+[full live header](../SKILL.md#report-useful-progress) with recorded effort.
 Never shorten waits, poll, replay logs or wake the model for updates or
 metrics. A runner cannot reopen a closed conversation.
 
