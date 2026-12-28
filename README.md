@@ -116,6 +116,10 @@ first-pass acceptance and allowance availability. Resuming the same plan
 keeps both item numbers and accepted counts. Worker time and allowances
 in the opening cover this session. Reported output and reasoning counts
 depend on native evidence, independently of effort selection.
+When authorized, include [`--native-measurements`](docs/cli.md#native-measurements)
+on each launch for bounded, post-exit reconciliation of existing Qwen Code
+0.32.0 telemetry. It defaults off. Effective throughput needs only output
+and worker time. Generation throughput uses matched client windows.
 A host must be present to report. Audio is off unless configured privately.
 
 ## What stays under your control

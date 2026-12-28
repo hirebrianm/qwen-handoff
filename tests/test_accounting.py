@@ -105,6 +105,16 @@ class ReportingExamplesTest(unittest.TestCase):
                 accepted = [(item, int(done)) for state, item, done in headers if state == "ACCEPTED"]
                 self.assertEqual(accepted, [(item, n) for n, item in enumerate(started, 1)])
 
+    def test_compact_throughput_and_required_multi_item_table(self):
+        root = Path(__file__).resolve().parents[1]
+        faq = (root / "docs/faq.md").read_text()
+        self.assertIn("| Attempt | Time / Edit | Tokens / Think | Result |", faq)
+        self.assertIn("| Item | Effort | Time | Tokens / Think | Result |", faq)
+        self.assertIn("10.0 generation TPS · 5.0 effective TPS", faq)
+        table = faq.split("| Measure | Result |", 1)[1]
+        for metric in ("Generation TPS", "Effective TPS", "Inference requests", "Outside Qwen"):
+            self.assertIn("| " + metric + " |", table)
+
 
 class AccountingTest(unittest.TestCase):
     def setUp(self):
@@ -321,3 +331,108 @@ class AccountingTest(unittest.TestCase):
         self.assertIsNone(result["outside_s"])
         self.write("c", 0, 14, "correction", qwen_s=None)
         self.assertIsNone(self.report()["session"]["correction_s"])
+
+    def test_m12_arithmetic_and_weighted_assignment_throughput(self):
+        self.record["items"] = ["initial", "follow-up"]
+        self.record["sessions"][0].update(start=0, end=4074.926)
+        # Synthetic split. Only the sums are diagnostic controls.
+        for run, item, kind, start, duration, output, thought, ms, requests, effort in (
+            ("a", 1, "initial", 1, 1000, 50000, 30000, 750000, 90, "low"),
+            ("b", 1, "correction", 1100, 2079.977, 100000, 70000, 1500000, 100, "high"),
+            ("c", 2, "initial", 3200, 648.831, 33260, 23705, 576857, 56, "low"),
+        ):
+            self.write(
+                run,
+                item,
+                start,
+                kind,
+                qwen_s=duration,
+                requested_reasoning_effort=effort,
+                usage=dict(output=output, partial=[]),
+                native=dict(
+                    usage=dict(
+                        output=output,
+                        reasoning=thought,
+                        matched_output=output,
+                        matched_reasoning=thought,
+                        partial=[],
+                    ),
+                    generation_tokens=output,
+                    generation_ms=ms,
+                    inference_requests=requests,
+                ),
+            )
+        result = self.report()
+        session = result["session"]
+        self.assertEqual(session["usage"]["reasoning"], 123705)
+        self.assertEqual(session["inference_requests"], 246)
+        self.assertEqual(session["generation_coverage"]["tokens"], 183260)
+        self.assertEqual(session["generation_coverage"]["seconds"], 2826.857)
+        self.assertEqual(session["effective_coverage"]["seconds"], 3728.808)
+        self.assertEqual(
+            [
+                f"{v:.1f}"
+                for v in (
+                    session["usage"]["think_pct"],
+                    session["generation_tps"],
+                    session["effective_tps"],
+                    session["qwen_pct"],
+                    session["correction_pct"],
+                )
+            ],
+            ["67.5", "64.8", "49.1", "91.5", "55.8"],
+        )
+        minutes, seconds = divmod(round(session["outside_s"]), 60)
+        self.assertEqual(f"{minutes:02d}:{seconds:02d}", "05:46")
+        self.assertEqual(result["items"][1]["effort"], "Mixed")
+        self.assertAlmostEqual(result["items"][1]["effective_tps"], 150000 / 3079.977)
+        self.assertAlmostEqual(result["attempts"]["batch-c"]["1-1"]["generation_tps"], 33260 / 576.857)
+        self.assertEqual(result["batch"]["generation_tps"], session["generation_tps"])
+
+    def test_duration_gaps_and_confirmed_zero(self):
+        row = dict(
+            launched=True,
+            usage={"output": 0, "partial": []},
+            qwen_s=12,
+            native=dict(generation_tokens=0, generation_ms=1),
+        )
+        for invalid in (0, -1, None, True, float("inf"), float("nan")):
+            effective = accounting.totals(
+                [dict(row, native=dict(row["native"], generation_ms=invalid, duration_ms=100))]
+            )
+            self.assertEqual(effective["effective_tps"], 0)
+            self.assertIsNone(effective["generation_tps"])
+            generation = accounting.totals([dict(row, qwen_s=invalid)])
+            self.assertIsNone(generation["effective_tps"])
+            self.assertEqual(generation["generation_tps"], 0)
+        legacy = dict(launched=True, usage={"output": 50, "partial": []}, qwen_s=1)
+        mixed = accounting.totals([row, legacy, {}])
+        self.assertTrue(mixed["generation_coverage"]["partial"])
+        self.assertEqual(mixed["generation_coverage"]["attempts"], 1)
+        self.assertTrue(mixed["effective_coverage"]["partial"])
+        self.assertEqual(mixed["effective_tps"], 50 / 13)
+        self.assertIsNone(mixed["inference_requests"])
+        self.assertNotIn("think_pct", mixed["usage"])
+        self.assertNotIn("developer_qa", mixed)
+
+    def test_native_pair_aliases_conflicts_and_replayed_attempt(self):
+        raw = dict(output_tokens=12, input_tokens=10, total_tokens=22, thoughtsTokenCount=7)
+        self.assertEqual(accounting._counts(raw)["matched_reasoning"], 7)
+        self.assertNotIn("reasoning", accounting._counts(dict(raw, thoughts_token_count=4)))
+        self.assertNotIn("matched_output", accounting._counts(dict(raw, total_tokens=1000)))
+        observed = dict(
+            inference_requests=3,
+            usage=dict(output=12, reasoning=7, matched_output=12, matched_reasoning=7, partial=[]),
+            qa=dict(executed=1, passed=1, failed=0, interrupted=0, ambiguous=0),
+        )
+        stream = dict(output=12, reasoning=4, matched_output=12, matched_reasoning=4, partial=[])
+        self.assertEqual(accounting.reconcile(stream, observed), stream)
+        self.record["items"] = ["one"]
+        for run in ("one", "duplicate"):
+            self.write(run, 1, 11, session="same", native=observed, usage=stream)
+        totals = self.report()["batch"]
+        self.assertEqual(
+            (totals["launches"], totals["inference_requests"], totals["developer_qa"]["passed"]), (1, 3, 1)
+        )
+        self.assertTrue(totals["partial_activity"])
+        self.assertEqual(totals["usage"]["reasoning"], 4)

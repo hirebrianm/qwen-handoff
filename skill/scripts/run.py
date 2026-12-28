@@ -23,6 +23,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import accounting
 import checkout
 import config
+import native
 import runtime
 import validation
 import workspace
@@ -60,7 +61,9 @@ formatter on the intended files and verify the bytes. Remove only your temporary
 """
 VERIFY = """Wait for edits to finish. Run any required developer checks in the foreground and read the results.
 Fix in-scope failures and repeat verification after your last change. Quick checks cannot
-replace full QA. Report what ran. Never exceed assignment scope to obtain a pass.
+replace full QA. Run full verification separately from unrelated commands when the plan permits.
+Lead the summary with QA runs, outcomes and limitations, after any required permission prefix.
+Report what ran. Never exceed assignment scope to obtain a pass.
 Continue while fixes make concrete progress within authorization and time. If required
 checks are skipped, unavailable, cancelled or still failing without a viable next step,
 preserve the work and report blocked. Do not repeat an ineffective approach.
@@ -326,6 +329,7 @@ class Batch:
         self.progress = self.start
         self.last_save = 0.0
         self.result_defect = False
+        self.evidence: native.Evidence | None = None
         self.usage = accounting.Usage()
 
     def remaining(self):
@@ -547,6 +551,10 @@ class Batch:
                     self.first_tool = self.first_tool or name
                     calls = self.state.setdefault("tool_requests", {})
                     calls[name] = calls.get(name, 0) + 1
+                    if self.evidence:
+                        self.evidence.observe(block, name)
+            elif main and key and self.evidence:
+                self.evidence.observe(block, None)
 
     def supervise(self, cmd, phase, log, *, inference=False, prompt=None):
         self.remaining()
@@ -554,8 +562,7 @@ class Batch:
         if signal.getsignal(signal.SIGCHLD) == signal.SIG_IGN:
             raise Stop("SIGCHLD is ignored. Start the supervisor with default child handling")
         before = self.audit()
-        if inference:
-            # Only supervisor checks compare their own before/after maps.
+        if inference and not getattr(self.args, "native_measurements", False):
             before = None
         self.progress = time.monotonic()
         check_limit = float("inf")
@@ -711,6 +718,8 @@ class Batch:
                                     raise Stop("client cwd differs from the verified checkout")
                                 initialized = True
                                 self.state.update(model=msg.get("model"), session=msg.get("session_id"))
+                                if getattr(self.args, "native_measurements", False):
+                                    self.evidence = native.for_worker(msg, Path.cwd(), self.args.model)
                                 mode = msg.get("permission_mode")
                                 if isinstance(mode, str) and re.fullmatch(r"[a-zA-Z0-9_-]{1,40}", mode):
                                     self.state["client_mode"] = mode
@@ -763,7 +772,9 @@ class Batch:
                     raise Stop("stop requested")
                 if interrupted:
                     raise KeyboardInterrupt
-        if before is not None and before != after:
+        if inference and self.evidence and before is not None and after is not None:
+            self.evidence.retained(before, after)
+        if not inference and before is not None and before != after:
             raise Stop("independent validation changed development files, preserve and review")
         if after is None and identity(self.deadline) != self.baseline:
             raise Stop("Git HEAD or branch changed during batch")
@@ -785,6 +796,7 @@ class Batch:
             "repeated_characters",
             "qwen_s",
             "qwen_started",
+            "native",
             "usage",
         ):
             self.state.pop(name, None)
@@ -799,6 +811,7 @@ class Batch:
         analysis = getattr(self.args, "investigate", False)
         self.state.update(tool_requests={}, investigate=analysis)
         self.usage = accounting.Usage()
+        self.evidence = None
         self.tool_names.clear()
         self.in_turn = False
         self.combined_report = False
@@ -853,17 +866,23 @@ class Batch:
         finally:
             self.state["qwen_s"] = round(time.monotonic() - started, 3)
             self.state["usage"] = self.usage.snapshot()
+        completed = (
+            not code
+            and result is not None
+            and result.get("subtype") == "success"
+            and result.get("is_error") is False
+            and result.get("terminal_reason") == "completed"
+        )
+        if self.evidence and not (self.folder / "STOP").exists():
+            self.state["native"] = self.evidence.measure(
+                self.state, self.deadline, completed and not self.result_defect
+            )
+            self.evidence = None
         if self.combined_report:
             raise Stop(
                 "Qwen combined structured_output with another tool. An action may have been skipped. Preserve edits and report in a separate turn"
             )
-        if (
-            code
-            or not result
-            or result.get("subtype") != "success"
-            or result.get("is_error") is not False
-            or result.get("terminal_reason") != "completed"
-        ):
+        if not completed:
             reason = (result or {}).get("terminal_reason", "missing completion")
             self.state["failure_category"] = "client"
             raise Stop(f"Qwen exit {code}, {validation.diagnostic(str(reason))[:80]}")
@@ -1057,6 +1076,11 @@ def main():
         "--inspect-first",
         action="store_true",
         help="request one unverified pass without scheduled checks. Native access stays unchanged",
+    )
+    parser.add_argument(
+        "--native-measurements",
+        action="store_true",
+        help="reconcile authorized per-worker Qwen Code telemetry after cleanup",
     )
     parser.add_argument("--item", type=int, help="positive plan item number for private status")
     parser.add_argument("--total", type=int, help="known plan size, requires --item")

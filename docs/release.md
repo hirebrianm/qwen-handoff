@@ -64,7 +64,8 @@ restart acceptance. Hosted verification and publication remain separate.
    rollback and removal in a private disposable directory. Verify that
    upgrading a version 7 manifest removes the retired module and rollback
    restores it. Test upgrade and rollback of the stable version 8 inventory.
-   Verify the development version 9 manifest includes the accounting helper
+   Exercise the same transition from version 9. Verify the development
+   version 10 manifest includes the accounting helper and native adapter
    and compare the installed skill and supervisor reference byte for byte.
    Exercise interrupted measurements, resumed counts and surviving writers.
    Compare the

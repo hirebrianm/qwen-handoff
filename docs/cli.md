@@ -35,6 +35,7 @@ worker.
 | `--validate-investigation` | off | Enable explicitly approved supervisor checks for analysis |
 | `--context-file FILE` | none | Private absolute UTF-8 facts file outside checkout, 1 to 8192 bytes |
 | `--unit LABEL` | batch directory name | Short behavioral label shared by follow-up attempts |
+| `--native-measurements` | off | Reconcile existing authorized worker telemetry once after cleanup |
 | `--item N` | absent | Positive host plan number, preserved through repairs |
 | `--total N` | absent | Known plan size, requires item and cannot be smaller |
 | `--milestone TEXT`, `--label TEXT` | absent | Nonblank printable status values up to 80 characters each |
@@ -184,8 +185,8 @@ for generated output, thought counts and edit timing.
 The first attempt of each part uses `--kind` (default `initial`). Automatic
 repairs use `correction`. A fresh batch can therefore say `initial` for
 an existing item. The host reconciles attempts with the brief and review
-history, decides acceptance and obtains Codex usage. The runner does not
-count developer QA executions. See [session performance](../skill/SKILL.md#session-performance).
+history, decides acceptance and obtains Codex usage. Optional measurements distinguish native tool outcomes
+from worker claims and supervisor checks. See [session performance](../skill/SKILL.md#session-performance).
 
 Live punctuation repetition reports `repetitive_generation`. Qwen Code
 manages retries. See [safeguards](safeguards.md) for thresholds and
@@ -204,7 +205,11 @@ for output without supporting usage is insufficient.
 
 - `output` uses native `output_tokens`. Treat candidate output as reported,
   since inclusion of reasoning can vary. `reasoning` requires explicit
-  `reasoning_tokens` or `output_tokens_details.reasoning_tokens`.
+  `reasoning_tokens`, `output_tokens_details.reasoning_tokens`,
+  `thoughts_token_count` or `thoughtsTokenCount`. Conflicting aliases
+  cannot supply a count. Qwen Code can derive thoughts internally or
+  initialize them to zero. Treat these as native-reported, with possible
+  estimates. No supported record independently verifies provider counts.
 - `matched_output` and `matched_reasoning` cover compatible pairs only.
   Nested reasoning is included in output. For a separate positive count,
   require input and total to establish inclusion or confirm an exclusive
@@ -215,6 +220,49 @@ for output without supporting usage is insufficient.
   aggregates linked records, preserving partial counts and unknowns.
   Older attempts may have only `tokens`. A missing result, legacy extraction
   gap and absent native field are distinct limitations.
+
+### Native measurements
+
+Use `--native-measurements` only with authority for the worker's existing
+local measurement file and tool metadata. Repeat for authorized follow-ups.
+It changes no Qwen settings, collection, network access or permissions.
+Without it the runner uses only normal stream and audit evidence.
+
+For a matching standalone Qwen Code 0.32.0 initialization the runner reads
+only `projects/<sanitized-root>/chats/<session-uuid>.telemetry.json` under
+the inherited absolute `QWEN_RUNTIME_DIR`, `QWEN_HOME` or default `~/.qwen`,
+in that order. No environment files, transcripts, alternate locations or
+history searches. Use a trusted local runtime directory outside the checkout.
+Require owned directories without group or other write access, a private
+single-link regular file and no symlinks. The native file can contain sensitive
+fields. Decode one record at a time and discard arguments and bodies.
+Never copy raw records into reports or Handoff storage.
+
+After worker cleanup and outside `qwen_s`, read at most 8 MiB, 16,384
+records and 1 MiB per line within a cooperative half-second or a tenth of the
+remaining batch time, whichever is shorter. No polling or extra workspace scan. A stop or missing cleanup
+can skip extraction. Unsupported, inaccessible, inconsistent, changing or
+oversized evidence leaves gaps. No retries, retroactive reads or new gates.
+
+- Keep `usage` intact. Optional pass `native` contains summary measurements
+  or `unavailable`. Match session, canonical root, version, attempt interval,
+  main prompt and model. Count distinct request starts, including failed
+  requests. Match successful ends and responses by execution ID. Exclude
+  children and auxiliary timing. Never equate requests with provider retries.
+- [Accounting](../skill/references/codex-waiting.md#development-batch-accounting)
+  joins these summaries at report time. Prefer complete stream fields, fill
+  gaps with native evidence and keep matched pairs together. Generation TPS
+  divides matched output by summed positive `generation_ms` in seconds.
+  This measures the first to last visible chunk at the client. Neither
+  `duration_ms` nor elapsed time measures that window. Effective TPS divides
+  applicable output by corresponding positive `qwen_s`. Each coverage record
+  gives matched tokens, seconds, attempt count, population and partial status.
+- For [QA](validation.md#what-the-runner-can-establish) and edits, correlate
+  main stream requests and results with terminal native calls by call ID.
+  Use scheduler start plus tool duration for completion. An edit candidate
+  needs successful `edit` or `write_file`, positive native diff statistics
+  and a retained target change in this attempt's audits. Review assignment
+  relevance, probes and earlier opaque operations before reporting it.
 
 ## install.py
 

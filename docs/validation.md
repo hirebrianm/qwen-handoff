@@ -18,7 +18,8 @@ requires duplicating worker commands in supervisor checks.
    unavailable, cancelled or still failing without a viable way forward.
    Avoid repeating ineffective approaches.
 2. Wait for the last tool result. Send `structured_output` alone in a
-   separate turn. Report what ran, outcomes, warnings and remaining gaps.
+   separate turn. Put QA executions, outcomes and limitations first after
+   any required permission prefix. Summaries can be redacted or truncated.
    On a permission refusal stop immediately.
 3. Codex inspects the complete diff and actual evidence and decides
    whether to accept or request a correction.
@@ -31,6 +32,23 @@ claim success without running anything. A ready report can reach
 `review` even then. Tool request counts, shell output and workspace
 snapshots do not establish which bytes were tested or which checks ran.
 See [outcomes](cli.md#outcomes).
+
+With [native measurements](cli.md#native-measurements) the runner recognizes
+the existing direct foreground `make qa` or `gmake qa` convention at the
+checkout root, including simple absolute executables. It tracks executions,
+successful and failed results, cancellations and ambiguous calls separately.
+Require matching terminal status and stream result for success or failure.
+Count only applicable calls under the approved plan. The tool outcome
+cannot certify individual recipes, final file coverage or unchanged commands
+through hooks. Review these independently. Other plans remain reportable
+through worker claims and authorized project evidence.
+
+Run QA separately when the plan allows. Pipelines, wrappers, background
+work and compound commands can hide the actual outcome. Never infer a
+pass from the outer exit or erase an established pass because a later
+command failed. Retain separately established outcomes. Leave unresolved
+calls ambiguous. Avoid counting a worker claim and its matching execution
+twice. Keep independent supervisor checks separate.
 
 Qwen Code 0.30.6 can skip a tool requested alongside a completion report.
 The client can split one turn into multiple assistant messages when

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Add opt-in `--native-measurements` for per-worker Qwen Code 0.32.0
+  telemetry. Reconcile reported thoughts, inference requests, generation
+  windows, edit candidates and developer QA evidence. Report weighted
+  generation and effective TPS and outside time. Lead worker summaries
+  with QA limitations and review related failure cases before corrections.
+  Manifest 10 adds the adapter with upgrade and rollback from layout 9.
 - Brief the operator on startup and resume. Report each acceptance with
   metrics before the separate session summary. Include final verification
   in elapsed time. Count a reopened item accepted again in the current

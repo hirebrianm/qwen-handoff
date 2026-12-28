@@ -24,14 +24,31 @@ def _counts(raw: Any) -> dict:
     output, prompt, total = (raw.get(key) for key in ("output_tokens", "input_tokens", "total_tokens"))
     details = raw.get("output_tokens_details")
     nested = details.get("reasoning_tokens") if isinstance(details, dict) else None
-    reasoning = raw.get("reasoning_tokens", nested)
+    aliases = [raw[k] for k in ("reasoning_tokens", "thoughts_token_count", "thoughtsTokenCount") if k in raw]
+    if nested is not None:
+        aliases.append(nested)
+    reasoning = aliases[0] if aliases else None
     counts = {}
     # Native adapters can initialize both input and output to zero without any usage.
-    if count(output) and (output or (count(prompt) and prompt and count(total) and total == prompt)):
+    if (
+        count(output)
+        and output < 2**53
+        and (output or (count(prompt) and prompt and count(total) and total == prompt))
+    ):
         counts["output"] = output
-    if not count(reasoning) or (nested is not None and nested != reasoning):
+    if not count(reasoning) or reasoning >= 2**53 or any(not count(n) or n != reasoning for n in aliases):
         return counts
     counts["reasoning"] = reasoning
+    if (
+        count(output)
+        and output == 0
+        and nested is None
+        and reasoning
+        and count(prompt)
+        and count(total)
+        and total == prompt + reasoning
+    ):
+        counts["output"] = 0
     if count(output) and "output" in counts:
         # Responses details are inclusive. A separate count needs corroborating totals.
         if count(prompt) and count(total) and total:
@@ -65,6 +82,9 @@ def combine_usage(rows: list[dict]) -> dict:
             result[field] = sum(values)
             if len(values) != len(rows) or any(field in row.get("partial", []) for row in rows):
                 result["partial"].append(field)
+    if "reasoning" in result:
+        # The client can estimate thoughts internally, even with detailed native records.
+        result["reasoning_source"] = "native-reported"
     return result
 
 
@@ -111,13 +131,15 @@ class Usage:
 
     def snapshot(self) -> dict:
         subset = combine_usage(list(self.messages.values()))
-        subset["partial"] = [key for key in subset if key != "partial"]
+        subset["partial"] = [key for key in subset if count(subset[key])]
         if self.result is None:
             return dict(subset, source="stream" if self.messages else "no result usage")
         for key, value in self.result.items():
             subset[key] = value
             if key in subset["partial"]:
                 subset["partial"].remove(key)
+        if "reasoning" in subset:
+            subset["reasoning_source"] = "native-reported"
         return dict(subset, source="result" if self.result else "missing result counts")
 
 
@@ -197,8 +219,102 @@ def _attempts(folder: Path) -> list[dict]:
     return list(records.values()) or [{}]
 
 
-def _seconds(value: Any) -> bool:
-    return type(value) in (float, int) and value >= 0 and math.isfinite(value)
+def _seconds(value: Any) -> TypeGuard[float]:
+    if type(value) is int:
+        return 0 <= value < 2**53
+    return type(value) is float and value >= 0 and math.isfinite(value)
+
+
+def reconcile(usage: dict, observed: dict) -> dict:
+    """Supplement per field, replacing a matched pair only as a unit."""
+    extra = observed.get("usage")
+    if not isinstance(extra, dict) or not isinstance(extra.get("partial"), list):
+        return usage
+    result = dict(usage)
+    partial = set(usage.get("partial", []))
+    # Candidate-only results can exclude thoughts. Normalize only a complete,
+    # corroborated population, leaving the original attempt usage intact.
+    if (
+        not observed.get("partial")
+        and extra.get("matched_output") == extra.get("output")
+        and count(extra.get("output"))
+        and count(usage.get("output"))
+        and observed.get("candidate_tokens") == usage["output"]
+        and extra["output"] > usage["output"]
+        and "matched_output" not in usage
+        and not extra["partial"]
+    ):
+        result["output"] = extra["output"]
+    for fields in (("output",), ("reasoning",), ("matched_output", "matched_reasoning")):
+        key = fields[0]
+        if not all(count(extra.get(k)) for k in fields):
+            continue
+        limited = observed.get("partial") or key in extra["partial"]
+        if key in result and (key not in partial or limited and result[key] >= extra[key]):
+            continue
+        if key == "matched_output":
+            pair = extra[key], extra["matched_reasoning"]
+            totals = result.get("output", 0), result.get("reasoning", 0)
+            if (not limited and pair != totals) or any(a > b for a, b in zip(pair, totals, strict=True)):
+                continue
+        for field in fields:
+            result[field] = extra[field]
+            if limited:
+                partial.add(field)
+            else:
+                partial.discard(field)
+    return dict(result, partial=sorted(partial))
+
+
+def _performance(rows: list[dict]) -> dict:
+    """Retain the populations behind each independent ratio, including partial results."""
+    native: list[dict] = [r["native"] if isinstance(r.get("native"), dict) else {} for r in rows]
+    usage = [
+        reconcile(r["usage"] if isinstance(r.get("usage"), dict) else {}, n)
+        for r, n in zip(rows, native, strict=True)
+    ]
+    combined = combine_usage(usage)
+    if combined.get("matched_output"):
+        combined["think_pct"] = 100 * combined["matched_reasoning"] / combined["matched_output"]
+
+    requests = [n["inference_requests"] for n in native if count(n.get("inference_requests"))]
+    result: dict = dict(
+        usage=combined,
+        inference_requests=sum(requests) if requests else None,
+        inference_partial=len(requests) != len(rows) or any(n.get("inference_partial") for n in native),
+    )
+    for metric in ("generation", "effective"):
+        pairs: list[tuple[int, float, Any]] = []
+        for row, observed, counts in zip(rows, native, usage, strict=True):
+            if metric == "generation":
+                tokens, duration = observed.get("generation_tokens"), observed.get("generation_ms")
+                limited = observed.get("partial") or observed.get("generation_partial")
+            else:
+                tokens, duration = counts.get("output"), row.get("qwen_s")
+                limited = "output" in counts.get("partial", []) or row.get("snapshot")
+            if count(tokens) and _seconds(duration) and duration > 0:
+                pairs.append((tokens, duration, limited))
+        seconds = math.fsum(p[1] for p in pairs) / (1000 if metric == "generation" else 1)
+        output = sum(p[0] for p in pairs)
+        result[metric + "_tps"] = output / seconds if seconds else None
+        if seconds:
+            result[metric + "_coverage"] = dict(
+                tokens=output,
+                seconds=seconds,
+                attempts=len(pairs),
+                population=len(rows),
+                partial=len(pairs) != len(rows) or any(p[2] for p in pairs),
+            )
+    outcomes = ("executed", "passed", "failed", "interrupted", "ambiguous")
+    qa = [
+        n["qa"]
+        for n in native
+        if isinstance(n.get("qa"), dict) and all(count(n["qa"].get(k)) for k in outcomes)
+    ]
+    if qa:
+        result["developer_qa"] = {key: sum(q[key] for q in qa) for key in outcomes}
+        result["developer_qa"]["partial"] = len(qa) != len(rows) or any(q.get("partial") for q in qa)
+    return result
 
 
 def totals(rows: list[dict], *, start=None, end=None) -> dict:
@@ -217,16 +333,7 @@ def totals(rows: list[dict], *, start=None, end=None) -> dict:
     outside = share = None
     if elapsed and complete and seconds <= elapsed and all(start <= a <= b <= end for a, b in intervals):
         outside, share = elapsed - seconds, 100 * seconds / elapsed
-    usage = combine_usage(
-        [
-            r["usage"] if isinstance(r.get("usage"), dict) else {}
-            for r in rows
-            if r.get("launched") is not False or r.get("snapshot")
-        ]
-    )
-    denominator = usage.get("matched_output")
-    if denominator:
-        usage["think_pct"] = 100 * usage["matched_reasoning"] / denominator
+    applicable = [r for r in rows if r.get("launched") is not False or r.get("snapshot")]
     efforts = {r.get("requested_reasoning_effort", "Default") for r in launches}
     classified = all(r.get("kind") in ("initial", "correction", "recovery") for r in launches) and (
         len(launches) + sum(r.get("launched") is False and not r.get("snapshot") for r in rows) == len(rows)
@@ -245,7 +352,7 @@ def totals(rows: list[dict], *, start=None, end=None) -> dict:
         tool_requests=sum(sum(v for v in tools.values() if count(v)) for tools in requests)
         if requests or not rows
         else None,
-        usage=usage,
+        **_performance(applicable),
         elapsed_s=elapsed,
         qwen_s=seconds if timed or not rows else None,
         timing_complete=complete,
@@ -265,6 +372,8 @@ def report(work: Path, record: dict) -> dict:
     current = record["sessions"][-1]
     accepted_here = set()
     all_rows: list[dict] = []
+    per_run: dict[str, list[dict]] = {}
+    sessions: dict[str, dict] = {}
     for session in record["sessions"]:
         rows: list[dict] = []
         for name, number in session.get("runs", {}).items():
@@ -276,6 +385,18 @@ def report(work: Path, record: dict) -> dict:
             attempts = _attempts(work / "assignments" / name)
             if any(r.get("dir") and Path(r["dir"]).name != name for r in attempts):
                 raise ValueError("conflicting runner identity")
+            for i, row in enumerate(attempts):
+                sid = row.get("session")
+                if isinstance(sid, str) and sid and "native" in row:
+                    previous = sessions.setdefault(sid, row)
+                    if previous is not row:
+                        if previous.get("qwen_started") == row.get("qwen_started"):
+                            attempts[i] = {}  # Replayed pass, never count its duration twice.
+                        else:
+                            # Different private launches, ambiguous native owner.
+                            previous.pop("native", None)
+                            row.pop("native", None)
+            per_run[name] = attempts
             grouped[number].extend(attempts)
             rows.extend(attempts)
         all_rows.extend(rows)
@@ -311,6 +432,17 @@ def report(work: Path, record: dict) -> dict:
         if accepted and not partial and all(q in ("first", "unchanged", "defect", "repair") for q in accepted)
         else None,
         items=items,
+        attempts={
+            name: {
+                f"{row['part']}-{row['attempt']}": dict(
+                    totals([row]),
+                    edit=row["native"].get("edit") if isinstance(row.get("native"), dict) else None,
+                )
+                for row in attempts
+                if "part" in row
+            }
+            for name, attempts in per_run.items()
+        },
         preparation=totals(grouped[0]),
         session=totals(rows, start=current.get("start"), end=current.get("end")),
         batch=totals(all_rows),

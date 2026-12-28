@@ -85,8 +85,9 @@ Fix pagination on the final page.
 Confirmed the final page includes its last record.
 
 03:20 Qwen · First edit 00:45 · 1,200 tokens · 25.0% reasoning\
-14 tool requests · 300 thought tokens · 1 reported QA pass · First pass\
-0 corrections · 0 recoveries
+8.0 generation TPS · 6.0 effective TPS\
+12 inference requests · 14 tool requests · 300 thought tokens\
+1 confirmed QA pass · First pass · 0 corrections · 0 recoveries
 
 🟢 `STARTING   ` `11:58 PM` `#2 - 1 done` `high ` `fix/pagination`
 
@@ -107,7 +108,9 @@ handoff with the reviewed patch unchanged. The initial result omitted reasoning.
 | Recovery | 04:40 / None | 1,500 / 60.0% | Accepted |
 | **Totals** | **06:40** | **2,000 / 60.0%†** | |
 
-25 tool requests · 1 reported QA pass · 0 corrections · 1 recovery · First pass\
+10.0 generation TPS · 5.0 effective TPS\
+20 inference requests · 25 tool requests · 900 thought tokens†\
+1 confirmed QA pass · 0 corrections · 1 recovery · First pass\
 † Partial Think covers 900 thoughts / 1,500 matched tokens.
 
 After the combined commit and final checkout review, Codex sends the
@@ -133,12 +136,18 @@ reviewed implementation. † Item 2 lacks reasoning for its first 500 tokens.
 | Measure | Result |
 | --- | --: |
 | Outside Qwen | 02:00 |
+| Generation TPS | 9.1 |
+| Effective TPS | 5.3 |
+| Inference requests | 32 |
 | Launches | 3 |
 | Corrections | 0 · 00:00 (0.0%) |
 | Recoveries | 1 |
 | Tool requests | 39 |
 | ‡ Partial Think | 1,200 thoughts / 2,700 matched tokens |
-| Developer QA | 2 reported passes |
+| Developer QA | 2 confirmed passes |
+
+Native-reported thoughts may include estimates. Generation uses 350 seconds
+of client windows. The supervisor verified both QA results against the plan.
 
 `fix/pagination` at `abc1234` · No outstanding work.
 
@@ -150,7 +159,9 @@ is the reported thought share of generated output, which already includes
 those tokens. The example combines 300 and 900 thoughts over 1,200 and
 1,500 matched generated tokens. If the matched denominator is unknown,
 the percentage is unavailable. Neither measure proves provider behavior.
-Time measures worker execution. Edit runs from the first inference request
+The example uses 150 and 200 seconds of matched generation windows.
+Divide 3,200 tokens by their sum for generation TPS and by 600 worker
+seconds for effective TPS. Time measures worker execution. Edit runs from the first inference request
 to the first successful repository change for that attempt. `None` requires
 evidence of no edit. A tool request alone cannot show whether an edit or
 QA ran. `N/A` means inapplicable and zero requires evidence.

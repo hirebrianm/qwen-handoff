@@ -328,7 +328,9 @@ in-scope fixes on every part and attempt. Quick checks cannot replace full
 QA. Respect test-only scope. Require a blocked report for missing required
 plans or skipped, unavailable, cancelled or failing checks. Leave
 supervisor-only checks to the supervisor. Have Qwen wait for the last tool
-result and send `structured_output` alone in a separate turn. A combined
+result and send `structured_output` alone in a separate turn. Put QA
+outcomes, counts and limitations first after any required permission prefix.
+Run full QA separately from other commands when the plan permits. A combined
 handoff requires attention because Qwen Code can skip a sibling action.
 
 Extra checks follow each ready part, with final extras on the last part.
@@ -344,6 +346,13 @@ with `S` set to the installed scripts directory and `BRIEF` to the private file,
 ```sh
 python3 -I -B "$S/run.py" "$BRIEF" --profile example --unit greeting --item 7
 ```
+
+When existing local measurement access is authorized, include
+`--native-measurements` on each applicable launch, including corrections
+and recoveries. Otherwise omit it. The optional Qwen Code 0.32.0 adapter
+reads one session telemetry file after cleanup. It never enables collection.
+Use [batch accounting](references/codex-waiting.md#development-batch-accounting)
+for every outcome and session report, even without native measurements.
 
 For findings use `--investigate` and state the intended scope in the brief.
 It leaves native access unchanged. Never promise enforced read-only access.
@@ -408,12 +417,17 @@ Qwen Code owns internal retries. Never stop based on inferred retry state.
 - Before substantive correction, identify the failed requirement, reproduction
   or evidence and behavior to preserve. Separate confirmed causes from
   uncertainty. Check what the brief and verification missed and which related
-  cases share the assumption (including sibling fixtures). Correct deficient
-  instructions. An unknown cause may warrant focused authorized investigation.
+  cases share the assumption. For a shared architectural assumption, review
+  the directly affected failure cases before dispatch. Record the validation
+  boundary, known counterexamples, relevant sibling cases and established
+  behavior to preserve in the cumulative checkpoint. Include the focused
+  regressions in the replacement brief. Correct deficient instructions.
+  Investigate uncertain causes only as authorized. Avoid speculative expansion.
 - On recurrence, regression, disproportionate complexity or repeated blind
-  spots, reassess scope, supervisor assumptions, missing architectural facts,
-  verification environments and design. Keep settled decisions unless new
-  evidence matters. Narrow or take over within authority when justified.
+  spots, reassess the underlying strategy and original acceptance criteria,
+  scope, supervisor assumptions, missing architectural facts, verification
+  environments and design. Keep settled decisions unless new evidence matters.
+  Narrow or take over within authority when justified.
   Look for simpler existing mechanisms
   and duplicated state or scaffolding. Improve the approach before another
   launch or surface the decision. Never use an arbitrary retry threshold.
@@ -462,7 +476,8 @@ as applicable and explain what remains.
 Include available [metrics](#session-performance) at every item outcome.
 Show worker execution (Time), time to first successful repository edit
 (Edit), generated output (Tokens) and matched thought share (Think).
-Include tool requests, thought tokens, developer QA results and counts
+Add a compact generation and effective TPS line where applicable.
+Include inference and tool requests, thought tokens, developer QA results and counts
 of corrections and recoveries. Mark “First pass” only when earned.
 Never wait for optional data or request extra allowance readings.
 
@@ -481,7 +496,9 @@ Verified the last-page fix and recovered the handoff. Release checks remain.
 | Recovery | 00:40 / None | 200 / 0.0% | Accepted |
 | **Totals** | **08:00** | **2,200 / 31.8%** | |
 
-30 tool requests · 700 thought tokens · 2 reported QA passes · 1 correction · 1 recovery
+8.0 generation TPS · 4.6 effective TPS\
+24 inference requests · 30 tool requests · 700 thought tokens\
+2 reported QA passes · 1 correction · 1 recovery
 
 ## Finish the session
 
@@ -563,8 +580,12 @@ to explain a material finding.
 Never transpose either Markdown table. In bold totals sum Time and Tokens,
 recompute Think from matched counts and omit Edit. Mark gaps within each
 pair. Use `Unavailable` with a short cause for gaps, `N/A` for inapplicable
-and zero only when confirmed. Put remaining metrics below in compact lines or a Measure/Result
-table. Avoid repeating header or table values.
+and zero only when confirmed. For multiple assignments always add a
+supplementary Measure/Result table. For one, compact lines suffice.
+Include outside-Qwen time whenever established, generation TPS, effective
+TPS, inference requests, tool requests, thoughts, developer QA, launches,
+correction time and share, corrections and recoveries. Explain common
+provenance and gaps once per session.
 
 Compute totals and shares at recorded precision. Display shares to one decimal
 place. Round total seconds once, then use `divmod(total, 60)` for minutes
@@ -604,7 +625,12 @@ seconds become 01:00, 26:00 and 01:00:00 respectively.
   inconsistent or overlapping timings or unclear attribution and `N/A`
   for a confirmed zero denominator. Count evidenced developer QA runs
   including failures and reruns. Attribute worker claims. Never infer QA
-  from requests, launch counts or supervisor checks.
+  from requests, launch counts or supervisor checks. Separate reported
+  runs from confirmed execution, successful, failed, interrupted and
+  ambiguous outcomes. Count a corroborated run once. Check the approved
+  plan, final edits and any independent evidence. Outer shell status
+  cannot resolve pipelines or compound commands. Preserve established
+  outcomes across unrelated failures.
 
 ### Optional attempt evidence
 
@@ -613,7 +639,8 @@ item and session totals for main-session `tool_requests`. Count each attempt
 once, including failed requests and structured output. Requests alone prove
 neither execution nor edits.
 
-Use only authorized assignment-specific native metadata. Match the pass
+Use only the reconciled report and authorized assignment-specific metadata.
+Missing fields stay unavailable even when `partial` is empty. Match the pass
 `session`, checkout and attempt boundaries unambiguously. Time proximity
 alone is insufficient. Exclude unrelated sessions, child activity and duplicate
 events. Read only necessary identifiers, counts, timestamps, targets and
@@ -628,6 +655,14 @@ or delays development, review or reporting.
   reasoning again, use input-inclusive `tokens`, estimate counts or treat
   placeholders as measured zero. Never combine a client total with the same
   responses again. Use only one reliable source per measurement.
+- Label native-reported thoughts once. Qwen Code can supply fallback estimates.
+  Distinguish known estimates and independently confirmed provider counts.
+  Neither requested effort nor native reporting establishes provider accuracy.
+- Show TPS to one decimal. For each level divide summed matched tokens
+  by summed positive seconds. Never average rates. Generation uses the
+  client window from first to last visible chunk (`generation_ms`).
+  Effective uses corresponding `qwen_s`. Give tokens
+  and seconds for partial coverage. Count inference starts separately.
 - Think is `100 × sum(matched_reasoning) / sum(matched_output)`. Never
   average rates or reconstruct counts from rounded shares. For fields
   listed in `partial`, mark subtotals and give the exact matched pair

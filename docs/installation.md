@@ -78,7 +78,7 @@ python3 -I -B install.py install --dest "$DEST"
 
 Expect `0.1.0` and the intended new path. Then install and check for
 `installed 0.1.0 verified (14 files)` for the stable release. The
-unreleased development inventory has 15 files including `scripts/accounting.py`.
+unreleased development inventory has 16 files including `scripts/accounting.py` and `scripts/native.py`.
 
 ```sh
 python3 -I -B install.py install --dest "$DEST" --apply
@@ -165,9 +165,9 @@ or `SKILL.md`. A failed cleanup can leave staging files behind.
 With a verified backup use rollback, including when the live
 tree is missing. An incomplete or unfamiliar tree requires manual review.
 Do not discard unexpected files. The stable installer writes a version 8 manifest.
-The development installer writes version 9 and accepts upgrades from both
-versions 8 and 9. Verify `SKILL.md`, `references/codex-waiting.md` and
-`scripts/accounting.py` together, even when version numbers are unchanged.
+The development installer writes version 10 and accepts upgrades from
+versions 8, 9 and 10. Verify `SKILL.md`, `references/codex-waiting.md`,
+`scripts/accounting.py` and `scripts/native.py` together, even when version numbers are unchanged.
 The manifest identifies the file layout independently of the skill version.
 Upgrading from version 7 removes the retired retry module. Rollback
 restores the verified previous layout.

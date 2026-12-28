@@ -181,6 +181,21 @@ retry coverage. Preserve [matched evidence](cli.md#usage-evidence) and
 unknowns. Avoid transcript access, text estimates, additional requests
 and polling. Keep notification and allowance preferences with the host.
 
+The optional [native adapter](../skill/scripts/native.py) isolates the
+headless client schema and reads one [measurement file](cli.md#native-measurements)
+after cleanup. This fixes omissions in the stream without a second supervisor,
+a transcript reader or a history index. The private pass remains authoritative.
+Reporting reuses its bounded observations. A late flush or unsupported format
+can leave gaps. Never enable logging, retry a worker or inspect other sources
+to fill them.
+
+Request lifecycle IDs bind generation windows to responses. The headless
+scheduler reports terminal tool calls with separate execution status and
+timing. The log timestamp can follow a whole group of tools. A successful
+shell tool can still hide an inner failure. Keep those observations separate
+from project verification and acceptance. Never reconstruct command semantics
+or infer assignment scope from a retained path.
+
 ### Spend supervision only where it changes a decision
 
 An advisory checkout lock excludes cooperating supervisors. Identity checks catch a
