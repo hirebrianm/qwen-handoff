@@ -22,6 +22,11 @@ def _counts(raw: Any) -> dict:
     if not isinstance(raw, dict):
         return {}
     output, prompt, total = (raw.get(key) for key in ("output_tokens", "input_tokens", "total_tokens"))
+    return token_counts(raw, output, prompt, total)
+
+
+def token_counts(raw: dict, output, prompt, total) -> dict:
+    """Validate the same thought representations and totals for both sources."""
     details = raw.get("output_tokens_details")
     nested = details.get("reasoning_tokens") if isinstance(details, dict) else None
     aliases = [raw[k] for k in ("reasoning_tokens", "thoughts_token_count", "thoughtsTokenCount") if k in raw]
@@ -268,33 +273,41 @@ def reconcile(usage: dict, observed: dict) -> dict:
 
 def _performance(rows: list[dict]) -> dict:
     """Retain the populations behind each independent ratio, including partial results."""
-    native: list[dict] = [r["native"] if isinstance(r.get("native"), dict) else {} for r in rows]
-    usage = [
-        reconcile(r["usage"] if isinstance(r.get("usage"), dict) else {}, n)
-        for r, n in zip(rows, native, strict=True)
-    ]
+    usage = []
+    requests = []
+    incomplete = False
+    qa = []
+    outcomes = ("executed", "passed", "failed", "interrupted", "ambiguous")
+    generation = []
+    effective = []
+    for row in rows:
+        native = row["native"] if isinstance(row.get("native"), dict) else {}
+        counts = reconcile(row["usage"] if isinstance(row.get("usage"), dict) else {}, native)
+        usage.append(counts)
+        if count(native.get("inference_requests")):
+            requests.append(native["inference_requests"])
+        incomplete |= bool(native.get("inference_partial"))
+        checks = native.get("qa")
+        if isinstance(checks, dict) and all(count(checks.get(k)) for k in outcomes):
+            qa.append(checks)
+
+        tokens, ms = native.get("generation_tokens"), native.get("generation_ms")
+        if count(tokens) and _seconds(ms) and ms > 0:
+            generation.append((tokens, ms, native.get("partial") or native.get("generation_partial")))
+        tokens, duration = counts.get("output"), row.get("qwen_s")
+        if count(tokens) and _seconds(duration) and duration > 0:
+            effective.append((tokens, duration, "output" in counts.get("partial", []) or row.get("snapshot")))
+
     combined = combine_usage(usage)
     if combined.get("matched_output"):
         combined["think_pct"] = 100 * combined["matched_reasoning"] / combined["matched_output"]
-
-    requests = [n["inference_requests"] for n in native if count(n.get("inference_requests"))]
     result: dict = dict(
         usage=combined,
         inference_requests=sum(requests) if requests else None,
-        inference_partial=len(requests) != len(rows) or any(n.get("inference_partial") for n in native),
+        inference_partial=incomplete or len(requests) != len(rows),
     )
-    for metric in ("generation", "effective"):
-        pairs: list[tuple[int, float, Any]] = []
-        for row, observed, counts in zip(rows, native, usage, strict=True):
-            if metric == "generation":
-                tokens, duration = observed.get("generation_tokens"), observed.get("generation_ms")
-                limited = observed.get("partial") or observed.get("generation_partial")
-            else:
-                tokens, duration = counts.get("output"), row.get("qwen_s")
-                limited = "output" in counts.get("partial", []) or row.get("snapshot")
-            if count(tokens) and _seconds(duration) and duration > 0:
-                pairs.append((tokens, duration, limited))
-        seconds = math.fsum(p[1] for p in pairs) / (1000 if metric == "generation" else 1)
+    for metric, pairs, scale in (("generation", generation, 1000), ("effective", effective, 1)):
+        seconds = math.fsum(p[1] for p in pairs) / scale
         output = sum(p[0] for p in pairs)
         result[metric + "_tps"] = output / seconds if seconds else None
         if seconds:
@@ -305,12 +318,6 @@ def _performance(rows: list[dict]) -> dict:
                 population=len(rows),
                 partial=len(pairs) != len(rows) or any(p[2] for p in pairs),
             )
-    outcomes = ("executed", "passed", "failed", "interrupted", "ambiguous")
-    qa = [
-        n["qa"]
-        for n in native
-        if isinstance(n.get("qa"), dict) and all(count(n["qa"].get(k)) for k in outcomes)
-    ]
     if qa:
         result["developer_qa"] = {key: sum(q[key] for q in qa) for key in outcomes}
         result["developer_qa"]["partial"] = len(qa) != len(rows) or any(q.get("partial") for q in qa)

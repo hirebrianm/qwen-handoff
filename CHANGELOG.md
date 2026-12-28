@@ -2,8 +2,8 @@
 
 ## Unreleased
 
-- Add opt-in `--native-measurements` for per-worker Qwen Code 0.32.0
-  telemetry. Reconcile reported thoughts, inference requests, generation
+- Automatically reconcile existing Qwen Code 0.32.0 measurements for each
+  authorized worker. Include reported thoughts, inference requests, generation
   windows, edit candidates and developer QA evidence. Report weighted
   generation and effective TPS and outside time. Lead worker summaries
   with QA limitations and review related failure cases before corrections.

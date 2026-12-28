@@ -181,13 +181,14 @@ retry coverage. Preserve [matched evidence](cli.md#usage-evidence) and
 unknowns. Avoid transcript access, text estimates, additional requests
 and polling. Keep notification and allowance preferences with the host.
 
-The optional [native adapter](../skill/scripts/native.py) isolates the
-headless client schema and reads one [measurement file](cli.md#native-measurements)
-after cleanup. This fixes omissions in the stream without a second supervisor,
-a transcript reader or a history index. The private pass remains authoritative.
-Reporting reuses its bounded observations. A late flush or unsupported format
-can leave gaps. Never enable logging, retry a worker or inspect other sources
-to fill them.
+Accounting belongs to the authorized launch. The [native adapter](../skill/scripts/native.py)
+uses the main worker's initialization to select one existing private
+[measurement file](cli.md#native-measurements) after cleanup. A per-launch
+switch would add a supervisor decision without improving attribution or
+granting access. Only that worker's measurements are in scope. The private
+pass remains authoritative. Reporting reuses it even if a late flush or
+unsupported format left gaps. Never enable logging, retry a worker or
+inspect other sources to fill them.
 
 Request lifecycle IDs bind generation windows to responses. The headless
 scheduler reports terminal tool calls with separate execution status and

@@ -1481,6 +1481,38 @@ class RunnerTest(unittest.TestCase):
                 self.assertEqual(event["checks_passed"], 0)
                 self.assertEqual(self.edit.read_text(), "value = 2\n")
 
+    def test_portable_accounting_follows_each_worker_without_configuration(self):
+        client = self.tools / "qwen-project"
+        worker = """
+import json, re, uuid
+from datetime import datetime, timezone
+from pathlib import Path
+sid = str(uuid.uuid4())
+root = str(Path.cwd())
+print(json.dumps(dict(type="system", subtype="init", session_id=sid, uuid=sid,
+                      model="synthetic", cwd=root, qwen_code_version="0.32.0")))
+now = datetime.now(timezone.utc)
+event = {"event.name": "request_lifecycle", "phase": "started", "kind": "request", "v": 1,
+         "startedAt": int(now.timestamp()*1000), "sessionId": sid, "executionId": str(uuid.uuid4()),
+         "promptId": sid + "########0", "model": "synthetic"}
+row = dict(type="system", subtype="ui_telemetry", version="0.32.0", sessionId=sid, cwd=root,
+           timestamp=now.isoformat(), uuid=str(uuid.uuid4()), systemPayload=dict(uiEvent=event))
+folder = Path.home()/".qwen"/"projects"/re.sub("[^a-zA-Z0-9]", "-", root)/"chats"
+folder.mkdir(parents=True, exist_ok=True)
+path = folder/(sid + ".telemetry.json")
+path.write_text(json.dumps(row) + "\\n")
+path.chmod(0o600)
+print(json.dumps(dict(type="result", session_id=sid, subtype="success", is_error=False,
+                      terminal_reason="completed", structured_result=dict(status="ready", summary="done"))))
+"""
+        client.write_text(f"#!/bin/sh\nexec {shlex.quote(sys.executable)} -I -B -c {shlex.quote(worker)}\n")
+        event = self.invoke(*self.model, *self.check, "--next", self.brief, legacy=False)
+        folder = Path(event["dir"])
+        passes = [json.loads((folder / f"pass-{part}-1.json").read_bytes()) for part in (1, 2)]
+        self.assertNotEqual(passes[0]["session"], passes[1]["session"])
+        self.assertEqual([row["native"]["inference_requests"] for row in passes], [1, 1])
+        self.assertTrue(all(row["native"]["partial"] for row in passes))
+
     def test_portable_default_artifacts_and_model(self):
         identity = checkout.identify(self.repo)
         self.profile(model="profile-model", final_checks=[[str(self.tools / "git"), "diff", "--check"]])

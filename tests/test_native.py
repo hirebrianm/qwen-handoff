@@ -300,13 +300,7 @@ path.write_text("".join(json.dumps(row)+"\\n" for row in rows))
 """
         )
         with patch("native._events", wraps=native._events) as read:
-            batch, exc, _ = self.run_batch(worker, self.batch_args())
-            self.assertIsNone(exc)
-            self.assertNotIn("native", batch.state)
-            read.assert_not_called()
-            batch, exc, _ = self.run_batch(
-                worker, self.batch_args(native_measurements=True, investigate=False)
-            )
+            batch, exc, _ = self.run_batch(worker, self.batch_args(investigate=False))
             self.assertIsNone(exc)
             self.assertEqual(read.call_count, 1)
             row = json.loads((self.home / "pass-1-1.json").read_bytes())
@@ -318,6 +312,53 @@ path.write_text("".join(json.dumps(row)+"\\n" for row in rows))
             self.assertIn("Lead the summary with QA", (self.home / "assignment-1-1.md").read_text())
             self.assertEqual(accounting.totals([row])["usage"]["think_pct"], 25)
             self.assertEqual(read.call_count, 1)
+
+    def test_unsupported_and_mismatched_launch_skip_telemetry(self):
+        msg = dict(init("local"), uuid=self.session, cwd=str(Path.cwd()), qwen_code_version="0.32.0")
+        with patch("native._events") as read:
+            for change in (dict(qwen_code_version="0.33.0"), dict(model="other"), dict(uuid="other")):
+                worker = self.worker([self.line(dict(msg, **change)), self.line(completion())])
+                batch, exc, _ = self.run_batch(worker, self.batch_args(investigate=False))
+                self.assertIsNone(exc)
+                self.assertNotIn("native", batch.state)
+            read.assert_not_called()
+
+    def test_reused_call_id_never_becomes_attributable_again(self):
+        msg = dict(init("local"), uuid=self.session, cwd=str(Path.cwd()), qwen_code_version="0.32.0")
+        call = dict(type="tool_use", name="run_shell_command", id="repeat", input={"command": "make qa"})
+        request = self.line(dict(type="assistant", message=dict(content=[call] * 3)))
+        worker = self.worker([self.line(msg), request, self.line(completion())])
+        with patch.object(native.Evidence, "measure", autospec=True, return_value={}) as measure:
+            batch, exc, _ = self.run_batch(worker, self.batch_args(investigate=False))
+        self.assertIsNone(exc)
+        self.assertEqual(batch.state["tool_requests"]["run_shell_command"], 3)
+        evidence = measure.call_args.args[0]
+        self.assertTrue(evidence.uncertain)
+        self.assertNotIn("repeat", evidence.calls)
+
+    def test_replaced_private_file_rejected_before_decoding(self):
+        self.response()
+        path = self.write()
+        replacement = path.with_suffix(".replacement")
+        replacement.write_bytes(path.read_bytes())
+        replacement.chmod(0o600)
+        original = os.open
+
+        def swap(name, flags):
+            replacement.replace(path)
+            return original(name, flags)
+
+        with patch("native.os.open", side_effect=swap), patch("config._parse") as decode:
+            self.assertTrue(self.measure()["unavailable"])
+            decode.assert_not_called()
+
+    def test_runtime_directory_must_be_external_and_safe(self):
+        self.response()
+        self.base = self.root / "runtime"
+        self.write()
+        with patch.dict(os.environ, QWEN_RUNTIME_DIR=str(self.base)), patch("native.os.open") as opened:
+            self.assertTrue(self.measure()["unavailable"])
+            opened.assert_not_called()
 
     def test_concurrent_files_partial_worker_and_bounded_read(self):
         self.response()
@@ -392,6 +433,7 @@ path.write_text("".join(json.dumps(row)+"\\n" for row in rows))
         self.write()
         observed = self.measure()
         self.assertEqual(observed["qa"]["passed"], 1)
+        self.assertTrue(observed["qa"]["partial"])
         self.assertNotIn("edit", observed)
         self.assertNotIn("inference_requests", observed)
         self.state["investigate"] = True
@@ -400,7 +442,7 @@ path.write_text("".join(json.dumps(row)+"\\n" for row in rows))
     def test_worker_report_and_stream_survive_inaccessible_sidecar(self):
         msg = dict(init("local"), uuid=self.session, cwd=str(Path.cwd()), qwen_code_version="0.32.0")
         worker = self.worker([self.line(msg), self.line(completion(usage=dict(output_tokens=10)))])
-        batch, exc, _ = self.run_batch(worker, self.batch_args(native_measurements=True, investigate=False))
+        batch, exc, _ = self.run_batch(worker, self.batch_args(investigate=False))
         self.assertIsNone(exc)
         self.assertEqual(batch.state["summary"], "done")
         self.assertTrue(batch.state["native"]["unavailable"])

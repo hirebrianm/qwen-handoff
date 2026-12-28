@@ -14,6 +14,7 @@ import posixpath
 import re
 import stat
 import sys
+from contextlib import contextmanager
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -74,12 +75,14 @@ def _check_dir(path, source, private):
         raise ValueError(f"{source}: must not grant group or other access")
 
 
-def _read_file(path, label):
-    """Read a private Handoff file."""
+@contextmanager
+def _open_private(path, label):
+    """Open an owned private file once. Callers bound their own reads."""
     try:
         info = os.lstat(path)
     except FileNotFoundError:
-        return None
+        yield None, None
+        return
     except OSError as exc:
         raise _error(label, "file", f"cannot be inspected: {exc.strerror or exc}") from None
     if stat.S_ISLNK(info.st_mode):
@@ -98,30 +101,31 @@ def _read_file(path, label):
         fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
     except OSError:
         raise _error(label, "file", "cannot be opened without following symlinks") from None
-    size = 0
-    chunks = []
     try:
-        opened = os.fstat(fd)
-        if (
-            not stat.S_ISREG(opened.st_mode)
-            or opened.st_nlink != 1
-            or opened.st_uid != os.getuid()
-            or opened.st_mode & 0o077
-        ):
-            raise _error(label, "file", "changed while opening; refusing to read it")
-        while size <= MAX_FILE_BYTES:
-            chunk = os.read(fd, MAX_FILE_BYTES + 1 - size)
-            if not chunk:
-                break
-            chunks.append(chunk)
-            size += len(chunk)
+        with os.fdopen(fd, "rb") as stream:
+            opened = os.fstat(fd)
+            if (
+                not os.path.samestat(info, opened)
+                or not stat.S_ISREG(opened.st_mode)
+                or opened.st_nlink != 1
+                or opened.st_uid != os.getuid()
+                or opened.st_mode & 0o077
+            ):
+                raise _error(label, "file", "changed while opening; refusing to read it")
+            yield stream, info
     except OSError as exc:
         raise _error(label, "file", f"cannot be read: {exc.strerror or exc}") from None
-    finally:
-        os.close(fd)
-    if size > MAX_FILE_BYTES:
+
+
+def _read_file(path, label):
+    """Read a private Handoff file."""
+    with _open_private(path, label) as (stream, _):
+        if stream is None:
+            return None
+        data = stream.read(MAX_FILE_BYTES + 1)
+    if len(data) > MAX_FILE_BYTES:
         raise _error(label, "file", f"exceeds the {MAX_FILE_BYTES}-byte limit")
-    return b"".join(chunks)
+    return data
 
 
 def _reject_constant(token):

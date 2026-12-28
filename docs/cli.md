@@ -35,7 +35,6 @@ worker.
 | `--validate-investigation` | off | Enable explicitly approved supervisor checks for analysis |
 | `--context-file FILE` | none | Private absolute UTF-8 facts file outside checkout, 1 to 8192 bytes |
 | `--unit LABEL` | batch directory name | Short behavioral label shared by follow-up attempts |
-| `--native-measurements` | off | Reconcile existing authorized worker telemetry once after cleanup |
 | `--item N` | absent | Positive host plan number, preserved through repairs |
 | `--total N` | absent | Known plan size, requires item and cannot be smaller |
 | `--milestone TEXT`, `--label TEXT` | absent | Nonblank printable status values up to 80 characters each |
@@ -185,8 +184,8 @@ for generated output, thought counts and edit timing.
 The first attempt of each part uses `--kind` (default `initial`). Automatic
 repairs use `correction`. A fresh batch can therefore say `initial` for
 an existing item. The host reconciles attempts with the brief and review
-history, decides acceptance and obtains Codex usage. Optional measurements distinguish native tool outcomes
-from worker claims and supervisor checks. See [session performance](../skill/SKILL.md#session-performance).
+history, decides acceptance and obtains Codex usage.
+See [session performance](../skill/SKILL.md#session-performance).
 
 Live punctuation repetition reports `repetitive_generation`. Qwen Code
 manages retries. See [safeguards](safeguards.md) for thresholds and
@@ -223,10 +222,11 @@ for output without supporting usage is insufficient.
 
 ### Native measurements
 
-Use `--native-measurements` only with authority for the worker's existing
-local measurement file and tool metadata. Repeat for authorized follow-ups.
-It changes no Qwen settings, collection, network access or permissions.
-Without it the runner uses only normal stream and audit evidence.
+Each authorized launch automatically accounts for its own worker, including
+corrections and recoveries. This covers existing, accessible measurement
+metadata for that attempt only. It grants no access to other sessions and
+changes no settings, collection, network access or permissions. Stream
+usage and workspace audits remain independent of native availability.
 
 For a matching standalone Qwen Code 0.32.0 initialization the runner reads
 only `projects/<sanitized-root>/chats/<session-uuid>.telemetry.json` under

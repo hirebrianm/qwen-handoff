@@ -347,12 +347,9 @@ with `S` set to the installed scripts directory and `BRIEF` to the private file,
 python3 -I -B "$S/run.py" "$BRIEF" --profile example --unit greeting --item 7
 ```
 
-When existing local measurement access is authorized, include
-`--native-measurements` on each applicable launch, including corrections
-and recoveries. Otherwise omit it. The optional Qwen Code 0.32.0 adapter
-reads one session telemetry file after cleanup. It never enables collection.
-Use [batch accounting](references/codex-waiting.md#development-batch-accounting)
-for every outcome and session report, even without native measurements.
+The runner automatically reconciles available measurements for its own
+authorized worker after cleanup. Use [batch accounting](references/codex-waiting.md#development-batch-accounting)
+for every outcome and session report.
 
 For findings use `--investigate` and state the intended scope in the brief.
 It leaves native access unchanged. Never promise enforced read-only access.
@@ -634,20 +631,14 @@ seconds become 01:00, 26:00 and 01:00:00 respectively.
 
 ### Optional attempt evidence
 
-Use the batch report and attempt records even without structured completion. Report
-item and session totals for main-session `tool_requests`. Count each attempt
-once, including failed requests and structured output. Requests alone prove
-neither execution nor edits.
-
-Use only the reconciled report and authorized assignment-specific metadata.
-Missing fields stay unavailable even when `partial` is empty. Match the pass
-`session`, checkout and attempt boundaries unambiguously. Time proximity
-alone is insufficient. Exclude unrelated sessions, child activity and duplicate
-events. Read only necessary identifiers, counts, timestamps, targets and
-outcomes. Skip sources without safe metadata access. Never search history,
-inspect transcripts, credentials or raw arguments, retain reasoning text,
-enable collection or poll. Optional data never changes acceptance standards
-or delays development, review or reporting.
+Use the reconciled report even without structured completion. Report
+main-session `tool_requests` including failed requests and structured output.
+Require matching session, checkout and attempt evidence. Time alone cannot
+establish attribution. Check each field independently. Missing values stay
+unavailable even when `partial` is empty. Never reopen telemetry, search
+history, inspect transcripts, credentials or raw arguments, retain reasoning
+text, enable collection or poll. Gaps never delay work or change acceptance
+standards.
 
 - Use attempt `usage` independently of requested effort. Report `output`
   and `reasoning` separately. Native candidate counts may omit reasoning.
@@ -672,11 +663,11 @@ or delays development, review or reporting.
   or legacy extraction gaps as applicable.
 - First edit runs from the first recorded inference request to completion
   of the first confirmed successful change to assigned repository content.
-  Confirm the target and effect with a successful tool result or equivalent
-  evidence. Require comparable timestamps and coverage through that edit. Exclude
-  failed or no-op writes, experiments, scratch files, task lists, supervisor
-  artifacts and unrelated activity. File times or a final diff alone cannot
-  establish timing. Use `None` only with sufficient evidence of no edit.
+  Use `edit.candidate_s` only after confirming the target, effect and
+  coverage through that edit, including earlier shell actions. Exclude
+  failures, no-ops, probes, scratch files, supervisor artifacts and unrelated
+  work. File times or a final diff alone cannot establish timing.
+  Use `None` only for confirmed `none`.
 - Use `Unavailable` for insufficient evidence. Mark known subsets `Partial`
   with their limits, including truncated streams. Never present a later edit
   as first across a gap or mix populations in a ratio.

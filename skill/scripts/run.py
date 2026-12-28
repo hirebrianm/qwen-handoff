@@ -551,10 +551,8 @@ class Batch:
                     self.first_tool = self.first_tool or name
                     calls = self.state.setdefault("tool_requests", {})
                     calls[name] = calls.get(name, 0) + 1
-                    if self.evidence:
-                        self.evidence.observe(block, name)
-            elif main and key and self.evidence:
-                self.evidence.observe(block, None)
+            if main and self.evidence and not self.state["investigate"]:
+                self.evidence.observe(block, self.tool_names.get(key, "") if request else None)
 
     def supervise(self, cmd, phase, log, *, inference=False, prompt=None):
         self.remaining()
@@ -562,8 +560,6 @@ class Batch:
         if signal.getsignal(signal.SIGCHLD) == signal.SIG_IGN:
             raise Stop("SIGCHLD is ignored. Start the supervisor with default child handling")
         before = self.audit()
-        if inference and not getattr(self.args, "native_measurements", False):
-            before = None
         self.progress = time.monotonic()
         check_limit = float("inf")
         if not inference and self.args.check_timeout < self.deadline - self.progress:
@@ -714,12 +710,14 @@ class Batch:
                                     raise Stop("missing startup session")
                                 if initialized:
                                     raise Stop("duplicate startup record")
-                                if msg.get("cwd", str(Path.cwd())) != str(Path.cwd()):
+                                root = Path.cwd()
+                                if msg.get("cwd", str(root)) != str(root):
                                     raise Stop("client cwd differs from the verified checkout")
                                 initialized = True
-                                self.state.update(model=msg.get("model"), session=msg.get("session_id"))
-                                if getattr(self.args, "native_measurements", False):
-                                    self.evidence = native.for_worker(msg, Path.cwd(), self.args.model)
+                                self.state.update(model=msg.get("model"), session=sid)
+                                self.evidence = native.for_worker(msg, root, self.args.model)
+                                if not self.evidence or self.state["investigate"]:
+                                    before = None
                                 mode = msg.get("permission_mode")
                                 if isinstance(mode, str) and re.fullmatch(r"[a-zA-Z0-9_-]{1,40}", mode):
                                     self.state["client_mode"] = mode
@@ -1076,11 +1074,6 @@ def main():
         "--inspect-first",
         action="store_true",
         help="request one unverified pass without scheduled checks. Native access stays unchanged",
-    )
-    parser.add_argument(
-        "--native-measurements",
-        action="store_true",
-        help="reconcile authorized per-worker Qwen Code telemetry after cleanup",
     )
     parser.add_argument("--item", type=int, help="positive plan item number for private status")
     parser.add_argument("--total", type=int, help="known plan size, requires --item")

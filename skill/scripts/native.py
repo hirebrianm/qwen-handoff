@@ -1,17 +1,18 @@
-"""Optional Qwen Code 0.32 telemetry adapter. No discovery, transcript or provider access."""
+"""Qwen Code 0.32 worker telemetry. No discovery, transcript or provider access."""
 
 import math
 import os
 import re
-import stat
 import time
 from datetime import datetime
 from pathlib import Path
 from typing import NamedTuple
 
 import accounting
+import checkout
 import config
 import runtime
+import validation
 
 UUID = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 VERSION = "0.32.0"
@@ -34,29 +35,17 @@ def for_worker(init: dict, root: Path, model: str) -> "Evidence | None":
 
 def _events(root: Path, session: str, start: float, end: float, deadline: float):
     base = Path(os.environ.get("QWEN_RUNTIME_DIR") or os.environ.get("QWEN_HOME") or Path.home() / ".qwen")
-    if (
-        not base.is_absolute()
-        or ".." in base.parts
-        or base.is_relative_to(root)
-        or time.monotonic() >= deadline
-    ):
+    if not base.is_absolute() or ".." in base.parts or time.monotonic() >= deadline:
         raise ValueError
     folder = base / "projects" / re.sub("[^a-zA-Z0-9]", "-", str(root)) / "chats"
     path = folder / (session + ".telemetry.json")
-    runtime._safe_components(path)
+    runtime._safe_components(folder)
+    if checkout.touches_tree(folder, root):
+        raise ValueError
     for directory in (base, folder.parent.parent, folder.parent, folder):
         config._check_dir(directory, "native", False)
-    info = path.lstat()
-    if not stat.S_ISREG(info.st_mode) or not 0 < info.st_size <= MAX_BYTES:
-        raise ValueError
-    with os.fdopen(os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW), "rb") as stream:
-        opened = os.fstat(stream.fileno())
-        if (
-            not os.path.samestat(info, opened)
-            or opened.st_uid != os.getuid()
-            or opened.st_nlink != 1
-            or opened.st_mode & 0o077
-        ):
+    with config._open_private(path, "telemetry") as (stream, info):
+        if stream is None or not 0 < info.st_size <= MAX_BYTES:
             raise ValueError
         identities: dict = {}
         left = info.st_size
@@ -100,17 +89,8 @@ def _events(root: Path, session: str, start: float, end: float, deadline: float)
                 continue
             if not UUID.fullmatch(row["uuid"]):
                 raise ValueError
-            _put(
-                identities,
-                row["uuid"],
-                (
-                    event["event.name"],
-                    event.get("phase"),
-                    event.get("executionId"),
-                    event.get("execution_id"),
-                    event.get("call_id"),
-                ),
-            )
+            keys = ("phase", "executionId", "execution_id", "call_id")
+            _put(identities, row["uuid"], (event["event.name"], *(event.get(k) for k in keys)))
             # Drop bodies before correlation. Never inspect persisted arguments.
             for field in ("function_args", "response_text", "error", "error_message"):
                 event.pop(field, None)
@@ -126,15 +106,9 @@ def _put(index: dict, key, value) -> None:
 
 
 def _response(event: dict) -> dict:
-    raw = dict(
-        input_tokens=event.get("input_token_count"),
-        output_tokens=event.get("output_token_count"),
-        total_tokens=event.get("total_token_count"),
+    counts = accounting.token_counts(
+        event, event.get("output_token_count"), event.get("input_token_count"), event.get("total_token_count")
     )
-    for key in ("thoughts_token_count", "thoughtsTokenCount", "reasoning_tokens", "output_tokens_details"):
-        if key in event:
-            raw[key] = event[key]
-    counts = accounting._counts(raw)
     if "output" not in counts and counts.get("reasoning") == 0:
         return {}
     return counts
@@ -180,7 +154,14 @@ class Evidence:
                 error = block.get("is_error")
                 self.results[key] = error if key not in self.results and type(error) is bool else None
             return
-        if name not in (*EDIT, SHELL, "notebook_edit"):
+        key = block.get("id")
+        if not key or not name:
+            # The runner supplies an empty name for every reuse of an ID.
+            self.uncertain = True
+            if key:
+                self.calls.pop(key, None)
+            return
+        if name not in validation.WRITERS:
             if name not in (
                 "read_file",
                 "glob",
@@ -190,12 +171,6 @@ class Evidence:
                 "structured_output",
             ):
                 self.opaque = True
-            return
-        key = block.get("id")
-        if not key or key in self.calls:
-            self.uncertain = True
-            if key:
-                self.calls.pop(key, None)
             return
         args = block.get("input", {})
         target = args.get("file_path")
@@ -220,15 +195,13 @@ class Evidence:
             now = time.monotonic()
             budget = min(0.5, (deadline - now) / 10)
             events = _events(self.root, session, start, end, now + budget)
-            result = self._measure(events, session, model, start, end, state["usage"], finished)
-            if state.get("investigate"):
-                result.pop("qa", None)
-                result.pop("edit", None)
-            return result
-        except (OSError, ValueError, TypeError, KeyError, AttributeError, OverflowError, RecursionError):
+            return self._measure(events, state, start, end, finished)
+        except (OSError, ValueError, TypeError, KeyError, AttributeError, OverflowError, RuntimeError):
             return {"unavailable": True}
 
-    def _measure(self, events, session, model, start, end, usage, finished):
+    def _measure(self, events, state, start, end, finished):
+        session, model = state["session"], state["model"]
+        development = not state.get("investigate")
         starts: dict = {}
         ends: dict = {}
         responses: dict = {}
@@ -240,7 +213,8 @@ class Evidence:
             if kind == "request_lifecycle":
                 key = event["executionId"]
                 if (
-                    event["v"] != 1
+                    type(event["v"]) is not int
+                    or event["v"] != 1
                     or event["sessionId"] != session
                     or not UUID.fullmatch(key)
                     or event["kind"] != "request"
@@ -278,61 +252,23 @@ class Evidence:
                     key,
                     (_response(event), event.get("generation_ms"), event.get("output_token_count")),
                 )
-            elif kind == "qwen-code.tool_call" and event.get("prompt_id") == prompt:
+            elif development and kind == "qwen-code.tool_call" and event.get("prompt_id") == prompt:
                 call = event.get("call_id")
                 if call in self.calls:
                     _put(tools, call, _tool(event, start, end))
-                elif event.get("function_name") in (*EDIT, SHELL, "notebook_edit"):
+                elif event.get("function_name") in validation.WRITERS:
                     self.uncertain = True
 
-        if not starts:
-            result: dict = {"unavailable": True}
-            self._tools(result, tools, start, False)
-            result.pop("edit", None)
-            return result
-        if any(starts.get(k) != v[0] for k, v in ends.items()):
-            raise ValueError
-        request_gap |= bool(responses.keys() - starts.keys())
-        rows = []
-        matched = []
-        candidates = 0
-        for key, when in starts.items():
-            if key not in ends or ends[key][2] != "success" or key not in responses:
-                continue
-            counts, duration, output = responses[key]
-            rows.append(counts)
-            if accounting.count(output) and output < 2**53:
-                candidates += output
-            if "output" in counts and accounting.count(duration) and 0 < duration <= ends[key][1] - when:
-                matched.append((counts["output"], duration))
-        partial = request_gap or not finished or len(rows) != len(starts)
-        if "output" in usage and "output" not in usage["partial"] and candidates != usage["output"]:
-            partial = request_gap = True
-            if candidates > usage["output"]:
-                rows, matched = [], []
-        result = dict(
-            candidate_tokens=candidates,
-            inference_requests=len(starts),
-            responses=len(rows),
-            partial=partial,
-            inference_partial=not finished or request_gap,
-            usage=accounting.combine_usage(rows),
-        )
-        if matched:
-            result.update(
-                generation_tokens=sum(m[0] for m in matched),
-                generation_ms=math.fsum(m[1] for m in matched),
-                generation_responses=len(matched),
-                generation_partial=len(matched) != len(starts),
+        result, request_gap = _requests(starts, ends, responses, state["usage"], request_gap, finished)
+        if development:
+            self._tools(
+                result, tools, min(starts.values(), default=start), finished and bool(starts), request_gap
             )
-        self._tools(result, tools, min(starts.values()), finished)
-        if request_gap:
-            result.pop("edit", None)
         return result
 
-    def _tools(self, result, tools, first, finished):
+    def _tools(self, result, tools, first, finished, request_gap):
         edits = []
-        unknown = self.uncertain or self.changed is None
+        unknown = self.uncertain or self.changed is None or request_gap
         qa = dict(executed=0, passed=0, failed=0, interrupted=0, ambiguous=0)
         for key, (name, detail) in self.calls.items():
             tool = tools.get(key)
@@ -367,6 +303,49 @@ class Evidence:
             result["edit"] = dict(candidate_s=(done - first) / 1000, target=target)
         elif not unknown and finished and not self.opaque and not self.changed:
             result["edit"] = "none"
+
+
+def _requests(starts, ends, responses, usage, request_gap, finished):
+    """Join each successful response once. Missing starts also invalidate the edit clock."""
+    if not starts:
+        return {"unavailable": True}, True
+    if any(starts.get(k) != v[0] for k, v in ends.items()):
+        raise ValueError
+    request_gap |= bool(responses.keys() - starts.keys())
+    rows = []
+    candidates = tokens = milliseconds = matched = 0
+    for key, when in starts.items():
+        if key not in ends or ends[key][2] != "success" or key not in responses:
+            continue
+        counts, duration, output = responses[key]
+        rows.append(counts)
+        if accounting.count(output) and output < 2**53:
+            candidates += output
+        if "output" in counts and accounting.count(duration) and 0 < duration <= ends[key][1] - when:
+            tokens += counts["output"]
+            milliseconds += duration
+            matched += 1
+    partial = request_gap or not finished or len(rows) != len(starts)
+    if "output" in usage and "output" not in usage["partial"] and candidates != usage["output"]:
+        partial = request_gap = True
+        if candidates > usage["output"]:
+            rows, matched = [], 0
+    result = dict(
+        candidate_tokens=candidates,
+        inference_requests=len(starts),
+        responses=len(rows),
+        partial=partial,
+        inference_partial=not finished or request_gap,
+        usage=accounting.combine_usage(rows),
+    )
+    if matched:
+        result.update(
+            generation_tokens=tokens,
+            generation_ms=milliseconds,
+            generation_responses=matched,
+            generation_partial=matched != len(starts),
+        )
+    return result, request_gap
 
 
 class Tool(NamedTuple):

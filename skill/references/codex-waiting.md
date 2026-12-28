@@ -277,18 +277,10 @@ add it to the corresponding pass or infer a duration from a live status.
 
 Read `generation_tps`, `effective_tps` and their respective `_coverage`
 fields, `inference_requests` and `inference_partial`, `usage` and
-`developer_qa` directly. Check each field and its coverage independently.
-The runner saves optional native observations once. Never reopen native
-files to supplement a gap. Missing values are unavailable.
-
-For attempt `edit`, review the candidate target against the assignment
-and retained changes. Use `candidate_s` only after confirming relevance
-and coverage through that operation, including any earlier shell actions.
-Exclude scratch or unrelated work. Use `None` for confirmed `none` only.
-Otherwise report unavailable. For developer QA, compare native direct
-foreground Make QA outcomes with the approved plan and Qwen's summary.
-Separate worker claims, ambiguous commands and independent checks.
-No tool observation establishes final-file verification or acceptance.
+`developer_qa` directly. Compare direct foreground Make QA outcomes with
+the approved plan and worker summary. Apply the [attempt evidence rules](../SKILL.md#optional-attempt-evidence)
+to edit candidates and gaps. No tool observation establishes final-file
+verification or acceptance.
 
 For legacy work preserve the original Markdown, mappings and reports.
 Link only established runs and decisions. Use `null` for unknown earlier
