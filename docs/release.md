@@ -63,7 +63,11 @@ restart acceptance. Hosted verification and publication remain separate.
 4. Rehearse [installation](installation.md), [profile compatibility](configuration.md#native-permissions-and-migration),
    rollback and removal in a private disposable directory. Verify that
    upgrading a version 7 manifest removes the retired module and rollback
-   restores it. Check the new version 8 inventory. Compare the
+   restores it. Test upgrade and rollback of the stable version 8 inventory.
+   Verify the development version 9 manifest includes the accounting helper
+   and compare the installed skill and supervisor reference byte for byte.
+   Exercise interrupted measurements, resumed counts and surviving writers.
+   Compare the
    installer, runtime, prompts and client assumptions with the last live
    acceptance. Record which evidence carries over and why. If behavior or
    the client environment changed, obtain separate authorization for

@@ -31,8 +31,13 @@ for interruption as soon as launch returns and during supervision. It
 holds the lock and defers further interruptions through cleanup,
 including up to two more seconds to reap the leader. If cleanup is
 incomplete, verify the group and retained edits before resuming.
-Descendants that escape the group or abrupt supervisor death still require
-operator verification. Never signal a stale PID from an old status file.
+The runner passes its locked root descriptor to the launcher and separate
+checks. On abrupt runner death a surviving holder keeps cooperating writers
+out until the last copy closes. A launcher may close inherited descriptors
+or pass one on. An escaped descendant, a lost runner, SIGKILL or host failure
+can leave cleanup or evidence incomplete. No stale file needs deletion.
+Follow [operator recovery](diagnostics.md#operator-recovery). Never signal
+a stale PID from an old status file.
 
 ## Liveness and evidence
 

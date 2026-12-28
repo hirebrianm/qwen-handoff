@@ -20,6 +20,7 @@ from datetime import datetime
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import accounting
 import checkout
 import config
 import runtime
@@ -52,6 +53,8 @@ On a permission refusal, stop immediately. Do not retry or bypass it. Report blo
 and begin the summary with "Permission blocked: TOOL" using the tool name, then describe the impact.
 """
 IMPLEMENT = """Include regression tests and affected documentation within scope. Keep checks intact.
+Reuse existing abstractions and behavioral fixtures. Keep the change cohesive.
+Preserve correct work and explain any material growth or unrelated verification failure.
 Follow project formatting instructions. For a missing final newline use the approved
 formatter on the intended files and verify the bytes. Remove only your temporary probes.
 """
@@ -323,6 +326,7 @@ class Batch:
         self.progress = self.start
         self.last_save = 0.0
         self.result_defect = False
+        self.usage = accounting.Usage()
 
     def remaining(self):
         if (self.folder / "STOP").exists():
@@ -391,6 +395,7 @@ class Batch:
         if self.state.get("item") is not None:
             stamp = datetime.now().astimezone()
             self.state["progress_line"] = progress_line(self.state, self.baseline, stamp)
+        self.state["usage"] = self.usage.snapshot()
         temp = self.folder / "status.tmp"
         temp.write_text(json.dumps(self.state) + "\n")
         temp.replace(self.folder / "status.json")
@@ -402,6 +407,7 @@ class Batch:
                 json.dumps(
                     dict(
                         event="progress",
+                        dir=str(self.folder),
                         progress_line=self.state["progress_line"],
                         kind=self.state.get("kind"),
                         attempt=self.state["attempt"],
@@ -587,6 +593,8 @@ class Batch:
                 proc = sp.Popen(  # noqa: S603 - reviewed argv, no shell
                     cmd,
                     start_new_session=True,
+                    # Keep the same advisory lock alive across abrupt runner loss.
+                    pass_fds=(self.args.lock_fd,) if hasattr(self.args, "lock_fd") else (),
                     env=env,
                     umask=getattr(self.args, "caller_umask", -1),
                     stderr=out if inference else sp.STDOUT,
@@ -600,9 +608,13 @@ class Batch:
                 raise Stop(f"{phase} could not start (errno {exc.errno})") from exc
             try:
                 self.invalidate_audit()
-                if not inference:
+                if inference:
+                    self.state["launched"] = True
+                else:
                     self.state["checks_started"] = self.state.get("checks_started", 0) + 1
                 checkpoint()
+                if isinstance(proc.pid, int):
+                    self.publish(child_pid=proc.pid)
                 if proc.stdout is None:
                     raise Stop("missing subprocess pipe")
                 watch.register(proc.stdout, selectors.EVENT_READ)
@@ -702,6 +714,8 @@ class Batch:
                                 mode = msg.get("permission_mode")
                                 if isinstance(mode, str) and re.fullmatch(r"[a-zA-Z0-9_-]{1,40}", mode):
                                     self.state["client_mode"] = mode
+                            if main and result is None:
+                                self.usage.observe(msg)
                             self.observe_tools(msg, main, child, result is not None)
                             if kind == "result":
                                 self.observe_denials(msg)
@@ -734,6 +748,7 @@ class Batch:
                             proc.stdout.close()
                     finally:
                         cleanup(proc)
+                        self.state.pop("child_pid", None)
                     checkpoint()
                 except KeyboardInterrupt:
                     interrupted = True
@@ -769,10 +784,13 @@ class Batch:
             "model",
             "repeated_characters",
             "qwen_s",
+            "qwen_started",
+            "usage",
         ):
             self.state.pop(name, None)
         self.state.update(
             attempt=attempt,
+            launched=False,
             repetitive_generation=0,
             checks_s=0,
             kind=self.args.kind if attempt == 1 else "correction",
@@ -780,6 +798,7 @@ class Batch:
         file = self.folder / f"assignment-{label}.md"
         analysis = getattr(self.args, "investigate", False)
         self.state.update(tool_requests={}, investigate=analysis)
+        self.usage = accounting.Usage()
         self.tool_names.clear()
         self.in_turn = False
         self.combined_report = False
@@ -824,6 +843,7 @@ class Batch:
             "--json-schema",
             json.dumps(SCHEMA),
         ]
+        self.state["qwen_started"] = time.time()
         started = time.monotonic()
         try:
             with file.open("rb") as prompt:
@@ -832,6 +852,7 @@ class Batch:
                 )
         finally:
             self.state["qwen_s"] = round(time.monotonic() - started, 3)
+            self.state["usage"] = self.usage.snapshot()
         if self.combined_report:
             raise Stop(
                 "Qwen combined structured_output with another tool. An action may have been skipped. Preserve edits and report in a separate turn"
@@ -882,11 +903,10 @@ class Batch:
             parts=len(assignments), repairs=0, parts_completed=0, unit=self.args.unit or self.folder.name
         )
         for index, assignment in enumerate(assignments, 1):
-            self.state.update(part=index)
             checks = list(self.args.check)
             if index == len(assignments):
                 checks.extend(self.args.final_check)
-            self.part(assignment, checks)
+            self.part(assignment, checks, index)
             self.state.update(parts_completed=index)
         if self.args.inspect_first:
             raise Stop("unverified changes require inspection and project QA")
@@ -898,8 +918,8 @@ class Batch:
         )
         return 0
 
-    def part(self, assignment, checks):
-        part, total = self.state["part"], self.state["parts"]
+    def part(self, assignment, checks, part=1):
+        total = self.state["parts"]
         text = assignment = (
             f"Part {part} of {total}. Earlier parts, if any, are already "
             "present in the working tree. Preserve them.\n" + assignment
@@ -917,7 +937,8 @@ class Batch:
             self.remaining()
             if "requested_reasoning_effort" in self.state and (attempt > 1 or part > 1):
                 config.check_reasoning_files(Path.cwd())
-            self.state.update(checks_started=0, checks_passed=0)
+            # A stop between parts must not relabel the preceding attempt.
+            self.state.update(part=part, checks_started=0, checks_passed=0)
             label = f"{part}-{attempt}"
             if attempt > 1:
                 self.state["repairs"] += 1
@@ -1128,9 +1149,10 @@ def main():
         if not args.model or not args.model.strip():
             parser.error("specify a nonempty --model or configure a model")
         assignments = [read_brief(path, args.deadline) for path in [args.assignment, *args.next]]
-        with checkout.locked_checkout(
-            root, profile.get("identity", current), deadline=args.deadline
-        ) as bound:
+        with checkout.writer_lock(root, profile.get("identity", current), deadline=args.deadline) as (
+            bound,
+            args.lock_fd,
+        ):
             os.chdir(root)
             args.checkout = bound
             if args.reasoning_effort is not None:

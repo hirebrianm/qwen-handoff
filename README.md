@@ -110,7 +110,10 @@ See [prompts for time limits, STOP and resume](docs/prompts.md).
 Codex announces assignments, relays blockers and refusals immediately
 and reports outcomes at review. The automatic [session summary](docs/faq.md#cost-and-speed)
 groups results by assignment and shows elapsed time, Qwen's share,
-first-pass acceptance and allowance availability.
+first-pass acceptance and allowance availability. Resuming the same plan
+keeps both item numbers and accepted counts. Worker time and allowances
+in the opening cover this session. Reported output and reasoning counts
+depend on native evidence, independently of effort selection.
 A host must be present to report. Audio is off unless configured privately.
 
 ## What stays under your control

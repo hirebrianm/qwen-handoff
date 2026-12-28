@@ -94,17 +94,29 @@ needed, never truncate.
   `HH:MM AM/PM` without a zone unless ambiguous. Identify the zone
   for explicit deadlines and final timestamps.
 - Combine `#item - count done` in one span. Expand for larger numbers.
-  Count only logical assignments independently accepted this session.
+  Carry both numbers across sessions of the same development batch.
+  Count each currently accepted deliverable once after independent review.
 - Show the bare requested effort padded to the longest approved identifier
   (five characters here). Use `--reasoning-effort` at launch, then
   `requested_reasoning_effort` or `requested effort` in `progress_line`.
-  Omit without a recorded request. Never infer effort or provider application.
+  Show `Default` for no request on a worker attempt. Omit for host-only
+  work. Effective effort stays unconfirmed without separate proof.
+  Never infer it from model, duration or observed reasoning.
 - End with the full verified branch or detached identity, unpadded. Allow wrapping.
 
 Follow the operator's notification preferences. Audio is off by default.
 Assume no platform, device, command, sound or schedule. Quiet hours suppress
 audio only. Never queue skipped audio or delay alerts, reports or completion.
 Keep preferences in private host instructions. Do not add hooks or reminders.
+
+Use the private [batch index](references/codex-waiting.md#development-batch-accounting)
+for continuity. Start an intentional new batch at `#0 - 0 done`, even
+on the same branch. Reserve #0 for preparation. Omit the positive CLI
+item for standalone investigation. Show a supporting launch's measurements
+separately. After development starts keep the relevant or last item
+during planning, review, final verification and reporting. These activities
+consume no numbers. A requested design or investigation counts only when
+it is itself an independently acceptable deliverable.
 
 Keep `--item` and `--unit` stable across parts, attempts, batches, corrections,
 recoveries and resumptions. Supply `--total` only when known. Reopen the same
@@ -129,7 +141,7 @@ a missed reading from an unavailable host capability.
 
 - Show remaining allowance (`100% − used`) at each reading's displayed precision.
   Check resets even if the balance fell. Use “Reset” for confirmed resets,
-  “Possible reset” for unexplained increases and “—” for missing readings.
+  “Possible reset” for unexplained increases and “Unavailable” for missing readings.
   Consumption is unavailable across resets, gaps or incompatible readings.
 - Otherwise subtract end remaining from start remaining at the coarser
   precision in percentage points (pp). For rounded zero use “No visible change”.
@@ -233,7 +245,7 @@ Use a private [assignment checkpoint](references/codex-waiting.md#assignment-che
 for risky or complex preparation, a substantive correction, an interruption
 with consequential retained work, cross-session recovery or resumption,
 reopening or a consequential verification gap. Reconcile it before follow-up
-and maintain it through final disposition. Skip it for routine first-pass work.
+and maintain it through final disposition. Routine work needs only the batch index.
 
 Keep the private brief concise. Define behavior, acceptance criteria and exclusions.
 Use paths as pointers unless scope requires a file boundary. Reference only
@@ -323,7 +335,10 @@ Qwen Code owns internal retries. Never stop based on inferred retry state.
   retry a refusal or suggest a bypass. Verify cleanup and wait for the
   operator to resolve the issue before resuming.
 - On `attention` or missing completion, verify exit and cleanup, preserve
-  edits and inspect the exact failure. Reconcile `audit_incomplete` against
+  edits and inspect the exact failure. If the runner disappeared, a STOP
+  file alone cannot signal its child. Check the private batch, checkout
+  lock, process group, start time and ownership. Never signal from stored
+  PIDs alone. Resolve surviving writers before any new launch. Reconcile `audit_incomplete` against
   the checkout. Never infer success from QA alone.
 - On `review`, independently assess the whole delivery against the original
   acceptance criteria before requesting corrections. Check behavior, the
@@ -340,7 +355,11 @@ Qwen Code owns internal retries. Never stop based on inferred retry state.
   approved optional checks that add evidence for a specific risk, coverage
   gap or acceptance decision. Before extended validation, weigh remaining
   authorized work and use project guidance and evidence to set scope,
-  duration and a stopping criterion. Stop there unless findings, material
+  duration and a stopping criterion. Link baseline evidence to revision,
+  environment and command. Reproduce the defect and prioritize affected
+  neighbors and integration paths. Require comparable evidence to call a
+  failure pre-existing or unrelated. Document uncertainty without turning
+  every upstream failure into a new task. Stop there unless findings, material
   uncertainty, demonstrated risk or operator requirements justify an extension.
 - Review original requirements and cumulative cases, including prior fixes.
   Recheck affected cases when edits, fixture or environment changes invalidate
@@ -354,7 +373,9 @@ Qwen Code owns internal retries. Never stop based on inferred retry state.
   instructions. An unknown cause may warrant focused authorized investigation.
 - On recurrence, regression, disproportionate complexity or repeated blind
   spots, reassess scope, supervisor assumptions, missing architectural facts,
-  verification environments and design. Look for simpler existing mechanisms
+  verification environments and design. Keep settled decisions unless new
+  evidence matters. Narrow or take over within authority when justified.
+  Look for simpler existing mechanisms
   and duplicated state or scaffolding. Improve the approach before another
   launch or surface the decision. Never use an arbitrary retry threshold.
 - Group related fixes and tests under `--kind correction` for unmet requirements.
@@ -389,7 +410,7 @@ Use ✅ `ACCEPTED` only after independent review. Otherwise use
 and explain what remains. Keep the accepted count current even after reopening.
 
 After commentary show worker execution (Time), time to first successful
-repository edit (Edit), generated output including thoughts (Tokens) and
+repository edit (Edit), reported output (Tokens) and
 matched thought share (Think). Include tool requests, thought tokens, developer QA,
 corrections and recoveries. Mark “First pass” only when earned.
 
@@ -434,7 +455,7 @@ table or field list. Keep the heading, two bold lines and timestamp.
 ## {Project} · {Status}
 
 **Elapsed {HH:MM:SS} · Qwen {HH:MM:SS} ({share}%) · First-pass acceptance {first}/{accepted} ({rate}%)**\
-**{Window} {start}% → {end}% · Consumed {change} pp · {accepted} accepted · {commits} commits · {tree state}**
+**{Window} {start}% → {end}% · Consumed {change} pp · Batch {accepted}/{undertaken} · {new} accepted this session · {commits} commits · {tree state}**
 
 {Date} · {start time} – {finish time} {zone}
 ```
@@ -464,15 +485,19 @@ Totals row, counting unfinished items in the denominator. Keep this
 separate from first-pass acceptance.
 
 Count reopened items once at final disposition. Identify carryovers, retain
-history and total only this session's work. For `Mixed` effort, identify
+history and show cumulative item rows and first-pass results. Label the
+opening time, commits, allowance and new acceptances for this session.
+On resume give session launches, corrections, recoveries and usage once
+alongside cumulative totals. Keep standalone investigation and preparation
+outside the item denominator. Account for their worker time separately. For `Mixed` effort, identify
 requests by attempt in a short note. Summarize significant failures,
 interruptions and costs without replaying attempt tables unless needed
 to explain a material finding.
 
 Never transpose either Markdown table. In bold totals sum Time and Tokens,
 recompute Think from matched counts and omit Edit. Mark gaps within each
-pair. Use `—` for unavailable, `N/A` for inapplicable and zero only when
-confirmed. Put remaining metrics below in compact lines or a Measure/Result
+pair. Use `Unavailable` with a short cause for gaps, `N/A` for inapplicable
+and zero only when confirmed. Put remaining metrics below in compact lines or a Measure/Result
 table. Avoid repeating header or table values.
 
 Compute totals and shares at recorded precision. Display shares to one decimal
@@ -484,22 +509,27 @@ Keep minutes and seconds within 00–59. For example, 59.6, 1,559.6 and 3,599.6
 seconds become 01:00, 26:00 and 01:00:00 respectively.
 
 - Elapsed spans the recorded instants. Sum `qwen_s` from `pass-*.json`
-  once per batch, part and attempt including interruptions, corrections
+  once per runner batch, part and attempt including interruptions, corrections
   and recoveries. This includes supervision overhead and cannot isolate
-  inference. Exclude supervisor checks, `duration_s`, status and summary copies.
+  inference. Exclude supervisor checks, `duration_s` and duplicate copies.
+  Use status only to recover an otherwise missing attempt.
   Show `100 × Qwen / elapsed` and time outside Qwen (`elapsed − Qwen`).
   Both are unavailable for incomplete, inconsistent or overlapping timings,
   nonpositive elapsed or Qwen time outside that interval. Outside time may
   include review, startup, validation and waiting. It cannot establish waste,
   cost or Codex usage.
-- Count each logical development item independently accepted this session
-  once. Exclude investigations, inspection-only and unresolved work. Identify
-  unfinished and abandoned items. Divide items accepted on the first
-  implementation attempt by all accepted items, using full item history.
-  A correction, recovery or substantive supervisor repair rules out
-  first-pass credit. Self-fixes and QA reruns within that attempt qualify.
-  Note unchanged work recovered solely for a missing handoff.
-  Use `N/A` for zero accepted and `Unavailable` for incomplete evidence.
+- First-pass acceptance measures the first submitted implementation
+  against its original requirements across the batch. Divide verified
+  successes by all currently accepted items. Include self-fixes before
+  submission (`first`) and independently verified unchanged first work
+  after infrastructure or host interruption (`unchanged`). Require evidence
+  such as a matching reviewed diff and QA history. A substantive corrective
+  assignment (`defect`) or supervisor repair (`repair`) loses credit.
+  A recovery label alone decides nothing. If implementation continued
+  or changed, establish what was submitted and why. Use `unknown` for
+  ambiguous history and `Unavailable` for the resulting rate. Use `N/A`
+  for no accepted items. New requirements never penalize correct prior work.
+  Exclude supporting investigations, unverified inspection and unresolved items.
 - Count confirmed launches by purpose, using `kind` as support. Corrections
   address unmet requirements including automatic repairs. Recoveries restore
   interrupted work or missing handoffs. Flag ambiguous splits. Sum correction
@@ -512,7 +542,7 @@ seconds become 01:00, 26:00 and 01:00:00 respectively.
 
 ### Optional attempt evidence
 
-Use existing attempt records even without structured completion. Report
+Use the batch report and attempt records even without structured completion. Report
 item and session totals for main-session `tool_requests`. Count each attempt
 once, including failed requests and structured output. Requests alone prove
 neither execution nor edits.
@@ -526,18 +556,19 @@ inspect transcripts, credentials or raw arguments, retain reasoning text,
 enable collection or poll. Optional data never changes acceptance standards
 or delays development, review or reporting.
 
-- Sum generated output and reported thought tokens separately across distinct
-  inference responses, including retries. Use one source per measurement.
-  Exclude pass `tokens` (includes input). Require generated counts inclusive
-  of thoughts. Never add thoughts again, estimate from lengths or mistake a
-  default zero for a reported count. Report both session totals separately.
-  For each share use `100 × sum(thoughts) / sum(generated)` over the same
-  responses. Never average percentages. For incomplete coverage show
-  `Partial` with the exact matched numerator and generated denominator
-  beside the share or in a keyed note. If either is unknown, omit the share.
-  Never reconstruct counts from rounded percentages. Reject negative counts
-  or thoughts exceeding output. Use 0.0% for confirmed zero thoughts with
-  positive matched output and `N/A` for zero generated.
+- Use attempt `usage` independently of requested effort. Report `output`
+  and `reasoning` separately. Native candidate counts may omit reasoning.
+  Label them as reported output when inclusion is unknown. Never add
+  reasoning again, use input-inclusive `tokens`, estimate counts or treat
+  placeholders as measured zero. Never combine a client total with the same
+  responses again. Use only one reliable source per measurement.
+- Think is `100 × sum(matched_reasoning) / sum(matched_output)`. Never
+  average rates or reconstruct counts from rounded shares. For fields
+  listed in `partial`, mark subtotals and give the exact matched pair
+  beside any partial share. No pair means unavailable. Zero matched
+  output means `N/A`. Confirmed zero reasoning on positive output is 0.0%.
+  Note missing native detail, unconfirmed inclusion, stream interruption
+  or legacy extraction gaps as applicable.
 - First edit runs from the first recorded inference request to completion
   of the first confirmed successful change to assigned repository content.
   Confirm the target and effect with a successful tool result or equivalent

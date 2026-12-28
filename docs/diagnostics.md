@@ -171,11 +171,22 @@ unattended work.
 | Repeated formatting failure | Inspect the bytes, especially the final newline. Use the project's formatter on affected files, review changes and rerun QA. Stop a repeated loop. |
 | Successful QA but no structured completion | Preserve the changes. Verify client support for streamed JSON, partial messages and structured output. Request a focused recovery. |
 | Missing or frequent updates | Use `--item`. Check host wait limits and update instructions. [Continue the same wait](../skill/references/codex-waiting.md) across yields. Keep routine phases private. |
+| Missing token detail | Check [attempt usage](cli.md#usage-evidence), coverage and source. Default effort does not disable metrics. Leave absent reasoning unavailable. |
 | Batch deadline | Inspect retained edits and incomplete checks. Native retries can consume the full budget. Review the remaining time before launching a correction. |
 
 ## Operator recovery
 
-Stop the worker and verify cleanup. Preserve the current files separately.
+Identify the runner and batch before requesting STOP. If the runner is
+gone, STOP has no reader. A lock conflict can indicate a surviving worker
+or another writer. Compare the exact status directory, `pid`, `child_pid`,
+process start, checkout, session and group with authorized host evidence.
+A PID or lock alone cannot identify a process. Never break the lock or
+kill a possible match. Have the operator resolve uncertain ownership.
+
+Verify cleanup and lock release. A stale status file does not hold a lock.
+Preserve the current files separately. Reconcile the [batch index](../skill/references/codex-waiting.md#development-batch-accounting)
+and attempts, including the last status if a pass is missing. Resume only
+with authority and a safe checkout.
 Compare the baseline and result with `git status --short`, `git diff` and
 `git diff --cached`. Inspect new files separately. Reconcile changes
 against an independent backup. Git cannot recover uncommitted changes

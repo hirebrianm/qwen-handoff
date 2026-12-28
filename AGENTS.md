@@ -32,6 +32,9 @@ request records cannot reliably explain client decisions. Do not reintroduce
 it without a future owner-approved architectural decision demonstrating a
 compelling need and reliable observable evidence.
 
+Preserve the distinction between implementation quality and execution
+reliability. Derive recurring counts from evidence. Leave attribution,
+optional verification scope and acceptance to independent review.
 Prefer simplification and native capabilities. Document significant decisions
 and upstream limits in the architecture guide.
 

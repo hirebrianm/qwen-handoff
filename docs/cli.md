@@ -20,7 +20,7 @@ python3 -I -B /absolute/path/to/skill/scripts/run.py BRIEF.md [options]
 The runner reads each nonempty assignment file, locks the checkout
 and runs from the canonical Git root for the batch. An existing HEAD is required. The
 runner never creates branches, commits or publishes. Stdout carries the
-published batch events. Pass `--help` to inspect options without launching a
+published batch events. Progress includes the private batch `dir`. Pass `--help` to inspect options without launching a
 worker.
 
 ### Options
@@ -153,7 +153,8 @@ before dispatch. Passing a target as `--limit` would interrupt the active batch.
 With `--item`, worker and check phases emit `progress` events. Status and events include
 `progress_line` with the host's local timestamp and zone. The branch describes the verified launch identity,
 or `detached-` plus the short commit. A branch change stops the batch.
-The host supplies the number, optional total and optional activity label.
+The host supplies the positive number, optional total and optional activity
+label. Preparation uses #0 in chat only. Omit `--item` for standalone research.
 The runner appends the phase to the label. Hosts can [group events for chat](../skill/SKILL.md#report-useful-progress).
 With an explicit selection the line includes the requested effort. Status
 and pass records then include `requested_reasoning_effort` and
@@ -169,7 +170,11 @@ When available, `qwen_s` measures worker supervision, including setup and
 cleanup. Timing starts before process creation, so it cannot prove a launch
 or isolate model inference. Sum `tool_requests` for observed main-session
 requests. These counts and the native `session` identifier may survive a
-missing handoff. Completion `tokens` records `usage.total_tokens`, which
+missing handoff. `launched` records successful worker creation.
+`qwen_started` is Unix time at the start of the measured interval.
+`pid` names the runner and `child_pid` identifies the supervised group
+leader at the last observation before cleanup. Neither proves liveness
+or ownership after interruption. Completion `tokens` records `usage.total_tokens`, which
 includes input. See [optional attempt evidence](../skill/SKILL.md#optional-attempt-evidence)
 for generated output, thought counts and edit timing.
 
@@ -182,6 +187,31 @@ count developer QA executions. See [session performance](../skill/SKILL.md#sessi
 Live punctuation repetition reports `repetitive_generation`. Qwen Code
 manages retries. See [safeguards](safeguards.md) for thresholds and
 [diagnostics](diagnostics.md) for recovery.
+
+### Usage evidence
+
+Pass and status `usage` preserve numeric observations independently of
+effort and structured success. The first main result takes precedence
+per field over identified assistant messages and cumulative message
+updates. Repeated IDs replace earlier counts. Child events and later
+results add nothing. Conflicting completions still require review.
+`source` describes result availability. `partial` lists fields relying
+on stream subsets. Missing fields are unavailable. A bare adapter zero
+for output without supporting usage is insufficient.
+
+- `output` uses native `output_tokens`. Treat candidate output as reported,
+  since inclusion of reasoning can vary. `reasoning` requires explicit
+  `reasoning_tokens` or `output_tokens_details.reasoning_tokens`.
+- `matched_output` and `matched_reasoning` cover compatible pairs only.
+  Nested reasoning is included in output. For a separate positive count,
+  require input and total to establish inclusion or confirm an exclusive
+  output before adding reasoning once. Never use input-inclusive totals
+  as generated output. A result without reasoning cannot supply a
+  denominator for another message's count.
+- [Host accounting](../skill/references/codex-waiting.md#development-batch-accounting)
+  aggregates linked records, preserving partial counts and unknowns.
+  Older attempts may have only `tokens`. A missing result, legacy extraction
+  gap and absent native field are distinct limitations.
 
 ## install.py
 

@@ -73,25 +73,26 @@ Confirmed the final page includes its last record.
 When the last item ends with the session, its outcome and metrics appear
 once in the [session report](../skill/SKILL.md#finish-the-session).
 In this example item 2 required recovery. Its interrupted initial attempt
-reported 500 generated tokens without a thought count.
+reported 500 output tokens without a thought count. The reviewed patch
+was unchanged through recovery.
 
 ```markdown
 ## Example Project · Development complete
 
-**Elapsed 00:12:00 · Qwen 00:10:00 (83.3%) · First-pass acceptance 1/2 (50.0%)**\
-**Weekly 21% → 20% · Consumed 1 pp · 2 accepted · 1 commit · Clean**
+**Elapsed 00:12:00 · Qwen 00:10:00 (83.3%) · First-pass acceptance 2/2 (100.0%)**\
+**Weekly 21% → 20% · Consumed 1 pp · Batch 2/2 · 2 accepted this session · 1 commit · Clean**
 
 March 3, 2026, 11:54 PM – March 4, 2026, 12:06 AM UTC
 
 ✅ `ACCEPTED   ` `12:06 AM` `#2 - 2 done` `high ` `fix/pagination`
 
-Fixed duplicate results after reconnect. Independent review reproduced
-both defects and verified both fixes.
+Verified both fixes. Recovery ran QA and supplied the missing
+handoff without changing the reconnect patch. The initial result omitted reasoning.
 
 | Attempt | Time / Edit | Tokens / Think | Result |
 | --- | --: | --: | --- |
-| Initial | 02:00 / None | 500 / — | Interrupted |
-| Recovery | 04:40 / 00:33 | 1,500 / 60.0% | Accepted |
+| Initial | 02:00 / 00:33 | 500 / Unavailable | Interrupted |
+| Recovery | 04:40 / None | 1,500 / 60.0% | Accepted |
 | **Totals** | **06:40** | **2,000 / 60.0%†** | |
 
 Item 2 · 25 tool requests · 1 reported QA pass · † Partial Think 900 thoughts / 1,500 matched tokens
@@ -125,14 +126,23 @@ the percentage is unavailable. Neither measure proves provider behavior.
 Time measures worker execution. Edit runs from the first inference request
 to the first successful repository change for that attempt. `None` requires
 evidence of no edit. A tool request alone cannot show whether an edit or
-QA ran. A dash means unavailable, `N/A` means inapplicable and zero requires evidence.
+QA ran. `N/A` means inapplicable and zero requires evidence.
+`Default` means no requested effort. A client can report output without
+reasoning even with explicit effort. See [usage evidence](cli.md#usage-evidence).
+
+**What changes on resume?** Preparation starts at `#0 - 0 done`. If item
+3 stops after two acceptances, resume at `#3 - 2 done`. Acceptance and
+final verification both show `#3 - 3 done`. The session opening reports
+one new acceptance and only this session's elapsed and worker time.
+The batch includes all three items and their earlier attempts.
 
 **What counts as first-pass acceptance?** If Qwen fixes a failing test
 within the initial attempt and Codex accepts that work, it counts.
-A separate correction or recovery prevents first-pass credit, even if
-only the handoff needed recovery. If final review finds a missed requirement,
+Verified unchanged recovery retains credit. Corrective implementation
+or substantive supervisor repair loses it. Unknown history leaves the
+rate unavailable. Older reports excluded every recovery. If final review finds a missed requirement,
 reopen the original item and count it once when accepted. New authorized
-scope gets a new item. Investigations, inspection-only work and unfinished
+scope gets a new item. Supporting research, inspection and unfinished
 items stay out of the first-pass denominator. The table counts accepted
 development items over all undertaken, including unfinished ones. With
 one corrected acceptance and one blocked item, those results are `0/1`
@@ -155,11 +165,11 @@ recorded effort, incomplete token coverage and no reliable edit timing.
 ## Example Project · Interrupted
 
 **Elapsed 00:12:00 · Qwen 00:10:00 (83.3%) · First-pass acceptance N/A**\
-**Codex usage unavailable · 0 accepted · 0 commits · Uncommitted edits**
+**Codex usage unavailable · Batch 0/1 · 0 accepted this session · 0 commits · Uncommitted edits**
 
 March 4, 2026 · 9:00 AM – 9:12 AM UTC
 
-⚠️ `INTERRUPTED` `09:12 AM` `#1 - 0 done` `fix/pagination`
+⚠️ `INTERRUPTED` `09:12 AM` `#1 - 0 done` `Default` `fix/pagination`
 
 The worker stopped before handoff. The patch awaits QA and independent review.
 
@@ -183,7 +193,7 @@ reading each prevent subtraction even if the balance fell.
 | Window | Start remaining | End remaining | Consumption |
 | --- | --: | --: | --- |
 | Five hours | 21% | 19% | Reset |
-| Weekly | 20.75% | — | Unavailable |
+| Weekly | 20.75% | Unavailable | Unavailable |
 
 **When should I split a change?** A last-page fix can ship before a
 separate reconnect fix if each works independently. Keep a cursor format

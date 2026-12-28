@@ -75,6 +75,11 @@ acceptance separate. Report material uncertainty without routine noise.
 Absent explicit constraints, consumption and utilization inform judgment without
 setting targets or stop conditions.
 
+Choose the smallest cohesive implementation. Reuse abstractions, tests
+and settled decisions. Reassess material growth against actual requirements
+and explain necessary complexity. Keep consequential coverage. Size,
+correction counts and engineering preferences alone never create gates.
+
 ### Give each decision one owner
 
 Codex owns architecture, authorized assignments, independent review and
@@ -135,27 +140,39 @@ remains unknown.
 
 ### Preserve decisions across batches
 
-A batch records attempts. Only Codex can connect them to an evolving
-requirement, recognize a reopened item or decide which evidence remains
-applicable. For consequential work Codex maintains a single
-[private assignment checkpoint](../skill/references/codex-waiting.md#assignment-checkpoint)
-beside the checkout's batch storage. The checkout lock serializes cooperative
-updates. Comparing the reviewed bytes detects intervening changes between
-conversations. Neither mechanism grants authority over the next batch.
+A development batch spans one or more supervision sessions. Runner
+invocations provide attempt evidence. The host gives each requested
+deliverable one stable position and records its review decisions in a
+[private batch index](../skill/references/codex-waiting.md#development-batch-accounting).
+Preparation and routine review consume no positions. An explicit selection
+preserves both progress counters on resume without coupling new work to
+a checkout or branch. Missing history stays visible.
 
-The runner never auto-loads these notes. Codex selects facts for the next brief,
-reconciles automatic repair results and independently reviews cumulative
-acceptance cases. Simple first-pass work needs no extra record.
+Keep contextual findings in the existing [item notes](../skill/references/codex-waiting.md#assignment-checkpoint).
+The runner never auto-loads either checkpoint. The checkout lock serializes
+cooperative updates. Comparing reviewed bytes detects intervening changes.
+Neither a saved record nor a ready report conveys authority or acceptance.
 
 ### Report at assignment and session boundaries
 
-Only the host knows when supervision began, which assignments passed
-independent review and which local commits belong to the session. A batch
-can end before its logical assignment does. Codex reports measurements
-during review and reuses them in the [session report](../skill/SKILL.md#finish-the-session).
-Account allowance readings stay at session boundaries and can include
-concurrent activity. Keep reporting and notification preferences out
-of the runner. No polling is needed.
+The host records session boundaries, commits and review outcomes.
+[Accounting](../skill/scripts/accounting.py) derives both scopes from
+the same private attempts and decisions. Keep elapsed time and allowance
+observations session-local. Report first-pass implementation quality
+separately from operational reliability. Reuse comparable baseline evidence
+with its revision and environment. Expand optional verification only for
+a material decision. Project checks and independent acceptance still apply.
+
+Effort delivery and observation are independent. The Qwen Code JSON
+adapter examined for this integration projects candidate counts to
+`output_tokens` and aggregates them across models at completion. It can
+initialize empty usage with zeros and omit thoughts even when internal
+telemetry exists. Candidate counts may include reasoning or exclude it.
+A client aggregate may include internal work. Do not promise provider
+billing accuracy, main-agent isolation of that aggregate or complete
+retry coverage. Preserve [matched evidence](cli.md#usage-evidence) and
+unknowns. Avoid transcript access, text estimates, additional requests
+and polling. Keep notification and allowance preferences with the host.
 
 ### Spend supervision only where it changes a decision
 
@@ -175,7 +192,10 @@ See [operational limits](safeguards.md#native-access-and-validation).
 
 An interrupt during launch or termination must leave the lock in place until
 bounded group signaling and reaping finish. Otherwise a surviving
-descendant could write during the next assignment.
+descendant could write during the next assignment. Sharing the existing
+lock descriptor with the supervised child also covers abrupt runner loss
+while a copy survives. Use only the existing read-only checkout descriptor. A saved PID is diagnostic only. Automatic signaling
+on resume would risk an unrelated process after PID reuse.
 
 ### Leave internal retries to Qwen Code
 

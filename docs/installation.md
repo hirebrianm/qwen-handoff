@@ -77,7 +77,8 @@ python3 -I -B install.py install --dest "$DEST"
 ```
 
 Expect `0.1.0` and the intended new path. Then install and check for
-`installed 0.1.0 verified (14 files)`.
+`installed 0.1.0 verified (14 files)` for the stable release. The
+unreleased development inventory has 15 files including `scripts/accounting.py`.
 
 ```sh
 python3 -I -B install.py install --dest "$DEST" --apply
@@ -163,12 +164,14 @@ also fails, preview rollback. The backup can contain either `SKILL.saved`
 or `SKILL.md`. A failed cleanup can leave staging files behind.
 With a verified backup use rollback, including when the live
 tree is missing. An incomplete or unfamiliar tree requires manual review.
-Do not discard unexpected files. New installations write a version 8 manifest.
+Do not discard unexpected files. The stable installer writes a version 8 manifest.
+The development installer writes version 9 and accepts version 8 upgrades.
+The manifest identifies the file layout independently of the skill version.
 Upgrading from version 7 removes the retired retry module. Rollback
 restores the verified previous layout.
 Keep the root [LICENSE](../LICENSE) next to `install.py`. The installer
 verifies its SHA-256 and includes it in the installed directory. This
-installer recognizes the exact previous v1 through v7 layouts. Use the new
+installer also recognizes the exact previous v1 through v7 layouts. Use the new
 installer for maintenance until rollback completes. See the
 [profile migration](configuration.md#native-permissions-and-migration)
 before starting a worker. All layouts reject changed files,

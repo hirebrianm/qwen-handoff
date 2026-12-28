@@ -29,6 +29,7 @@ REAL_SOURCE_FILES = {
     "VERSION",
     "agents/openai.yaml",
     "references/codex-waiting.md",
+    "scripts/accounting.py",
     "scripts/assess.py",
     "scripts/budget.py",
     "scripts/checkout.py",
@@ -423,7 +424,7 @@ class InstallTest(unittest.TestCase):
         self.assertEqual((code, err), (0, ""))
         self.assertIn("installed", out)
         manifest = self.manifest()
-        self.assertEqual(manifest["version"], 8)
+        self.assertEqual(manifest["version"], 9)
         self.assertEqual(manifest["product"], "qwen-handoff")
         self.assertEqual(manifest["skill_version"], "0.2.0-dev")
         self.assertEqual(set(manifest["files"]), REAL_SOURCE_FILES)
@@ -534,6 +535,9 @@ class InstallTest(unittest.TestCase):
     def test_rc5_upgrade_and_rollback(self):
         self.previous_layout(7, [])
 
+    def test_version_eight_upgrade_and_rollback(self):
+        self.previous_layout(8, [])
+
     def previous_layout(self, version, retired):
         self.assertEqual(self.apply_install()[0], 0)
         data = self.manifest()
@@ -541,7 +545,10 @@ class InstallTest(unittest.TestCase):
         data["version"] = version
         path.write_text(json.dumps(data))
         self.assertEqual(self.run_cli(["status", "--dest", str(self.dest)])[0], 1)
-        retired = [*retired, "scripts/retry_guard.py"]
+        del data["files"]["scripts/accounting.py"]
+        (self.dest / "scripts/accounting.py").unlink()
+        if version < 8:
+            retired = [*retired, "scripts/retry_guard.py"]
         if version < 7:
             retired.extend(
                 ["scripts/receipts.py", "scripts/qa.py" if version == 6 else "scripts/scoped_search.py"]
@@ -554,7 +561,7 @@ class InstallTest(unittest.TestCase):
             file.write_text("historical content")
             file.chmod(0o600)
             data["files"][name] = self.install.digest(file)
-        for bad in (True, 1.0, 1, 2, 3, 4, 5, 6, 7, 8):
+        for bad in (True, 1.0, 1, 2, 3, 4, 5, 6, 7, 8, 9):
             if type(bad) is int and bad == version:
                 continue
             path.write_text(json.dumps(dict(data, version=bad)))
@@ -563,7 +570,7 @@ class InstallTest(unittest.TestCase):
         path.write_text(json.dumps(data))
         self.assertEqual(self.run_cli(["upgrade", "--dest", str(self.dest), "--apply"])[0], 0)
         self.assertEqual(self.manifest(self.backup), data)
-        self.assertEqual(self.manifest()["version"], 8)
+        self.assertEqual(self.manifest()["version"], 9)
         self.assertEqual((self.dest / "LICENSE").read_bytes(), (REPO / "LICENSE").read_bytes())
         for name in retired:
             self.assertFalse((self.dest / name).exists())

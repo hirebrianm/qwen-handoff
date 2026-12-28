@@ -127,7 +127,7 @@ a verified explicit UTC offset. Never guess an offset.
    Send the [final engineering report](../SKILL.md#finish-the-session)
    even after an early stop if the host can still report.
 4. Require explicit new authority before resuming. Recheck checkout,
-   branch, HEAD, live processes, scope and evidence. Keep item numbers,
+   branch, HEAD, live processes, scope and evidence. Keep item and done counts,
    invalidate stale QA and use a newly authorized cutoff. The helper's
    `resume` only constructs a fresh budget after host confirmation.
    It cannot grant permission, schedule a job or resume a worker.
@@ -152,8 +152,9 @@ reopening and final acceptance when something changed. Never delay STOP or alert
   Preserve regression classes and blind spots even after a fix.
 - Decision and next action. Link relevant batches and attempts, including repairs
   and reopened work. Distinguish unresolved requirements from new authorized scope.
-  When useful, record supported causes (implementation, preparation, independent
-  review, verification environment, multiple or unknown) and recovery-only work.
+  For material rework note demonstrated defects or missed requirements,
+  ambiguous briefs, new scope, refinements, unrelated verification failures,
+  interruptions or uncertainty. Link repeated failures and changed hypotheses.
   Report causes only for material rework, intervention or owner decisions.
 
 Replace obsolete detail. Exclude secrets, transcripts, prompt copies and duplicate
@@ -201,3 +202,76 @@ against the checkout and original evidence with the active supervisor before
 writing or dispatching. Never recreate blindly. If storage or permission fails,
 report the gap, retain references and next steps in authorized private session
 context and defer unsafe continuation. Never bypass restrictions.
+
+## Development batch accounting
+
+A development batch is the agreed work across supervision sessions. Each
+runner batch is one invocation, possibly with several parts or repairs.
+Use [accounting.py](../scripts/accounting.py) in the same isolated host
+as the [checkpoint procedure](#find-and-update-safely). Keep one small
+index in the verified work directory. It holds item identity, review
+decisions and references. Leave measurements in the original attempts
+and detailed requirements in qualifying item notes.
+
+1. For new work choose `name = f"development-{uuid.uuid4().hex}.json"`
+   once. Preserve this exact name, work directory, checkout, scope, branch
+   and baseline in private handovers. Start with
+   `record = {"items": [], "sessions": [{"start": time.time()}]}` using
+   the captured start instant. On explicit resume use
+   `record, reviewed = accounting.load(work, name)`. Verify identity,
+   authority, last state and intervening work before appending a session.
+   Use one session per actual supervision interval. Reuse it across
+   yields, compaction and repeated reconciliation. Never select by recency.
+2. Append a unit to `items` once when starting a deliverable. Its one-based
+   position is permanent within this index. Supply it with `--item` and the
+   unit with `--unit`. Link each invocation once by exact directory basename
+   in the launching session's `runs` dictionary. Map supporting work to 0.
+   Retain the active directory from progress or status. After interruption
+   reconcile any outstanding launch with its exact private evidence.
+   Never assume no work occurred because an update was missed.
+3. Append only changed review decisions in order. For example, after an
+   infrastructure interruption and a verified unchanged recovery the
+   index might contain the following sessions.
+
+   ```json
+   {
+     "items": ["pagination"],
+     "sessions": [
+       {"start": 1000, "end": 1300, "runs": {"batch-abc12345": 1}},
+       {"start": 7000, "end": 7300, "runs": {"batch-def12345": 1},
+        "decisions": [[1, "accepted", "unchanged"]]}
+     ]
+   }
+   ```
+
+   An item starts unfinished. Record `[1, "unfinished"]` to reopen, or use
+   `failed` or `abandoned` for actual dispositions. For acceptance apply
+   [first-pass rules](../SKILL.md#session-performance) to the full history.
+   Use `first`, `unchanged`, `defect`, `repair` or `unknown`. Preserve earlier
+   decisions. Record `end` at session finish in Unix seconds. A missing
+   boundary stays unknown. Keep allowance and commit evidence session-local.
+4. Use `accounting.report(work, record)` to reconcile before saving and
+   reporting. Check the linked item, unit, timing and review evidence.
+   Resolve contradictory or duplicate references. Between launches, under
+   the same checkout lock and rechecks as item notes, call
+   `reviewed = accounting.save(work, name, record, reviewed)` with the
+   original reviewed bytes (`None` only for verified creation). Save at
+   dispatch, review and handover boundaries when changed. Never hold the
+   lock through dispatch. No worker reads or writes the index.
+
+Reuse the report within a review. `item` gives the highest assigned number,
+`done` the currently accepted count and `accepted_here` newly accepted
+items still accepted. Use the relevant number during follow-ups.
+`items`, `preparation` and `batch` are cumulative. `session` covers the
+last interval. Flag `partial_activity`, incomplete timing, missing fields
+and partial usage. Status can recover an otherwise missing attempt. Never
+add it to the corresponding pass or infer a duration from a live status.
+
+For legacy work preserve the original Markdown, mappings and reports.
+Link only established runs and decisions. Use `null` for unknown earlier
+positions and `"partial": true` for incomplete history. Retain known
+subtotals and label gaps, including unlinked activity. With no reliable
+index reconstruct only from authorized evidence. Do not infer acceptance
+from numbers, commits or worker outcomes. If a checkpoint is unavailable,
+report the gap and preserve the known state privately. Optional metrics
+never gate work. Resolve any uncertainty affecting safe continuation first.

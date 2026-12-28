@@ -145,6 +145,10 @@ checkpoint.” When ready to resume, give fresh authorization.
 > approved item only. Verify the checkpoint, retained edits and outstanding
 > validation before launching. Stop if the checkout has changed unexpectedly.
 
+A resume keeps the same development batch, item numbers and accepted
+count. Ask for a new batch to start again at `#0 - 0 done`. Preparation,
+review and verification alone do not consume item numbers.
+
 ## What Codex reports
 
 Codex announces items and reports material developments. Blockers and

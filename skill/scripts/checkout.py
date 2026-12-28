@@ -165,7 +165,13 @@ def _observe(path, require_head, deadline):
 
 @contextlib.contextmanager
 def locked_checkout(path, expected=None, *, deadline=float("inf")):
-    """Yield the verified identity while exclusively flocking the root directory.
+    with writer_lock(path, expected, deadline=deadline) as (identity, _):
+        yield identity
+
+
+@contextlib.contextmanager
+def writer_lock(path, expected=None, *, deadline=float("inf")):
+    """Yield the verified identity and descriptor while exclusively flocking the root directory.
 
     The identity is taken before locking, the opened root is verified against
     its fstat and the identity is re-checked under the lock. A mismatched
@@ -190,6 +196,6 @@ def locked_checkout(path, expected=None, *, deadline=float("inf")):
         after = identify(path, deadline=deadline)
         if after != before:
             raise ValueError("checkout identity changed while locking")
-        yield after
+        yield after, fd
     finally:
         os.close(fd)

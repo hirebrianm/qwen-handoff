@@ -34,6 +34,13 @@ When changing a limit or stop condition, apply the
 the failure and legitimate work near the boundary. Keep expensive scale
 measurements separate from routine regressions.
 
+For supervision changes exercise both complete and interrupted evidence
+in disposable checkouts. Review the installed guidance with the runtime.
+Check that resumed reports preserve decisions and distinguish observation
+from acceptance. Reuse valid baseline results for the same revision and
+environment. Investigate unrelated failures only far enough to support
+the classification and the acceptance decision. Keep all required gates.
+
 ## Branch management
 
 Qwen Handoff integrates changes on `main`. Give each development branch a

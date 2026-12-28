@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Preserve reported output and compatible reasoning counts across attempts.
+  Separate cumulative development progress from session activity using a
+  private batch index. Count verified unchanged recoveries as first-pass
+  work and disclose gaps. History retains its original definitions.
+- Share the checkout lock with supervised processes and record launch
+  evidence for recovery. Install the accounting helper with manifest 9,
+  retaining upgrade and rollback from earlier inventories.
 - Stream workspace listings and fingerprints within the batch deadline
   without per-checkout size tuning. Account for audits before native launch.
 - Bound supervisor logs and flag truncation while preserving check results.

@@ -65,6 +65,52 @@ class LifecycleTest(unittest.TestCase):
         finally:
             signal.signal(signal.SIGCHLD, original)
 
+    def test_abrupt_runner_loss_cannot_unlock_a_surviving_writer(self):
+        repo = self.folder / "repo"
+        test_repos.initialize(repo, with_file=True)
+        (repo / "example.py").write_text("owner")
+        brief = self.folder / "brief"
+        brief.write_text("fixture")
+        launcher = self.folder / "worker"
+        launcher.write_text(f"""#!{sys.executable}
+import os, time
+from pathlib import Path
+Path("partial").write_text("edit")
+Path("started").write_text(str(os.getpid()))
+until = time.monotonic() + 15
+while not Path("release").exists() and time.monotonic() < until:
+    time.sleep(.02)
+""")
+        launcher.chmod(0o700)
+        cmd = [sys.executable, "-IB", run.__file__, brief, "--model", "fixture", "--launcher", launcher]
+        env = dict(os.environ, HOME=str(self.folder))
+        with sp.Popen(cmd, cwd=repo, env=env) as runner:
+            try:
+                until = time.monotonic() + 8
+                while time.monotonic() < until:
+                    status = next(self.folder.rglob("status.json"), None)
+                    if status and (repo / "started").exists():
+                        record = json.loads(status.read_bytes())
+                        if record.get("child_pid"):
+                            break
+                    time.sleep(0.02)
+                else:
+                    self.fail("worker launch evidence missing")
+                worker = int((repo / "started").read_text())
+                self.assertEqual((record["pid"], record["child_pid"]), (runner.pid, worker))
+                runner.kill()
+                runner.wait(timeout=5)
+                for _ in range(2):
+                    retry = sp.run(cmd, cwd=repo, env=env, capture_output=True, timeout=5)
+                    self.assertIn(b"already locked", retry.stderr)
+                self.assertFalse(list(status.parent.glob("pass-*.json")))
+            finally:
+                (repo / "release").touch()
+        self.assertTrue(wait_for_gone(worker))
+        with run.checkout.locked_checkout(repo):
+            self.assertEqual((repo / "partial").read_text(), "edit")
+            self.assertEqual((repo / "example.py").read_text(), "owner")
+
     def test_interrupt_as_spawn_returns_reaps_worker_before_unlock(self):
         repo = self.folder / "repo"
         test_repos.initialize(repo, with_file=True)

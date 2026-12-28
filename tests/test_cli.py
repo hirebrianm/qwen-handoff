@@ -14,6 +14,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import patch
 
+import accounting
 import checkout
 import run
 import runtime
@@ -410,7 +411,11 @@ class RunnerTest(unittest.TestCase):
             event = self.invoke(*args, scenario=scenario, legacy=False, code=1)
             self.assertIn(reason, event["reason"])
             self.assertEqual(event["repairs"], 0)
-            self.assertFalse((Path(event["dir"]) / "pass-2-1.json").exists())
+            folder = Path(event["dir"])
+            self.assertFalse((folder / "pass-2-1.json").exists())
+            record = dict(items=["feature"], sessions=[dict(runs={folder.name: 1})])
+            result = accounting.report(folder.parent.parent, record)
+            self.assertEqual(result["batch"]["launches"], 1, scenario)
 
     def test_retired_configuration_has_no_fallback(self):
         self.profile(model="fixture", isolate_client=False)
