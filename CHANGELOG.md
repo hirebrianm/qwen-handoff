@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Brief the operator on startup and resume. Report each acceptance with
+  metrics before the separate session summary. Include final verification
+  in elapsed time. Count a reopened item accepted again in the current
+  session once without increasing the batch size. Guide supervisors to
+  name authorized branches for their purpose.
 - Preserve reported output and compatible reasoning counts across attempts.
   Separate cumulative development progress from session activity using a
   private batch index. Count verified unchanged recoveries as first-pass

@@ -124,7 +124,8 @@ a verified explicit UTC offset. Never guess an offset.
    Record actual stop time and zone, cutoff, scope, accepted items, current
    attempt, blockers and next safe step privately. For unfinished work use the
    [assignment checkpoint](#assignment-checkpoint).
-   Send the [final engineering report](../SKILL.md#finish-the-session)
+   Preserve separate [acceptance updates](../SKILL.md#report-assignment-outcomes)
+   for completed items. Send the [final engineering report](../SKILL.md#finish-the-session)
    even after an early stop if the host can still report.
 4. Require explicit new authority before resuming. Recheck checkout,
    branch, HEAD, live processes, scope and evidence. Keep item and done counts,
@@ -215,9 +216,9 @@ and detailed requirements in qualifying item notes.
 
 1. For new work choose `name = f"development-{uuid.uuid4().hex}.json"`
    once. Preserve this exact name, work directory, checkout, scope, branch
-   and baseline in private handovers. Start with
-   `record = {"items": [], "sessions": [{"start": time.time()}]}` using
-   the captured start instant. On explicit resume use
+   and baseline in private handovers. Use `started = time.time()` captured
+   before preflight for `record = {"items": [], "sessions": [{"start": started}]}`.
+   On explicit resume use
    `record, reviewed = accounting.load(work, name)`. Verify identity,
    authority, last state and intervening work before appending a session.
    Use one session per actual supervision interval. Reuse it across
@@ -248,7 +249,8 @@ and detailed requirements in qualifying item notes.
    `failed` or `abandoned` for actual dispositions. For acceptance apply
    [first-pass rules](../SKILL.md#session-performance) to the full history.
    Use `first`, `unchanged`, `defect`, `repair` or `unknown`. Preserve earlier
-   decisions. Record `end` at session finish in Unix seconds. A missing
+   decisions. Record `end` in Unix seconds at [final sign-off](../SKILL.md#finish-the-session)
+   after applicable verification and repository reconciliation. A missing
    boundary stays unknown. Keep allowance and commit evidence session-local.
 4. Use `accounting.report(work, record)` to reconcile before saving and
    reporting. Check the linked item, unit, timing and review evidence.
@@ -260,8 +262,13 @@ and detailed requirements in qualifying item notes.
    lock through dispatch. No worker reads or writes the index.
 
 Reuse the report within a review. `item` gives the highest assigned number,
-`done` the currently accepted count and `accepted_here` newly accepted
-items still accepted. Use the relevant number during follow-ups.
+`done` the currently accepted count and `accepted_here` distinct items
+that entered acceptance this session and remain accepted, including after
+explicit reopening. Repeated decisions do not increase these counts.
+Use the relevant number during follow-ups. The host delivers the
+[briefing](../SKILL.md#report-useful-progress) and each
+[acceptance update](../SKILL.md#report-assignment-outcomes) from verified
+state. Counts cannot establish message delivery.
 `items`, `preparation` and `batch` are cumulative. `session` covers the
 last interval. Flag `partial_activity`, incomplete timing, missing fields
 and partial usage. Status can recover an otherwise missing attempt. Never

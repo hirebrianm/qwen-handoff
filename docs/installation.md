@@ -165,7 +165,9 @@ or `SKILL.md`. A failed cleanup can leave staging files behind.
 With a verified backup use rollback, including when the live
 tree is missing. An incomplete or unfamiliar tree requires manual review.
 Do not discard unexpected files. The stable installer writes a version 8 manifest.
-The development installer writes version 9 and accepts version 8 upgrades.
+The development installer writes version 9 and accepts upgrades from both
+versions 8 and 9. Verify `SKILL.md`, `references/codex-waiting.md` and
+`scripts/accounting.py` together, even when version numbers are unchanged.
 The manifest identifies the file layout independently of the skill version.
 Upgrading from version 7 removes the retired retry module. Rollback
 restores the verified previous layout.

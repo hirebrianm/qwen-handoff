@@ -54,10 +54,27 @@ semantic correctness or substitute for backups.
 
 ## Cost and speed
 
-**When do I get a report?** Codex announces new items, explains material
-changes and reports [assignment outcomes](../skill/SKILL.md#report-assignment-outcomes).
-When more work remains, even just release checks, the completion message
-includes available metrics before that work begins.
+**When do I get a report?** Expect a [briefing](../skill/SKILL.md#report-useful-progress)
+and separate [assignment outcomes](../skill/SKILL.md#report-assignment-outcomes)
+even for a single item. Here the second item needs recovery.
+
+🟡 `PREPARING  ` `11:54 PM` `#0 - 0 done` `fix/pagination`
+
+Example Project · Preserve records across pages and reconnects
+
+| Setting | Selection |
+| --- | --- |
+| Model | `example-large` · Local |
+| Start | `abc1233` · Clean · Weekly 21% remaining |
+| Developer QA | `make qa` |
+
+| Item | Assignment | Effort |
+| --- | --- | --- |
+| #1 | Include the last record | Low · Localized boundary fix |
+| #2 | Resume after reconnect | High · State spans requests |
+
+Verify full and partial pages and no gaps or repeats after reconnect.
+Commit both fixes together, then stop.
 
 🟢 `STARTING   ` `11:54 PM` `#1 - 0 done` `low  ` `fix/pagination`
 
@@ -68,13 +85,33 @@ Fix pagination on the final page.
 Confirmed the final page includes its last record.
 
 03:20 Qwen · First edit 00:45 · 1,200 tokens · 25.0% reasoning\
-14 tool requests · 300 thought tokens · 1 reported QA pass · First pass
+14 tool requests · 300 thought tokens · 1 reported QA pass · First pass\
+0 corrections · 0 recoveries
 
-When the last item ends with the session, its outcome and metrics appear
-once in the [session report](../skill/SKILL.md#finish-the-session).
-In this example item 2 required recovery. Its interrupted initial attempt
-reported 500 output tokens without a thought count. The reviewed patch
-was unchanged through recovery.
+🟢 `STARTING   ` `11:58 PM` `#2 - 1 done` `high ` `fix/pagination`
+
+Resume at the next unseen record.
+
+🟠 `RECOVERING ` `12:00 AM` `#2 - 1 done` `high ` `fix/pagination`
+
+The connection dropped before handoff. Retain the patch and verify it.
+
+✅ `ACCEPTED   ` `12:05 AM` `#2 - 2 done` `high ` `fix/pagination`
+
+Verified reconnects without gaps or repeats. Recovery supplied the missing
+handoff with the reviewed patch unchanged. The initial result omitted reasoning.
+
+| Attempt | Time / Edit | Tokens / Think | Result |
+| --- | --: | --: | --- |
+| Initial | 02:00 / 00:33 | 500 / Unavailable | Interrupted |
+| Recovery | 04:40 / None | 1,500 / 60.0% | Accepted |
+| **Totals** | **06:40** | **2,000 / 60.0%†** | |
+
+25 tool requests · 1 reported QA pass · 0 corrections · 1 recovery · First pass\
+† Partial Think covers 900 thoughts / 1,500 matched tokens.
+
+After the combined commit and final checkout review, Codex sends the
+[session report](../skill/SKILL.md#finish-the-session) separately.
 
 ```markdown
 ## Example Project · Development complete
@@ -84,18 +121,8 @@ was unchanged through recovery.
 
 March 3, 2026, 11:54 PM – March 4, 2026, 12:06 AM UTC
 
-✅ `ACCEPTED   ` `12:06 AM` `#2 - 2 done` `high ` `fix/pagination`
-
-Verified both fixes. Recovery ran QA and supplied the missing
-handoff without changing the reconnect patch. The initial result omitted reasoning.
-
-| Attempt | Time / Edit | Tokens / Think | Result |
-| --- | --: | --: | --- |
-| Initial | 02:00 / 00:33 | 500 / Unavailable | Interrupted |
-| Recovery | 04:40 / None | 1,500 / 60.0% | Accepted |
-| **Totals** | **06:40** | **2,000 / 60.0%†** | |
-
-Item 2 · 25 tool requests · 1 reported QA pass · † Partial Think 900 thoughts / 1,500 matched tokens
+Verified both fixes against the regression cases. Recovery preserved the
+reviewed implementation. † Item 2 lacks reasoning for its first 500 tokens.
 
 | Item | Effort | Time | Tokens / Think | Result |
 | --- | --- | --: | --: | --- |
@@ -130,10 +157,16 @@ QA ran. `N/A` means inapplicable and zero requires evidence.
 `Default` means no requested effort. A client can report output without
 reasoning even with explicit effort. See [usage evidence](cli.md#usage-evidence).
 
-**What changes on resume?** Preparation starts at `#0 - 0 done`. If item
-3 stops after two acceptances, resume at `#3 - 2 done`. Acceptance and
-final verification both show `#3 - 3 done`. The session opening reports
-one new acceptance and only this session's elapsed and worker time.
+**What changes on resume?** Only a new batch starts at `#0 - 0 done`.
+For example, a three-item batch might resume like this.
+
+🟢 `RESUMED    ` `09:15 AM` `#3 - 2 done` `fix/pagination`
+
+Pagination and reconnect fixes accepted. The retained timeout patch
+still needs `make qa` and independent review. Stop after item 3.
+
+On acceptance show `#3 - 3 done` before the summary. The session opening
+reports one acceptance and only this session's elapsed and worker time.
 The batch includes all three items and their earlier attempts.
 
 **What counts as first-pass acceptance?** If Qwen fixes a failing test

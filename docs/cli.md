@@ -155,16 +155,19 @@ With `--item`, worker and check phases emit `progress` events. Status and events
 or `detached-` plus the short commit. A branch change stops the batch.
 The host supplies the positive number, optional total and optional activity
 label. Preparation uses #0 in chat only. Omit `--item` for standalone research.
-The runner appends the phase to the label. Hosts can [group events for chat](../skill/SKILL.md#report-useful-progress).
+The runner appends the phase to the label. Hosts can
+[group routine events for chat](../skill/SKILL.md#report-useful-progress).
 With an explicit selection the line includes the requested effort. Status
 and pass records then include `requested_reasoning_effort` and
 `reasoning_delivery` (`environment`). Neither verifies provider behavior.
-A finished worker still requires independent
-acceptance. A stopped worker needs review of its reason and retained edits.
+The host sends the briefing and [individual acceptance updates](../skill/SKILL.md#report-assignment-outcomes).
+A finished worker still requires independent acceptance. A stopped worker
+needs review of its reason and retained edits.
 
 Codex automatically sends a [session report](../skill/SKILL.md#finish-the-session)
 when supervision ends, including on interruption when possible. A batch
 can be just part of a session. Batch `elapsed_s` starts after preflight.
+Session time includes preparation, final verification and repository review.
 Each `pass-*.json` records attempt `duration_s` including supervisor checks.
 When available, `qwen_s` measures worker supervision, including setup and
 cleanup. Timing starts before process creation, so it cannot prove a launch

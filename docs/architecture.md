@@ -108,7 +108,8 @@ Codex chooses an [authorized effort](configuration.md#optional-reasoning-effort)
 The runner records the request and sets one child environment variable.
 Offline Qwen Code 0.32.0 trials confirmed transmission on a compatible route.
 Native resolution can still change the value. Handoff cannot certify it.
-Keep this mechanism private pending [Qwen Code issue #22667](https://github.com/QwenLM/qwen-code/issues/22667).
+Limit this temporary mechanism to operator-approved private development
+pending [Qwen Code issue #22667](https://github.com/QwenLM/qwen-code/issues/22667).
 Once strict native forwarding is verified, retain the flag, selection guidance
 and request evidence. Replace environment injection with the native argument,
 retire the project binding checks and migrate approvals explicitly. Never
@@ -155,12 +156,18 @@ Neither a saved record nor a ready report conveys authority or acceptance.
 
 ### Report at assignment and session boundaries
 
-The host records session boundaries, commits and review outcomes.
-[Accounting](../skill/scripts/accounting.py) derives both scopes from
-the same private attempts and decisions. Keep elapsed time and allowance
-observations session-local. Report first-pass implementation quality
-separately from operational reliability. Reuse comparable baseline evidence
-with its revision and environment. Expand optional verification only for
+The host chooses authorized [branch names](../skill/SKILL.md#name-a-development-branch),
+records session boundaries, commits and review outcomes, and communicates
+the [briefing and updates](../skill/SKILL.md#report-useful-progress).
+Group routine events only. Each independent acceptance merits its own
+message before the session summary, even for a single item.
+[Accounting](../skill/scripts/accounting.py) derives session and cumulative
+results from the same private attempts and decisions. It cannot verify
+chat delivery or decide when engineering work is complete. Measure active
+supervision from preparation through final verification and repository
+reconciliation. Keep elapsed time and allowance observations session-local.
+Report first-pass implementation quality separately from operational reliability.
+Reuse comparable baseline evidence with its revision and environment. Expand optional verification only for
 a material decision. Project checks and independent acceptance still apply.
 
 Effort delivery and observation are independent. The Qwen Code JSON

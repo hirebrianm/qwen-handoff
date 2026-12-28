@@ -36,16 +36,22 @@ measurements separate from routine regressions.
 
 For supervision changes exercise both complete and interrupted evidence
 in disposable checkouts. Review the installed guidance with the runtime.
-Check that resumed reports preserve decisions and distinguish observation
-from acceptance. Reuse valid baseline results for the same revision and
-environment. Investigate unrelated failures only far enough to support
-the classification and the acceptance decision. Keep all required gates.
+Check the [reporting example](faq.md#cost-and-speed) against the installed
+skill. Look for a briefing, a distinct outcome for every acceptance through
+the last item and a summary after final verification. Check that resumed
+reports preserve decisions and distinguish observation from acceptance.
+Reuse valid baseline results for the same revision and environment.
+Investigate unrelated failures only far enough to support the classification
+and the acceptance decision. Keep all required gates.
 
 ## Branch management
 
-Qwen Handoff integrates changes on `main`. Give each development branch a
-descriptive name, such as `docs/branch-management`. Avoid reusing historical
-names. Reserve tags for releases and significant project milestones.
+Qwen Handoff integrates changes on `main`. Follow the
+[branch naming guidance](../skill/SKILL.md#name-a-development-branch).
+Use engineering purpose, such as `docs/branch-management`, `refactor/evidence-resolution`,
+`perf/analyzer-traversal`, `test/branch-regressions`, `chore/update-dependencies`
+or `ci/qa-pipeline`. Avoid reusing historical names. Reserve tags for
+releases and significant project milestones.
 
 The repository owner handles merges, pushes, tagging and publication.
 Codex can prepare authorized local commits and provide copyable commands

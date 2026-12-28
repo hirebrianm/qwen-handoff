@@ -83,7 +83,9 @@ build the same result. Keep all required and explicitly requested checks.
 Follow the skill's
 [review guidance](../skill/SKILL.md#review-or-correct) for optional checks
 and [scheduling limits](../skill/SKILL.md#schedule-assignments).
-Report failures and revalidate any subsequent corrections.
+Report failures and revalidate any subsequent corrections. Include authorized
+checks requested during the assignment in [session time](../skill/SKILL.md#finish-the-session).
+An item acceptance can precede final checks. Report unresolved work at a stop.
 
 ## Attempts and extra commands
 

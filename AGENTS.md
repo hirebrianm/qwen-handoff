@@ -60,6 +60,8 @@ and upstream limits in the architecture guide.
 
 Follow the [branch management policy](docs/development.md#branch-management).
 
+- Use [purpose-based names](skill/SKILL.md#name-a-development-branch) for necessary,
+  authorized branches. Preserve existing names and report host-assigned prefixes.
 - Preserve user work, Git identity and remotes. Review the diff. Stage only
   intended files when authorized. Check staged whitespace and run `make qa`
   before acceptance. Apply the [release criteria](docs/release.md#acceptance-criteria).

@@ -75,6 +75,9 @@ restart acceptance. Hosted verification and publication remain separate.
    edits, Make and non-Make QA, cancellation and cleanup. Verify profile
    edits on relaunch, separate completion turns and accurate attribution
    even when a scripted worker reports success without executing checks.
+   For reporting changes, verify actual host delivery of the briefing,
+   individual metrics through final acceptance and separate sign-off.
+   Offline arithmetic and payload checks alone cannot demonstrate delivery.
 5. Generate and compare the archives below. Check the tracked inventory,
    extract to an empty directory and run `make build` and
    `python3 -I -B install.py --version`. Install from the extracted copy.

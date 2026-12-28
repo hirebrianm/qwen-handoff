@@ -89,7 +89,7 @@ deadline. For verbose extra checks, the runner marks incomplete logs
 and preserves the check result. An explicit `--check-timeout` can exceed
 one hour within the batch.
 
-On this private development branch, an operator can [enable optional
+For private development, an operator can [enable optional
 reasoning selection](docs/configuration.md#optional-reasoning-effort).
 Codex can then choose `--reasoning-effort VALUE` per assignment.
 Omitting it preserves native behavior.
@@ -107,8 +107,10 @@ and checks. An explicit `--limit SECONDS` replaces that budget and overrides
 the client's time setting. Preserve any stricter limit.
 See [prompts for time limits, STOP and resume](docs/prompts.md).
 
-Codex announces assignments, relays blockers and refusals immediately
-and reports outcomes at review. The automatic [session summary](docs/faq.md#cost-and-speed)
+Codex briefs you before dispatch, announces assignments and relays blockers
+and refusals immediately. Each independently accepted item, including the
+last, gets its own update with available metrics. After final verification
+the separate [session summary](docs/faq.md#cost-and-speed)
 groups results by assignment and shows elapsed time, Qwen's share,
 first-pass acceptance and allowance availability. Resuming the same plan
 keeps both item numbers and accepted counts. Worker time and allowances

@@ -1,6 +1,7 @@
 """One private checkout, independent batches and synthetic native records."""
 
 import json
+import re
 import tempfile
 import unittest
 from pathlib import Path
@@ -88,6 +89,23 @@ class UsageTest(StreamFixture):
         self.assertNotIn("output", counts["partial"])
 
 
+class ReportingExamplesTest(unittest.TestCase):
+    def test_completed_examples_show_every_acceptance_before_session_totals(self):
+        # Check the published counters, independent of timestamps, prose and Markdown styling.
+        root = Path(__file__).resolve().parents[1]
+        for path, minimum in (("skill/SKILL.md", 1), ("docs/faq.md", 2)):
+            with self.subTest(path=path):
+                text = (root / path).read_text(encoding="utf-8")
+                updates, _ = re.split(r"\bElapsed\b.*?\bQwen\b", text, maxsplit=1)
+                headers = re.findall(r"(PREPARING|STARTING|ACCEPTED).*?#(\d+)\s*-\s*(\d+)\s+done", updates)
+                self.assertTrue(headers)
+                self.assertEqual(headers[0], ("PREPARING", "0", "0"))
+                started = [item for state, item, _ in headers if state == "STARTING"]
+                self.assertGreaterEqual(len(started), minimum)
+                accepted = [(item, int(done)) for state, item, done in headers if state == "ACCEPTED"]
+                self.assertEqual(accepted, [(item, n) for n, item in enumerate(started, 1)])
+
+
 class AccountingTest(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -121,6 +139,49 @@ class AccountingTest(unittest.TestCase):
 
     def report(self):
         return accounting.report(self.work, self.record)
+
+    def test_single_item_verification_extends_only_the_session(self):
+        preparation = self.report()
+        self.assertEqual((preparation["item"], preparation["undertaken"], preparation["done"]), (0, 0, 0))
+        session = self.record["sessions"][0]
+        self.record["items"].append("pagination")
+        self.write("pages", 1, 12, outcome="ready", qwen_s=3)
+        self.assertEqual(self.report()["done"], 0)
+        session["decisions"] = [[1, "accepted", "first"]]
+        reviewed = self.report()
+        self.assertEqual((reviewed["item"], reviewed["done"], reviewed["accepted_here"]), (1, 1, 1))
+        self.assertIsNone(reviewed["session"]["elapsed_s"])
+        session["end"] = 20
+        self.assertEqual(self.report()["session"]["qwen_pct"], 30)
+        # Additional owner verification before sign-off, with no further worker launch.
+        session["end"] = 25
+        final = self.report()
+        self.assertEqual(final["items"], reviewed["items"])
+        timing = final["session"]
+        self.assertEqual((timing["elapsed_s"], timing["qwen_s"], timing["outside_s"]), (15, 3, 12))
+        self.assertEqual(timing["qwen_pct"], 20)
+
+    def test_resumed_final_item_reacceptance_and_replay(self):
+        self.record["items"] = ["pagination", "reconnect"]
+        self.record["sessions"][0].update(
+            end=20, decisions=[[1, "accepted", "first"], [2, "accepted", "first"]]
+        )
+        decisions = [[2, "accepted", "first"]]
+        self.record["sessions"].append(dict(start=100, end=110, decisions=decisions))
+        self.assertEqual(self.report()["accepted_here"], 0)
+        decisions.append([2, "unfinished"])
+        self.write("fix", 2, 101, "correction")
+        self.write("handoff", 2, 104, "recovery")
+        pending = self.report()
+        self.assertEqual((pending["item"], pending["done"], pending["accepted_here"]), (2, 1, 0))
+        decisions.extend([[2, "accepted", "defect"]] * 2)
+        result = self.report()
+        self.assertEqual(result, self.report())
+        self.assertEqual(
+            (result["item"], result["done"], result["accepted_here"], result["first"]), (2, 2, 1, 1)
+        )
+        item = result["items"][2]
+        self.assertEqual((item["corrections"], item["recoveries"], item["tool_requests"]), (1, 1, 4))
 
     def test_verified_resumption_and_new_batch_in_same_checkout(self):
         self.write("research", 0, 11, investigate=True)

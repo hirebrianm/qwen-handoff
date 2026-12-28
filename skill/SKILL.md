@@ -58,7 +58,9 @@ Before supervised work begins, record the start instant, local date,
 time and zone. Obtain [Codex usage](#codex-allowance-reporting) before checkout preflight.
 Retain both across assignments, corrections, recoveries and host yields.
 
-Announce each new logical item with its goal. Group material developments by outcome.
+Announce each new logical item with its goal. Group only routine progress.
+Keep the opening briefing, each independent acceptance and the session
+report separate, even when consecutive.
 Explain corrections, recoveries and interventions. Relay blockers and
 refusals immediately. Respond promptly to STOP and status requests.
 
@@ -66,13 +68,36 @@ Keep logs and routine phases private. Skip unchanged updates. If reassurance
 is useful while already engaged, allow roughly 10–15 minutes or longer
 between routine messages. Never schedule a wakeup or delay supervision,
 intervention or acceptance for spacing. Use [interruptible waits](references/codex-waiting.md).
-During intermediate updates, give measurements only when they explain a decision or stall.
+In routine progress, give measurements only to explain a decision or stall.
 
 For each live update, including waits and [outcomes](#report-assignment-outcomes),
 use one icon and one inline code span per field, separated by single ordinary
 spaces. After a blank line, give the finding, action or outcome in one or two
-short sentences. Skip recaps and routine mechanics. Expand for blockers,
-safety, authorization or decisions.
+short sentences. Add the briefing or outcome details below as appropriate.
+Expand for blockers, safety, authorization or decisions.
+
+Once checkout and plan facts are reliable, send a visible, compact briefing
+before the first launch whenever practical. For a new batch use 🟡 `PREPARING`.
+Include the project, objective, selected model, revision, tree condition,
+project QA and available starting allowances. Identify local or hosted
+execution only when known.
+List planned items and proposed efforts, explaining material choices.
+Give the main acceptance criteria and owner stop boundary. Mark dependent
+work or effort as pending. Scale detail to the job. Use existing evidence only.
+Omit credentials, private endpoints and sensitive settings. Never poll,
+wait for approval of the briefing or delay dispatch to fill gaps.
+
+🟡 `PREPARING  ` `06:40 PM` `#0 - 0 done` `fix/pagination`
+
+Example Project · Restore the missing record · Local model `example-small`\
+`abc1234` · Clean · Weekly 81% remaining · Developer QA `make qa`\
+Item #1 Fix the page boundary · Low for a localized off-by-one error.
+Verify full and partial pages, then stop after release checks.
+
+On authorized resume, send a 🟢 `RESUMED` briefing instead. Carry the
+verified item and done count forward. Summarize prior outcomes, retained
+work, current item, remaining scope, required checks and stop boundary.
+Follow either briefing with `STARTING` for the next new item.
 
 🟢 `STARTING   ` `06:41 PM` `#1 - 0 done` `low  ` `fix/pagination`
 
@@ -86,8 +111,7 @@ The regression fixture skipped the last page.
 
 The corrected test passed, but the structured handoff is missing.
 
-Use 🟢 `RESUMED` for authorized resumptions and 🟡 `PROGRESS` for other
-developments. Right-pad with nonbreaking spaces (U+00A0). Expand as
+Use 🟡 `PROGRESS` for other developments. Right-pad with nonbreaking spaces (U+00A0). Expand as
 needed, never truncate.
 
 - Pad the uppercase state to 11 characters. Use zero-padded local
@@ -174,6 +198,21 @@ a missed reading from an unavailable host capability.
 4. Inspect the baseline, including untracked files. Preserve existing edits and
    any necessary backups outside the checkout. Use one active writer.
 
+### Name a development branch
+
+Keep existing branches and ownership. Create a branch only when necessary
+and authorized. Follow owner instructions and established project conventions.
+Otherwise use a purpose prefix and concise lowercase kebab-case, optionally
+including a milestone or issue, such as `feat/m11-branch-analysis`,
+`fix/invalid-type-inference` or `docs/m10-acceptance`. Omit redundant project
+names. Never add a client, assistant, model or automation prefix such as
+`codex/`, `qwen/`, `claude/` or `agent/` just because that tool is working.
+
+If a host supplied a prefixed branch, report the actual name and known
+origin. Keep it unless a change is authorized. Never silently rename it,
+create a replacement to change the prefix or alter host preferences
+or global Git settings.
+
 ## Schedule assignments
 
 Before substantial unattended work, compare the available window with
@@ -183,7 +222,7 @@ by the agreed order. Flag likely early exhaustion and restrictions before
 dispatch while the owner can respond. Proceed under existing authority.
 Never infer permission to cross gates, publish or take external actions.
 
-Move straight to review and the next authorized work when a batch ends.
+Move promptly from review and outcome reporting to the next authorized work.
 Favor productive development over optional checks. Never invent work,
 extend checks or sleep to fill time. Minimize avoidable interruptions and
 restarts. Never optimize for execution share, assignment count or launch speed.
@@ -399,20 +438,33 @@ Qwen Code owns internal retries. Never stop based on inferred retry state.
 
 ## Report assignment outcomes
 
-**Include available [metrics](#session-performance) in every item completion
-message.** If work remains, even just release checks, report the item before
-continuing. When item and session end together, put the outcome and metrics
-once after the [final opening](#finish-the-session). Alerts and cleanup take
-priority. Never wait for optional data or request extra allowance readings.
+**Send a separate visible ✅ `ACCEPTED` update for every independently
+accepted item**, including the only or final item, after correction,
+recovery or resume, and immediately before a requested stop. Record the
+decision first. Show the item with the updated cumulative done count,
+requested effort and branch. Give the engineering result, independent
+verification and applicable commit. Worker claims, readiness, QA or a
+commit alone cannot establish acceptance. Send before continuing or
+giving the [session report](#finish-the-session). Never fold it into
+that report or suppress it for spacing. Alerts, STOP and cleanup take priority.
 
-Use ✅ `ACCEPTED` only after independent review. Otherwise use
-⛔ `BLOCKED`, ❌ `FAILED`, ⚠️ `INTERRUPTED` or 🛑 `STOPPED` as applicable
-and explain what remains. Keep the accepted count current even after reopening.
+Announce each transition to accepted once. Reconciliation alone creates no
+transition. After reopening, reflect the reduced count and identify any
+subsequent reacceptance. If interrupted, preserve decisions and any known
+delivery gap in the private handover. On resume reconcile against visible
+context. Give a known missed update once if still accepted, identifying its
+original session. For uncertain delivery explain the status in the briefing
+without replaying an announcement or counting a new acceptance.
 
-After commentary show worker execution (Time), time to first successful
-repository edit (Edit), reported output (Tokens) and
-matched thought share (Think). Include tool requests, thought tokens, developer QA,
-corrections and recoveries. Mark “First pass” only when earned.
+For unresolved items use ⛔ `BLOCKED`, ❌ `FAILED`, ⚠️ `INTERRUPTED` or 🛑 `STOPPED`
+as applicable and explain what remains.
+
+Include available [metrics](#session-performance) at every item outcome.
+Show worker execution (Time), time to first successful repository edit
+(Edit), generated output (Tokens) and matched thought share (Think).
+Include tool requests, thought tokens, developer QA results and counts
+of corrections and recoveries. Mark “First pass” only when earned.
+Never wait for optional data or request extra allowance readings.
 
 Use compact lines for one attempt. For multiple attempts use four columns
 with short dispositions. Keep one row per attempt, numbering repeated
@@ -443,7 +495,19 @@ When useful authorized work is exhausted or blocked, finish necessary
 acceptance within binding limits, verify cleanup and report promptly.
 Briefly explain why work ended. Never delay the report to reach a target.
 
-Record the actual finish instant and obtain [ending usage](#codex-allowance-reporting).
+Keep the active session open from preparation through investigation, worker
+attempts, review, required QA, owner-requested verification received during
+the assignment, final acceptance and reconciliation of branch, HEAD,
+commits and tree. Record the actual finish instant and obtain
+[ending usage](#codex-allowance-reporting) just before reporting.
+If authorized verification arrives during finalization, complete it within
+bounds, then update the finish and recompute elapsed time from the same
+start. Timestamp any early allowance observation, mark full-session
+consumption unavailable and never poll again or extrapolate. At a stop
+or blocker close the active interval and disclose unfinished checks.
+Exclude unrelated work and inactive gaps between conversations. Never
+reopen a completed session for a separate request.
+
 Automatically report every supervised development session in chat, including
 blocked, interrupted and early-stopped sessions whenever possible. Alerts
 and cleanup take priority. Never resume work to fill a gap.
@@ -455,7 +519,7 @@ table or field list. Keep the heading, two bold lines and timestamp.
 ## {Project} · {Status}
 
 **Elapsed {HH:MM:SS} · Qwen {HH:MM:SS} ({share}%) · First-pass acceptance {first}/{accepted} ({rate}%)**\
-**{Window} {start}% → {end}% · Consumed {change} pp · Batch {accepted}/{undertaken} · {new} accepted this session · {commits} commits · {tree state}**
+**{Window} {start}% → {end}% · Consumed {change} pp · Batch {accepted}/{undertaken} · {accepted_here} accepted this session · {commits} commits · {tree state}**
 
 {Date} · {start time} – {finish time} {zone}
 ```
@@ -468,7 +532,7 @@ Follow with concise engineering results, then validation and independent
 acceptance. Distinguish Qwen's claims from verified outcomes. Give assignment
 performance, a short session summary, the repository checkpoint (branch,
 HEAD, retained edits and outstanding work), then allowance details as needed.
-Report each fact once where practical. Aim for 250–450 words excluding tables
+Keep the engineering narrative brief after live outcomes. Aim for 250–450 words excluding tables
 or fewer when sufficient. Skip routine comparisons, tool breakdowns and extra
 headings. Explain material delays, failures, refusals, unresolved requirements
 and risks fully. Expand for complex work. Reserve detailed diagnostics,
@@ -486,7 +550,9 @@ separate from first-pass acceptance.
 
 Count reopened items once at final disposition. Identify carryovers, retain
 history and show cumulative item rows and first-pass results. Label the
-opening time, commits, allowance and new acceptances for this session.
+opening time, commits, allowance and acceptances for this session.
+Count each item accepted or reaccepted here and still accepted once.
+Distinguish reacceptance from additional batch progress.
 On resume give session launches, corrections, recoveries and usage once
 alongside cumulative totals. Keep standalone investigation and preparation
 outside the item denominator. Account for their worker time separately. For `Mixed` effort, identify

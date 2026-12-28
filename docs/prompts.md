@@ -106,7 +106,7 @@ Stop after this assignment.
 ## Continue supervised work
 
 > Use $qwen-handoff to continue the approved backlog in order. Reuse verified
-> findings, review each change and group progress updates. Stop on blockers.
+> findings, review each change and group routine progress updates. Stop on blockers.
 
 ## Overnight scheduling target
 
@@ -151,11 +151,10 @@ review and verification alone do not consume item numbers.
 
 ## What Codex reports
 
-Codex announces items and reports material developments. Blockers and
-refusals take priority. [Assignment outcomes](../skill/SKILL.md#report-assignment-outcomes)
-include available metrics before further work, including release checks.
-
-When an item and the session end together, Codex combines their reports.
-The [session summary](faq.md#cost-and-speed) groups attempts by item and
-preserves significant gaps. Codex sends it even after a stop if
-the host can still respond. Ask separately for diagnostics or recommendations.
+Codex briefs you on the plan or retained progress, announces items and
+relays blockers and refusals immediately. Each independent acceptance gets
+its own [update with metrics](../skill/SKILL.md#report-assignment-outcomes),
+including the last one. After final verification, the separate
+[session summary](faq.md#cost-and-speed) groups attempts by item and
+preserves significant gaps. Codex sends it even after a stop if the host
+can still respond. Ask separately for diagnostics or recommendations.

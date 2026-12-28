@@ -264,7 +264,6 @@ def report(work: Path, record: dict) -> dict:
     linked: set[str] = set()
     current = record["sessions"][-1]
     accepted_here = set()
-    prior = set()
     all_rows: list[dict] = []
     for session in record["sessions"]:
         rows: list[dict] = []
@@ -288,16 +287,14 @@ def report(work: Path, record: dict) -> dict:
             ):
                 raise ValueError("invalid item decision")
             item = items[number]
-            item["state"] = state
             if state == "accepted":
-                if session is current and number not in prior:
+                if session is current and item["state"] != "accepted":
                     accepted_here.add(number)
-                if session is not current:
-                    prior.add(number)
                 item["quality"] = quality[0] if quality else "unknown"
             else:
                 accepted_here.discard(number)
                 item.pop("quality", None)
+            item["state"] = state
     for number, item in items.items():
         item.update(totals(grouped[number]))
     accepted = [item["quality"] for item in items.values() if item["state"] == "accepted"]
