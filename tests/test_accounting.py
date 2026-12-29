@@ -298,6 +298,65 @@ class AccountingTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "already linked"):
             self.report()
 
+    def test_qa_populations_and_effort_across_followups(self):
+        self.record["items"].append("behavior")
+        ready = dict(summary_source="qwen", worker_status="ready")
+        direct = dict(executed=2, passed=1, failed=1, interrupted=0, ambiguous=0)
+        self.write(
+            "a",
+            1,
+            11,
+            requested_reasoning_effort="high",
+            native=dict(qa=direct),
+            **ready,
+            summary="QA: 1 passed, 1 failed, 0 interrupted. Fixed on rerun.",
+        )
+        self.write(
+            "b",
+            1,
+            13,
+            "correction",
+            requested_reasoning_effort="low",
+            **ready,
+            summary="QA: 1 passed, 0 failed, 0 interrupted.",
+            native=dict(qa=dict(executed=0, passed=0, failed=0, interrupted=0, ambiguous=1, partial=True)),
+        )
+        self.write("c", 1, 15, "recovery", requested_reasoning_effort="low", **ready, summary="QA passed.")
+        report = self.report()
+        attempts = report["attempts"]
+        first = attempts["batch-a"]["1-1"]
+        self.assertEqual(first["effort"], "high")
+        self.assertEqual(
+            first["reported_qa"], dict(passed=1, failed=1, interrupted=0, attempts=1, partial=False)
+        )
+        self.assertEqual(first["developer_qa"], dict(direct, partial=False))
+        self.assertEqual(attempts["batch-b"]["1-1"]["effort"], "low")
+        self.assertNotIn("reported_qa", attempts["batch-c"]["1-1"])
+        for totals in (report["items"][1], report["session"], report["batch"]):
+            self.assertEqual(totals["effort"], "Mixed")
+            self.assertEqual(totals["developer_qa"], dict(direct, ambiguous=1, partial=True))
+            self.assertEqual(
+                totals["reported_qa"], dict(passed=2, failed=1, interrupted=0, attempts=2, partial=True)
+            )
+
+    def test_qa_claim_needs_a_worker_report_and_explicit_counts(self):
+        row = dict(
+            summary_source="qwen", worker_status="blocked", summary="QA: 0 passed, 0 failed, 1 interrupted."
+        )
+        totals = accounting.totals([row])
+        self.assertNotIn("developer_qa", totals)
+        self.assertEqual(totals["reported_qa"]["interrupted"], 1)
+        for change in (
+            dict(summary_source="check"),
+            dict(worker_status=None),
+            dict(investigate=True),
+            dict(summary="Example " + row["summary"]),
+            dict(summary="QA: -1 passed, 0 failed, 1 interrupted."),
+            dict(summary="QA: 1 passed, [truncated]"),
+            dict(summary=None),
+        ):
+            self.assertNotIn("reported_qa", accounting.totals([row | change]))
+
     def test_legacy_missing_and_ambiguous_records(self):
         self.record["items"] = ["fix", "failed", "deferred", "uncertain"]
         self.record["sessions"][0]["decisions"] = [

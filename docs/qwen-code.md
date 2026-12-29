@@ -200,6 +200,15 @@ no permission to write artifacts. Handoff reserves `QWEN_WORK_DIR` for
 private supervisor records. See [process environments](configuration.md#client-environment)
 and [conflicting instructions](diagnostics.md#conflicting-native-instructions).
 
+## Read relevant ranges
+
+In Qwen Code 0.32.0, `read_file` can mark a response truncated for a
+nonzero offset or a selection ending before EOF, as well as for actual
+output limits. Check the returned range and continue from the missing
+lines only when needed. The flag alone cannot establish lost context or
+a need to repeat the read. Handoff does not collect file contents from
+tool results for this measurement. Its completion summary limit is separate.
+
 ## Verify one small change
 
 Put recurring developer checks in [verification](configuration.md#validation-compatibility)

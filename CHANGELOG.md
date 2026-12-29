@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Focus worker prompts on assigned changes and direct QA. Carry forward
+  verified facts and regression obligations. Allow authorized effort
+  reassessment when separate follow-ups materially change character.
+  Separate reported QA counts from observed results and correlate retained
+  edit candidates after successful cleanup of interrupted workers.
 - Assess silent inference at 10 and 20 minutes and before the new 30-minute
   idle stop. Credit measured completions and one success missing usage per
   headless silence. Preserve overrides and independent deadlines.

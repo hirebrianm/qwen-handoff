@@ -274,8 +274,13 @@ It cannot verify effective effort. Saved preferences or provider overrides
 can defeat a request. Keep model selection and thinking budgets independent.
 Omit the flag when unavailable or inappropriate. If a required selection
 is unavailable, stop and report it. Never change settings or substitute.
-Keep the same request across parts and repairs. Repeat it on separate
-corrections, recoveries and resumptions unless a change is authorized.
+Preserve the request across parts, automatic repairs, inseparable work
+and resumptions. For a separately launched correction or recovery keep it
+unless the remaining work materially changes character. Then reassess
+independently within owner restrictions.
+Apply the same selection rule to the remaining work, e.g. transcription
+of verified facts or verification alone. Honor fixed selections.
+Never adjust automatically or choose by elapsed time. Record changes and why.
 Effort never reduces engineering, QA or independent acceptance standards.
 
 ## Delegate one behavior
@@ -286,52 +291,40 @@ with consequential retained work, cross-session recovery or resumption,
 reopening or a consequential verification gap. Reconcile it before follow-up
 and maintain it through final disposition. Routine work needs only the batch index.
 
-Keep the private brief concise. Define behavior, acceptance criteria and exclusions.
-Use paths as pointers unless scope requires a file boundary. Reference only
-authorized evidence. Omit credentials, raw supervision records and unrelated
-history. Ask Qwen to flag conflicts or constraints without weakening requirements.
+Give Qwen a concise private brief with the outcome, acceptance cases,
+permitted changes and exclusions. Use paths as pointers unless scope
+requires a file boundary. Include only authorized evidence. Omit secrets,
+raw records and unrelated history. Ask Qwen to flag conflicts and gaps.
 
-Pass on relevant knowledge already established. Explain how the affected
-components interact, where to integrate the change, which helpers, patterns
-or tests to reuse, and what reproduced the problem. Include confirmed
-behavior, failed approaches and why they failed. Distinguish assumptions
-and open decisions from verified facts. Recheck facts affected by edits.
-Do not redo the investigation to prepare the brief. Leave unresolved
-investigation and implementation choices within scope to Qwen.
+For substantive work, establish how affected components interact,
+existing helpers and fixtures, limits and the validation boundary.
+Resolve contradictory direction before dispatch. Supply relevant
+positive and negative cases, known counterexamples, behavior and tests to
+preserve, affected docs and verified measurements with expected results.
+Reuse current evidence. Recheck only affected facts. Explain relevant
+failed approaches. Leave open design choices and unresolved investigation
+to Qwen within scope. Prefer direct behavioral tests using existing
+fixtures. Where practical reproduce the failure before fixing it.
 
-For edits, identify affected documentation, relevant boundary and
-failure cases, and potentially obsolete test expectations.
-When practical, have Qwen start with a regression test and confirm it fails
-for the intended reason. For docs, ask Qwen in the brief to preserve accurate
-text, edit minimally and verify changed claims, terminology, commands and
-examples against the implementation or authoritative project references.
-Include relevant failure paths, omit unsupported explanations and flag uncertainty.
-
-Ask Qwen for the simplest complete change using native tools and established
-project patterns. Reuse helpers and fixtures. Prefer direct behavioral tests,
-table-driven or parameterized where idiomatic. Avoid duplicated scaffolding,
-redundant state, speculative abstractions and unrelated churn. Have Qwen
-review the whole diff including new files for correctness, simplicity and
-accurate docs, removing only its own unnecessary changes.
+For factual changes, supply the exact claims, verified values, units,
+populations and evidence locations. Identify text to preserve. Separate
+transcription from open interpretation. Limit new measurements or
+discovery to genuine gaps. For verification-only recovery explicitly
+forbid edits and identify the reviewed state and outstanding proof.
 
 Review the effective verification plan in doctor. With a named profile,
 use private `verification` instructions for recurring formatting, lint and
 full QA. Project text replaces user text. Existing exact Make QA entries
 win and belong to Qwen. Supervisor-only plans suppress inherited verification.
-Keep unconditional checks out of additive guidance. Without a profile put
-the approved plan in the assignment. Avoid duplicating configured instructions.
+Keep recurring commands and runner rules out of additive guidance. Without
+a profile put the approved plan in the assignment.
 Protect relied-on validation files explicitly when using text alone.
 
-For developer verification, require Qwen to finish edits, run its approved
-checks in the foreground, read results and repeat verification after
-in-scope fixes on every part and attempt. Quick checks cannot replace full
-QA. Respect test-only scope. Require a blocked report for missing required
-plans or skipped, unavailable, cancelled or failing checks. Leave
-supervisor-only checks to the supervisor. Have Qwen wait for the last tool
-result and send `structured_output` alone in a separate turn. Put QA
-outcomes, counts and limitations first after any required permission prefix.
-Run full QA separately from other commands when the plan permits. A combined
-handoff requires attention because Qwen Code can skip a sibling action.
+The runner supplies scope and safety rules, diff review for edits, direct
+unfiltered QA instructions for each attempt, blocker handling and a
+separate structured handoff. Omit these instructions from the brief. Add
+only task-specific checks beyond the delivered plan. Resolve conflicts with
+project guidance first. A combined handoff can skip a sibling action.
 
 Extra checks follow each ready part, with final extras on the last part.
 Failure skips later commands. After eligible check failures, runner repairs
@@ -412,15 +405,16 @@ Qwen Code owns internal retries. Never stop based on inferred retry state.
   evidence. Reuse unaffected results only where still applicable.
   A local pass covers only exercised modes and cases. Missing required proof
   blocks acceptance. Record consequential findings and disposition.
-- Before substantive correction, identify the failed requirement, reproduction
-  or evidence and behavior to preserve. Separate confirmed causes from
-  uncertainty. Check what the brief and verification missed and which related
-  cases share the assumption. For a shared architectural assumption, review
-  the directly affected failure cases before dispatch. Record the validation
-  boundary, known counterexamples, relevant sibling cases and established
-  behavior to preserve in the cumulative checkpoint. Include the focused
-  regressions in the replacement brief. Correct deficient instructions.
-  Investigate uncertain causes only as authorized. Avoid speculative expansion.
+- Verify supervisor findings against current evidence before dispatch.
+  For substantive corrections identify the failed requirement and check
+  whether a shared assumption explains it. Review directly affected sibling
+  cases and controls together. Record the boundary, counterexamples,
+  working behavior and required regressions in the checkpoint. Distinguish
+  proven causes from uncertainty. Correct deficient instructions. Avoid
+  speculative expansion. Investigate only within authority.
+- Compare revised coverage against the cumulative checklist. Require
+  equivalent coverage for replaced tests. Resolve any lost obligation
+  explicitly before acceptance, even when the remaining suite passes.
 - On recurrence, regression, disproportionate complexity or repeated blind
   spots, reassess the underlying strategy and original acceptance criteria,
   scope, supervisor assumptions, missing architectural facts, verification
@@ -431,13 +425,13 @@ Qwen Code owns internal retries. Never stop based on inferred retry state.
   launch or surface the decision. Never use an arbitrary retry threshold.
 - Group related fixes and tests under `--kind correction` for unmet requirements.
   Use focused `--kind recovery --repairs 0` for interrupted work or missing
-  handoff. Preserve item, unit and history. Change effort only with authority.
+  handoff. Preserve item and unit. Apply [effort continuity](#choose-reasoning-effort).
 - For each separate authorized follow-up, give a focused **replacement brief**.
   Carry forward retained work, applicable requirements, exclusions, safeguards,
   verified facts, exact gaps, impact, expected vs observed behavior, reproductions
-  and remaining acceptance and regression cases. Include the full applicable
-  plan via profile or brief, fresh developer QA and separate structured
-  handoff. Respect investigation and inspection limits.
+  and remaining acceptance cases. Name the regression coverage to keep
+  as well as the gap to close. Use the [same plan rules](#delegate-one-behavior).
+  Respect investigation and inspection limits.
   Never paste obsolete briefs or the checkpoint. Optional `--context-file`
   supplies curated facts to every part (private absolute path outside checkout,
   1–8192 UTF-8 bytes). Keep mandatory instructions in the brief or plan.
@@ -475,14 +469,16 @@ Include available [metrics](#session-performance) at every item outcome.
 Show worker execution (Time), time to first successful repository edit
 (Edit), generated output (Tokens) and matched thought share (Think).
 Add a compact generation and effective TPS line where applicable.
-Keep observed context and compactions on one short line when possible.
-Include inference outcomes, tool requests, thought tokens, developer QA results and counts
-of corrections and recoveries. Mark “First pass” only when earned.
+Include inference outcomes, tool requests, thought tokens, developer QA and
+correction and recovery counts. Surface missing usage counts and time,
+peak context and confirmed compactions with reductions. Mark estimates
+and give matched denominators for partial coverage as at session close.
+Mark “First pass” only when earned.
 Never wait for optional data or request extra allowance readings.
 
 Use compact lines for one attempt. For multiple attempts always use the
 four columns below and a weighted Totals row. Keep one row per attempt, numbering repeated
-corrections or recoveries. If effort varies, key a short note to the rows.
+corrections or recoveries. If requested effort varies, note the change and reason by row.
 
 ✅ `ACCEPTED   ` `06:51 PM` `#1 - 1 done` `low  ` `fix/pagination`
 
@@ -630,14 +626,15 @@ seconds become 01:00, 26:00 and 01:00:00 respectively.
   `qwen_s` and show its percentage of total Qwen time. Use zero time for
   confirmed no corrections. The share is `Unavailable` for incomplete,
   inconsistent or overlapping timings or unclear attribution and `N/A`
-  for a confirmed zero denominator. Count evidenced developer QA runs
-  including failures and reruns. Attribute worker claims. Never infer QA
-  from requests, launch counts or supervisor checks. Separate reported
-  runs from confirmed execution, successful, failed, interrupted and
-  ambiguous outcomes. Count a corroborated run once. Check the approved
-  plan, final edits and any independent evidence. Outer shell status
-  cannot resolve pipelines or compound commands. Preserve established
-  outcomes across unrelated failures.
+  for a confirmed zero denominator.
+- At each level use the same linked attempts. Compare `reported_qa` (worker
+  claims) with `developer_qa` (direct execution and observed outcomes).
+  Check legacy summaries individually where needed. Count corroborated
+  runs once. Never add these populations, ambiguous observations or
+  supervisor checks together. Separate passes, failures, interruptions and
+  unresolved outcomes. Flag conflicts and partial coverage. Check the
+  approved plan and final edits independently. Outer shell status cannot
+  resolve compound commands or negate earlier established outcomes.
 
 ### Optional attempt evidence
 

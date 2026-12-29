@@ -80,7 +80,9 @@ before dispatch. Passing a target as `--limit` would interrupt the active batch.
 - A profile with `reasoning_effort_env` must explicitly set `model`.
   When requesting `--reasoning-effort`, omit `--model` or match that ID.
   `run.py BRIEF.md --profile example --reasoning-effort low` requests the same
-  value for all parts and repairs. Repeat it for separate follow-ups.
+  value for all parts and automatic repairs. Preserve it on follow-ups
+  unless the [remaining work changes character](../skill/SKILL.md#choose-reasoning-effort)
+  and the owner permits a choice. Record each request independently.
 - A profile owns launcher and validation commands. Omit CLI checks and
   launcher overrides when using it. Inspection withholds configured checks.
   The command line can override the model and add observed inputs.
@@ -270,8 +272,13 @@ oversized or inconsistent evidence leaves gaps. No retries or new gates.
   main stream requests and results with terminal native calls by call ID.
   Use scheduler start plus tool duration for completion. An edit candidate
   needs successful `edit` or `write_file`, positive native diff statistics
-  and a retained target change in this attempt's audits. Review assignment
-  relevance, probes and earlier opaque operations before reporting it.
+  and a retained target change in this attempt's audits. Successful cleanup
+  and audit can establish a candidate even for interrupted work. Review
+  assignment relevance, probes and earlier opaque operations before reporting it.
+- Accounting keeps native `developer_qa` separate from `reported_qa`.
+  The latter sums explicit [worker counts](validation.md#running-an-approved-plan)
+  once per linked attempt and gives reporting attempts and partial status.
+  Missing claims remain unknown. Never sum the two sources.
 
 ### Context evidence
 

@@ -444,12 +444,17 @@ def _request_metrics(rows: list[dict], overlap: bool) -> dict:
     return result
 
 
+QA_COUNTS = "QA: N passed, N failed, N interrupted."
+_QA_PREFIX = re.compile(re.escape(QA_COUNTS).replace("N", r"([0-9]{1,15})") + r"(?: |$)")
+
+
 def _performance(rows: list[dict]) -> dict:
     """Retain the populations behind each independent ratio, including partial results."""
     usage = []
     requests = []
     incomplete = False
     qa = []
+    reported = []
     outcomes = ("executed", "passed", "failed", "interrupted", "ambiguous")
     generation = []
     effective = []
@@ -463,6 +468,15 @@ def _performance(rows: list[dict]) -> dict:
         checks = native.get("qa")
         if isinstance(checks, dict) and all(count(checks.get(k)) for k in outcomes):
             qa.append(checks)
+        # Read only explicit per-attempt claims from sanitized structured reports.
+        if (
+            row.get("summary_source") == "qwen"
+            and row.get("worker_status") in ("ready", "blocked")
+            and not row.get("investigate")
+            and isinstance(summary := row.get("summary"), str)
+            and (match := _QA_PREFIX.match(summary))
+        ):
+            reported.append(tuple(map(int, match.groups())))
 
         tokens, ms = native.get("generation_tokens"), native.get("generation_ms")
         if count(tokens) and _seconds(ms) and ms > 0:
@@ -491,6 +505,15 @@ def _performance(rows: list[dict]) -> dict:
                 population=len(rows),
                 partial=len(pairs) != len(rows) or any(p[2] for p in pairs),
             )
+    if reported:
+        passed, failed, interrupted = map(sum, zip(*reported, strict=True))
+        result["reported_qa"] = dict(
+            passed=passed,
+            failed=failed,
+            interrupted=interrupted,
+            attempts=len(reported),
+            partial=len(reported) != len(rows),
+        )
     if qa:
         result["developer_qa"] = {key: sum(q[key] for q in qa) for key in outcomes}
         result["developer_qa"]["partial"] = len(qa) != len(rows) or any(q.get("partial") for q in qa)

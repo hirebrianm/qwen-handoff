@@ -29,7 +29,7 @@ def developer_plan(commands, profile):
     if full:
         if any(cmd != full[0] for cmd in full):
             raise ValueError("choose one executable for full Make QA")
-        return full[0], f"Use run_shell_command to run {shlex.join(full[0])} from the checkout root."
+        return full[0], f"Use run_shell_command for full QA\n{shlex.join(full[0])}"
     # Existing supervisor plans must not inherit additional worker commands.
     if commands and profile.get("verification_source") != "project":
         return None, None

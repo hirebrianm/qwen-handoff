@@ -105,7 +105,10 @@ is uncertain.
 ### Temporary reasoning delivery
 
 Codex chooses an [authorized effort](configuration.md#optional-reasoning-effort).
-The runner records the request and sets one child environment variable.
+The selection holds for the whole invocation. On separate corrections
+or recoveries Codex may reassess materially different remaining work
+within the same authorization. The runner records the request and sets
+one child environment variable.
 Offline Qwen Code 0.32.0 trials confirmed transmission on a compatible route.
 Native resolution can still change the value. Handoff cannot certify it.
 Limit this temporary mechanism to operator-approved private development
@@ -117,6 +120,10 @@ retry a rejected selection through a different mechanism.
 
 ### Deliver the approved plan once
 
+The runner owns recurring safety, scope, completion and direct QA rules.
+Codex supplies task-specific evidence and acceptance cases. Preserve the
+provided brief and private guidance verbatim within existing input limits.
+Rewriting free text to deduplicate it could remove an important exception.
 Projects choose their development conventions and verification commands.
 A private verification block or an assignment tells Qwen what to format,
 lint, test and correct. Qwen runs full QA after the last edit of each
@@ -258,6 +265,20 @@ parts, approved checks and corrections share the time. Internal retries can cons
 need a host-managed remaining budget. STOP, cancellation, refusal,
 inactivity, observable punctuation repetition and checkout safeguards
 remain independent of retry policy. See [safeguards](safeguards.md).
+
+### Operational comparison baseline
+
+For future comparable sessions retain this aggregate reference from the
+M16–M23 retrospective. Of 16 assignments and 42 launches, one assignment
+passed first review. The 23 corrections consumed 3:48:13 (40.5% of worker
+execution) and 713,571 reported generated tokens. Twelve factual corrections
+took 1:25:30. Nine corrections were second or later attempts at correction.
+These subsets can overlap. Of 39 readiness summaries, 34 reached truncation.
+Only 5 of 47 QA observations had direct confirmation.
+
+Compare like scopes and evidence coverage. Separate interruptions, changing
+requirements and substantive defects. Observed effort is neither a savings
+estimate nor a target. Keep evaluation outside execution policy.
 
 ### Evaluate a proposed change
 

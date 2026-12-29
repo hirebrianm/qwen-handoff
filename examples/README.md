@@ -70,7 +70,7 @@ start with these validation fields.
 
 ```json
 {
-  "verification": "Use the approved formatter on affected files. Run /usr/bin/make qa after the last edit.",
+  "verification": "Use the approved formatter on affected files. Run /usr/bin/make qa.",
   "protect": ["Makefile"],
   "checks": [],
   "final_checks": []
@@ -98,7 +98,7 @@ follow the last part per invocation. A repair repeats them and an earlier failur
 
 For a profile with Ruff and direct tests, copy just the two Python files
 before the initial commit. Assess again. To have Qwen run the checks, add
-`"verification": "Run ruff format --check ., ruff check . and python3 -B -m unittest discover. Report each outcome."`
+`"verification": "Run ruff format --check ., ruff check . and python3 -B -m unittest discover."`
 to that private profile after verifying both tools.
 
 For a supervisor-only alternative, omit the text and use these fields

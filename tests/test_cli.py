@@ -400,6 +400,40 @@ class RunnerTest(unittest.TestCase):
             )
         self.assertEqual(self.repo.with_name(self.repo.name + ".efforts").read_text().splitlines(), ["a"] * 3)
 
+    def test_separate_followups_can_change_requested_effort_without_changing_item(self):
+        self.reasoning(verification="Run the approved QA command.")
+        runs = {}
+        for kind, effort, brief in (
+            ("initial", "b", "Extend validation through conversions. Keep existing positive controls."),
+            ("correction", "a", "Correct only the verified counts in the table. Preserve its denominator."),
+            ("recovery", "a", "Verification only. No edits or remeasurement."),
+        ):
+            self.brief.write_text(brief)
+            event = self.invoke(
+                "--profile",
+                "demo",
+                "--kind",
+                kind,
+                "--item",
+                "1",
+                "--unit",
+                "boundary",
+                "--reasoning-effort",
+                effort,
+                legacy=False,
+            )
+            folder = Path(event["dir"])
+            runs[folder.name] = 1
+            prompt = (folder / "assignment-1-1.md").read_text()
+            self.assertTrue(prompt.endswith(brief))
+            self.assertEqual(prompt.count("Run the approved QA command."), 1)
+        report = accounting.report(folder.parent.parent, dict(items=["boundary"], sessions=[dict(runs=runs)]))
+        self.assertEqual(report["items"][1]["effort"], "Mixed")
+        self.assertEqual([report["attempts"][name]["1-1"]["effort"] for name in runs], ["b", "a", "a"])
+        self.assertEqual(
+            self.repo.with_name(self.repo.name + ".efforts").read_text().splitlines(), ["b", "a", "a"]
+        )
+
     def test_reasoning_does_not_bypass_permission_stop_or_changed_binding(self):
         self.reasoning()
         args = ("--profile", "demo", "--reasoning-effort", "b", "--next", self.brief)
@@ -1395,36 +1429,29 @@ class RunnerTest(unittest.TestCase):
                     self.assertEqual(env["TMPDIR"], self.env["TMPDIR"])
                     prompt = (self.repo / "prompt").read_text()
                     self.assertNotIn(event["dir"], prompt)
-                    for line in (
-                        "Retain names",
-                        "Observed mismatch",
-                        "Send structured_output alone",
-                        "You may use Git for read-only inspection within task scope and native permissions",
-                        "Leave Git mutations and publication to explicitly authorized operators",
-                        "Stay within the supplied assignment, authorized clarifications and context",
-                        "native context recovery and explicitly authorized evidence",
-                        "Codex manages continuity, private supervision records",
-                        "Avoid duplicating supervisor records or consulting unrelated history",
-                        "Use authorized temporary space",
-                        "QWEN_WORK_DIR points to private supervisor storage for this batch",
-                        "Do not use it for scratch files or separate assignment logs",
-                        ".qwen directory alone does not authorize artifact creation",
-                        self.brief.read_text(),
+                    for section in (run.COMMON, "Retain names", "Observed mismatch", self.brief.read_text()):
+                        self.assertEqual(prompt.count(section), 1)
+                    self.assertIn("\nAssignment\n" + self.brief.read_text(), prompt)
+                    for marker in (
+                        "QWEN_WORK_DIR",
+                        "Permission blocked: TOOL",
+                        "structured_output",
+                        "Git mutations",
                     ):
-                        self.assertEqual(prompt.count(line), 1)
-                    self.assertNotIn("Keep Git operations", prompt)
-                    self.assertNotIn("Do not reopen records", prompt)
+                        self.assertEqual(prompt.count(marker), 1)
                     self.assertNotIn("Run approved tests", prompt)
-                    self.assertEqual(prompt.count("make qa"), int(not flags))
-                    self.assertEqual("Test the exact regression" in prompt, not flags and kind != "initial")
+                    for section in (
+                        run.EDITS,
+                        run.VERIFY,
+                        "Developer verification",
+                        "foreground",
+                        "checkout root",
+                        "make qa",
+                        accounting.QA_COUNTS,
+                    ):
+                        self.assertEqual(prompt.count(section), int(not flags))
+                    self.assertEqual("remaining gap" in prompt, not flags and kind != "initial")
                     if flags:
-                        for line in (
-                            "Developer verification",
-                            "formatter",
-                            "Include regression tests",
-                            "foreground",
-                        ):
-                            self.assertNotIn(line, prompt)
                         self.assertIn("separate approval" if code else "without scheduled validation", prompt)
 
     def test_inspect_first_retains_edits_without_qa(self):

@@ -95,14 +95,15 @@ Peak context 24,000\
 
 Resume at the next unseen record.
 
-🟠 `RECOVERING ` `12:00 AM` `#2 - 1 done` `high ` `fix/pagination`
+🟠 `RECOVERING ` `12:00 AM` `#2 - 1 done` `low  ` `fix/pagination`
 
-The connection dropped before handoff. Retain the patch and verify it.
+The connection dropped before handoff. Only verification remains. Keep the patch unchanged.
 
-✅ `ACCEPTED   ` `12:05 AM` `#2 - 2 done` `high ` `fix/pagination`
+✅ `ACCEPTED   ` `12:05 AM` `#2 - 2 done` `low  ` `fix/pagination`
 
 Verified reconnects without gaps or repeats. Recovery supplied the missing
-handoff with the reviewed patch unchanged. The initial result omitted reasoning.
+handoff with the reviewed patch unchanged. Requested high initially, then
+low for verification alone. The initial result omitted reasoning.
 
 | Attempt | Time / Edit | Tokens / Think | Result |
 | --- | --: | --: | --- |
@@ -132,12 +133,13 @@ After the combined commit and final checkout review, Codex sends the
 March 3, 2026, 11:54 PM – March 4, 2026, 12:06 AM UTC
 
 Verified both fixes against the regression cases. Recovery preserved the
-reviewed implementation. † Item 2 has 900 thoughts / 1,500 matched tokens.
+reviewed implementation. Item 2 requested high initially and low for
+verification. † Item 2 has 900 thoughts / 1,500 matched tokens.
 
 | Item | Effort | Time | Tokens / Think | Result |
 | --- | --- | --: | --: | --- |
 | #1 Pagination | low | 03:20 | 1,200 / 25.0% | Accepted |
-| #2 Reconnect | high | 06:40 | 2,000 / 60.0%† | Accepted |
+| #2 Reconnect | Mixed | 06:40 | 2,000 / 60.0%† | Accepted |
 | **Totals** | | **10:00** | **3,200 / 44.4%‡** | **2/2** |
 
 | Measure | Result |
@@ -162,7 +164,7 @@ reviewed implementation. † Item 2 has 900 thoughts / 1,500 matched tokens.
 
 Native-reported thoughts may include estimates. The interruption limits
 request coverage. Checkpoint counts are estimates. The supervisor
-verified both QA results against the plan.
+verified both reported QA passes against the plan. Each pass counts once.
 
 `fix/pagination` at `abc1234` · No outstanding work.
 

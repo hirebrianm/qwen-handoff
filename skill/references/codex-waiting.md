@@ -145,17 +145,19 @@ It guides decisions. It never establishes authorization, verification or accepta
 Only one authorized supervisor writes. Establish handover before switching conversations.
 Keep discoveries privately during a batch. Save between batches at preparation,
 consequential findings, review, correction, interruption, recovery, resumption,
-reopening and final acceptance when something changed. Never delay STOP or alerts.
+reopening and final acceptance when something changed. If starting late,
+link relevant earlier attempts from the index and restore original acceptance
+cases before dispatch. Never delay STOP or alerts.
 
 ### Keep only what changes decisions
 
 - Identity and state. Record the filename, checkout identity, branch, baseline
-  and current HEAD, retained changes, item, unit, requested effort and authorized changes.
+  and current HEAD, retained changes, item, unit, requested effort and reasons for changes.
 - Durable requirements and exclusions. Keep verified architecture, reproductions,
   defects, failed approaches and findings that constrain the remaining work.
 - Cumulative checklist. For each consequential case keep expected behavior,
   environment or mode, disposition and evidence reference or limitation.
-  Preserve regression classes and blind spots even after a fix.
+  Preserve named controls, regression coverage and blind spots even after a fix.
 - Decision and next action. Link relevant batches and attempts, including repairs
   and reopened work. Distinguish unresolved requirements from new authorized scope.
   For material rework note demonstrated defects or missed requirements,
@@ -281,8 +283,8 @@ and partial usage. Status can recover an otherwise missing attempt. Never
 add it to the corresponding pass or infer a duration from a live status.
 
 Read `generation_tps`, `effective_tps` and their respective `_coverage`
-fields, `inference_requests` and `inference_partial`, `usage` and
-`developer_qa` directly. Use `request_successes`, `request_failures`,
+fields, `inference_requests`, `inference_partial` and `usage` directly.
+Use `request_successes`, `request_failures`,
 `request_interruptions` and `failure_pct` with `outcomes_partial`.
 `failure_time` gives timed failures, seconds, matched `worker_s`, pct
 and partial status. Flag any untimed failures.
@@ -291,8 +293,9 @@ Check coverage independently for `peak_context`, `ttft`, `retry_notices`,
 `auxiliary_measurements`), `missing_usage`, `missing_usage_s` and
 `coverage_partial`. Never add `auxiliary_tokens` to client output.
 Checkpoint timestamps supply no start or cost.
-Compare direct foreground Make QA outcomes with
-the approved plan and worker summary. Apply the [attempt evidence rules](../SKILL.md#optional-attempt-evidence)
+Compare `developer_qa` (direct Make QA and ambiguous observations) with
+`reported_qa` (explicit per-attempt summary counts) and the approved plan.
+Apply the [attempt evidence rules](../SKILL.md#optional-attempt-evidence)
 to edit candidates and gaps. No tool observation establishes final-file
 verification or acceptance.
 

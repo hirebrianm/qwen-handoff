@@ -76,8 +76,8 @@ and review the proposed scope, model, provider, access and checks.
 Then [authorize one small assignment](docs/prompts.md#first-implementation).
 This is where you can confirm actual project permissions.
 
-Qwen handles formatting, lint and in-scope fixes, then runs full QA after
-the last change on every development attempt. Put checks in the assignment
+Qwen handles formatting, lint and in-scope fixes, then runs full QA
+directly after final edits on each development attempt. Put checks in the assignment
 or edit [private verification instructions](docs/configuration.md#validation-compatibility)
 without reinstalling. See [Python, Go and non-Make examples](examples/README.md).
 A worker report is a claim. Codex checks the evidence before acceptance

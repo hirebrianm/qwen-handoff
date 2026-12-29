@@ -1,5 +1,6 @@
 """Developer instruction selection is independent of native tool output."""
 
+import shlex
 import unittest
 
 import validation
@@ -12,9 +13,7 @@ class DeveloperPlanTest(unittest.TestCase):
             profile = {"verification": "other", "verification_source": "project"}
             legacy, text = validation.developer_plan([cmd, ["other"], cmd], profile)
             self.assertEqual(legacy, cmd)
-            self.assertEqual(
-                text, f"Use run_shell_command to run '/trusted tools/{name}' qa from the checkout root."
-            )
+            self.assertEqual(shlex.split(text.splitlines()[-1]), cmd)
 
     def test_conflicting_legacy_entries_are_rejected(self):
         with self.assertRaisesRegex(ValueError, "choose one"):

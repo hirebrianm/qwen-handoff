@@ -9,8 +9,10 @@ the private user or project file. A project block replaces the common
 block. For standalone work put the plan in the assignment. Neither path
 requires duplicating worker commands in supervisor checks.
 
-1. Qwen finishes edits, runs the approved checks in the foreground,
-   reads results and fixes failures within scope. Repeat the plan after
+1. Qwen runs each configured developer command directly from the checkout
+   root in its own foreground tool call. Add no wrappers, filters, pipes
+   or chained commands. Wait for completion, inspect the outcome and fix
+   failures within scope. Repeat the plan after
    the last change, including in each correction, repair and recovery.
    Quick checks cannot replace full QA. Report a missing plan as a blocker.
    Continue while fixes advance the assignment within scope and time.
@@ -18,9 +20,14 @@ requires duplicating worker commands in supervisor checks.
    unavailable, cancelled or still failing without a viable way forward.
    Avoid repeating ineffective approaches.
 2. Wait for the last tool result. Send `structured_output` alone in a
-   separate turn. Put QA executions, outcomes and limitations first after
-   any required permission prefix. Summaries can be redacted or truncated.
-   On a permission refusal stop immediately.
+   separate turn. When known, begin the summary with
+   `QA: N passed, N failed, N interrupted.` using actual full runs this
+   attempt only. Give limitations next, then material changes, findings,
+   outstanding work and required evidence locations. A permission refusal
+   takes priority. Stop immediately and use the required refusal prefix.
+   Only an intact leading count line in a sanitized Qwen summary supplies
+   automatic claims. Other summaries remain reviewable, subject to
+   redaction and truncation. The completion schema is unchanged.
 3. Codex inspects the complete diff and actual evidence and decides
    whether to accept or request a correction.
 
@@ -43,7 +50,7 @@ cannot certify individual recipes, final file coverage or unchanged commands
 through hooks. Review these independently. Other plans remain reportable
 through worker claims and authorized project evidence.
 
-Run QA separately when the plan allows. Pipelines, wrappers, background
+Pipelines, wrappers, background
 work and compound commands can hide the actual outcome. Never infer a
 pass from the outer exit or erase an established pass because a later
 command failed. Retain separately established outcomes. Leave unresolved

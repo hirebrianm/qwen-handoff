@@ -126,12 +126,14 @@ the text requires no reinstall. It is trusted input to an agent with
 native tool access. Handoff never interpolates, parses or executes the
 text. Keep secrets out. Doctor identifies the source without printing it.
 
+Give the project commands in order, including any separate lint step.
+The runner supplies the direct execution and completion rules.
 For example, merge this into an existing `user.json` if Make is your usual plan.
 
 ```json
 {
   "version": 1,
-  "verification": "Use the approved formatter on affected files. If lint is separate from QA, run the project's lint command first. Run make qa from the checkout root."
+  "verification": "Use the approved formatter on affected files. Run make qa."
 }
 ```
 
@@ -140,7 +142,7 @@ For a different project, add this fragment to its existing
 
 ```json
 {
-  "verification": "Run npm run lint, then npm test. Report the outcome of each."
+  "verification": "Run npm run lint, then npm test."
 }
 ```
 

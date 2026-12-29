@@ -13,6 +13,7 @@ from unittest.mock import patch
 
 import accounting
 import native
+import run
 from test_stream import StreamFixture, completion, init, retry
 
 
@@ -467,13 +468,61 @@ class NativeTest(StreamFixture):
         self.assertNotIn("edit", incomplete)
         self.assertEqual(incomplete["qa"]["passed"], 0)
 
+    def test_repetition_stop_uses_only_completed_retained_edit_audit(self):
+        self.root = Path.cwd()
+        self.response()
+        call = self.tool("edit", "tracked.py", 103000)
+        tool = dict(type="tool_use", id=call, name="edit", input=dict(file_path="tracked.py"))
+        result = dict(type="tool_result", tool_use_id=call, is_error=False)
+        repeat = dict(
+            type="content_block_delta", index=0, delta=dict(type="thinking_delta", thinking="!" * 4096)
+        )
+        worker = self.worker(
+            [
+                self.line(
+                    dict(init("local"), uuid=self.session, cwd=str(self.root), qwen_code_version="0.32.0")
+                ),
+                self.line(dict(type="assistant", message=dict(content=[tool]))),
+                self.line(dict(type="user", message=dict(content=[result]))),
+                self.line(dict(type="stream_event", event=repeat)),
+            ]
+        )
+
+        def telemetry(root, session, start, end, deadline):
+            for event in self.events:
+                for key in ("startedAt", "endedAt"):
+                    if key in event:
+                        event[key] = start
+            self.events[-1].update(started_at_ms=start, duration_ms=end - start)
+            return self.events
+
+        before = {"tracked.py": "old"}
+        for after in ({"tracked.py": "new"}, before, None, run.Stop("incomplete audit")):
+            with (
+                self.subTest(after=after),
+                patch("native._events", side_effect=telemetry),
+                patch.object(run.Batch, "audit", side_effect=[before, after]) as audit,
+            ):
+                batch, exc, _ = self.run_batch(worker, self.batch_args(investigate=False))
+                self.assertIn("repet", str(exc).lower())
+                self.assertTrue(batch.cleaned)
+                self.assertEqual(audit.call_count, 2)
+                row = json.loads((self.home / "pass-1-1.json").read_bytes())
+                self.assertEqual(row["outcome"], "repetitive_generation")
+                edit = row["native"].get("edit")
+                if after == {"tracked.py": "new"}:
+                    self.assertEqual(edit["target"], "tracked.py")
+                    self.assertGreaterEqual(edit["candidate_s"], 0)
+                else:
+                    self.assertIsNone(edit)
+
     def test_runner_reads_once_after_worker_and_preserves_truncated_summary(self):
         self.root = Path.cwd()
         self.response()
         call = self.tool("run_shell_command", "make qa", 103000)
         path = self.write()
         msg = dict(init("local"), uuid=self.session, cwd=str(self.root), qwen_code_version="0.32.0")
-        summary = "QA passed. " + "x" * 2400
+        summary = "QA: 1 passed, 0 failed, 0 interrupted. " + "x" * 2400
         worker = self.worker(
             [
                 self.line(msg),
@@ -509,9 +558,7 @@ class NativeTest(StreamFixture):
         worker.write_text(
             worker.read_text()
             + f"""
-import io
 import json
-from contextlib import redirect_stderr, redirect_stdout
 from datetime import datetime, timezone
 from pathlib import Path
 path = Path({str(path)!r})
@@ -535,7 +582,7 @@ path.write_text("".join(json.dumps(row)+"\\n" for row in rows))
             self.assertEqual(row["native"]["inference_requests"], 1)
             self.assertEqual(accounting.totals([row])["developer_qa"]["passed"], 1)
             self.assertNotIn("DO-NOT-COPY", json.dumps(row))
-            self.assertTrue(row["summary"].startswith("QA passed."))
+            self.assertEqual(accounting.totals([row])["reported_qa"]["passed"], 1)
             self.assertTrue(row["summary"].endswith("[truncated]"))
             self.assertIn("Lead the summary with QA", (self.home / "assignment-1-1.md").read_text())
             self.assertEqual(accounting.totals([row])["usage"]["think_pct"], 25)
