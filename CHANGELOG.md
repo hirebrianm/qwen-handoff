@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Report context peaks, verified utilization, explicit compression
+  recoveries, request outcomes, restart notices and first-content latency.
+  Explain limits of headless evidence and optional Qwen Code 0.32.0 tuning.
+  Omit unavailable optional metrics from routine reports. Doctor stays
+  read-only. No watchdog or retry policy changes.
 - Automatically reconcile existing Qwen Code 0.32.0 measurements for each
   authorized worker. Include reported thoughts, inference requests, generation
   windows, edit candidates and developer QA evidence. Report weighted

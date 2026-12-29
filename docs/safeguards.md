@@ -83,8 +83,11 @@ solution. Conversely, useful investigation may precede the first edit.
   the worker. Text output, replayed messages, tool arguments and child sessions
   do not qualify. The guard records counts only.
 
-Qwen Code manages internal retries. Handoff does not read client session
-files or try to infer when retries are exhausted.
+Qwen Code manages internal retries. Handoff counts explicit restart notices
+and reconciles [worker measurements](cli.md#native-measurements) after
+cleanup. It never consults transcripts or predicts retry exhaustion.
+[Provider prompt progress](qwen-code.md#large-prompts-and-streaming)
+can refresh a native watchdog without reaching Handoff.
 A long silent wait can still hit the idle limit. Repeated streaming can
 consume time and provider charges until the deadline. Preserve the
 [remaining budget](../skill/references/codex-waiting.md#resolve-and-preserve-the-deadline)

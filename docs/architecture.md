@@ -190,6 +190,12 @@ pass remains authoritative. Reporting reuses it even if a late flush or
 unsupported format left gaps. Never enable logging, retry a worker or
 inspect other sources to fill them.
 
+The standard 0.32.0 headless adapter only announces selected automatic
+recoveries. A successful summarization request can still be rejected by
+the client. Keep [context observations](cli.md#context-evidence) separate
+from compaction outcomes. Counting explicit notices grants no authority
+to predict retries, extend deadlines or change the activity clock.
+
 Request lifecycle IDs bind generation windows to responses. The headless
 scheduler reports terminal tool calls with separate execution status and
 timing. The log timestamp can follow a whole group of tools. A successful

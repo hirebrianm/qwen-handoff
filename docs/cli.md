@@ -264,6 +264,46 @@ oversized evidence leaves gaps. No retries, retroactive reads or new gates.
   and a retained target change in this attempt's audits. Review assignment
   relevance, probes and earlier opaque operations before reporting it.
 
+### Context evidence
+
+The same [report](../skill/references/codex-waiting.md#development-batch-accounting)
+returns attempt, item, session and cumulative observations. Missing fields
+remain unavailable. A partial count describes only the observed population.
+
+- `peak_context` is the maximum consistent input-inclusive total on a
+  matched primary response. Cache hits are already included. A matching
+  assistant message can supply a partial peak when telemetry is unavailable.
+  Never sum contexts or use cumulative result usage. `peak_utilization`
+  takes the largest matched peak/window ratio and retains both counts.
+  This can differ from the largest token count when capacity varies.
+  Neither headless output nor the 0.32.0 measurement file gives the
+  effective window. The native model catalog may supply a default and
+  cannot verify the served capacity. Handoff never reads settings or
+  transcripts to derive it. Show tokens alone unless approved evidence
+  independently establishes the window for that exact worker session.
+- `request_failures` counts matched lifecycle errors once, independent of
+  API error notices. Cancellations and interruptions count separately.
+  `retry_notices` and `fallback_notices` count distinct main-session restart
+  messages by UUID. A retry can follow transport failure, continuation or
+  context recovery. Hidden SDK retries and context reconstruction cannot
+  be counted from this evidence.
+- `ttft` gives mean time from native dispatch to first visible content
+  over matched responses, including possible queue and network delays.
+  It cannot isolate prompt processing. `auxiliary` gives nonoverlapping
+  successful request intervals flagged `timing_excluded` and their share
+  of matched worker time. This is partial nested activity. Never add it
+  to execution time or treat it as a completed compaction or its duration.
+- `compactions` counts explicit `system/chat_compressed` recoveries for
+  stalled or repetitive tools. For valid pairs, sum before and after
+  separately. Report their signed difference and its share of summed
+  before tokens as estimates. The post-count is locally estimated.
+  Coverage is partial even on success. No notice means unknown.
+  A disposable threshold trial produced an auxiliary response without a
+  boundary notice. A rejected summary produced request errors without a
+  compaction failure event. The standard headless adapter does not expose
+  full outcomes, duration or worker share. The transcript checkpoint and
+  separate telemetry exporters are outside this accounting path.
+
 ## install.py
 
 ```text
@@ -314,6 +354,8 @@ existing paths without creating directories or testing future writes.
 It does not launch Qwen or verify
 account, endpoint or effective permissions. A missing plan produces a warning.
 Doctor explains development ownership without running or resolving prose.
+Its [optional tuning note](qwen-code.md#optional-tuning-for-qwen-code-0320)
+does not read provider settings or affect readiness.
 For opted-in profiles it lists approved efforts in order when prerequisites
 pass and warns otherwise. Supplying `--reasoning-effort` makes approval and
 the local binding required for a successful preflight.

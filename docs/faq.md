@@ -86,6 +86,7 @@ Confirmed the final page includes its last record.
 
 03:20 Qwen · First edit 00:45 · 1,200 tokens · 25.0% reasoning\
 8.0 generation TPS · 6.0 effective TPS\
+Peak context 24,000\
 12 inference requests · 14 tool requests · 300 thought tokens\
 1 confirmed QA pass · First pass · 0 corrections · 0 recoveries
 
@@ -108,15 +109,17 @@ handoff with the reviewed patch unchanged. The initial result omitted reasoning.
 | Recovery | 04:40 / None | 1,500 / 60.0% | Accepted |
 | **Totals** | **06:40** | **2,000 / 60.0%†** | |
 
-10.0 generation TPS · 5.0 effective TPS\
+10.0 generation TPS · 5.0 effective TPS · Partial generation 1,500 tokens / 150 s\
+Peak context ≥80,000 (≥80.0% of 100,000) · 1 confirmed compaction\
+Estimated 80,000 → 20,000 · Saved 60,000 (75.0%)\
 20 inference requests · 25 tool requests · 900 thought tokens†\
 1 confirmed QA pass · 0 corrections · 1 recovery · First pass\
 † Partial Think covers 900 thoughts / 1,500 matched tokens.
+Only the recovery supplied generation windows and a compaction notice.
 
 After the combined commit and final checkout review, Codex sends the
 [session report](../skill/SKILL.md#finish-the-session) separately.
 
-```markdown
 ## Example Project · Development complete
 
 **Elapsed 00:12:00 · Qwen 00:10:00 (83.3%) · First-pass acceptance 2/2 (100.0%)**\
@@ -125,7 +128,7 @@ After the combined commit and final checkout review, Codex sends the
 March 3, 2026, 11:54 PM – March 4, 2026, 12:06 AM UTC
 
 Verified both fixes against the regression cases. Recovery preserved the
-reviewed implementation. † Item 2 lacks reasoning for its first 500 tokens.
+reviewed implementation. † Item 2 has 900 thoughts / 1,500 matched tokens.
 
 | Item | Effort | Time | Tokens / Think | Result |
 | --- | --- | --: | --: | --- |
@@ -136,9 +139,14 @@ reviewed implementation. † Item 2 lacks reasoning for its first 500 tokens.
 | Measure | Result |
 | --- | --: |
 | Outside Qwen | 02:00 |
-| Generation TPS | 9.1 |
+| Generation TPS | 9.0 · Partial 2,700 tokens / 300 s |
 | Effective TPS | 5.3 |
 | Inference requests | 32 |
+| Request outcomes | 1 error · 1 retry notice |
+| Mean time to first content | 1.2 s · 29 responses, partial |
+| Peak context | ≥80,000 / 100,000 (≥80.0%) |
+| Automatic compactions | 1 confirmed, partial |
+| Estimated reduction | 80,000 → 20,000 · 60,000 (75.0%) |
 | Launches | 3 |
 | Corrections | 0 · 00:00 (0.0%) |
 | Recoveries | 1 |
@@ -146,27 +154,47 @@ reviewed implementation. † Item 2 lacks reasoning for its first 500 tokens.
 | ‡ Partial Think | 1,200 thoughts / 2,700 matched tokens |
 | Developer QA | 2 confirmed passes |
 
-Native-reported thoughts may include estimates. Generation uses 350 seconds
-of client windows. The supervisor verified both QA results against the plan.
+Native-reported thoughts may include estimates. Only item 2 has a verified
+window. Only selected recovery compactions produce notices. The supervisor
+verified both QA results against the plan.
 
 `fix/pagination` at `abc1234` · No outstanding work.
 
 Weekly reset March 6, 2026 at 9 AM UTC. Concurrent account activity may contribute.
-```
+
+## Reading the example
 
 **Where do the numbers come from?** Effort is the request. Think
 is the reported thought share of generated output, which already includes
 those tokens. The example combines 300 and 900 thoughts over 1,200 and
 1,500 matched generated tokens. If the matched denominator is unknown,
 the percentage is unavailable. Neither measure proves provider behavior.
-The example uses 150 and 200 seconds of matched generation windows.
-Divide 3,200 tokens by their sum for generation TPS and by 600 worker
+The example uses 150 seconds of matched generation windows per item.
+Divide 2,700 matched tokens by their sum for generation TPS and 3,200 by 600 worker
 seconds for effective TPS. Time measures worker execution. Edit runs from the first inference request
 to the first successful repository change for that attempt. `None` requires
 evidence of no edit. A tool request alone cannot show whether an edit or
 QA ran. `N/A` means inapplicable and zero requires evidence.
 `Default` means no requested effort. A client can report output without
 reasoning even with explicit effort. See [usage evidence](cli.md#usage-evidence).
+
+**When diagnostics are requested.** Routine reports omit optional gaps.
+For example, the following details complete item 2's compaction report.
+
+| Measure | Result |
+| --- | --- |
+| Successful compactions | 1 confirmed, partial · Only selected recoveries emit notices |
+| Failed compactions | Unavailable · No failure event |
+| Estimated reduction | 80,000 → 20,000 · 60,000 (75.0%) |
+| Compaction time and share | Unavailable · No matched start and end |
+
+**Other compaction outcomes.** These two alternative lines require
+independent, authorized confirmation beyond the ordinary 0.32.0 stream.
+Never substitute an inference error for a failed compaction.
+
+- Peak context 84,000 / 100,000 (84.0%) · 1 failed compaction ·
+  00:20 of 03:20 (10.0%) · Reduction N/A
+- Peak context 24,000 / 100,000 (24.0%) · 0 compactions
 
 **What changes on resume?** Only a new batch starts at `#0 - 0 done`.
 For example, a three-item batch might resume like this.

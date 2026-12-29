@@ -271,6 +271,80 @@ def reconcile(usage: dict, observed: dict) -> dict:
     return dict(result, partial=sorted(partial))
 
 
+def _context_metrics(rows: list[dict]) -> dict:
+    """Maxima are per request. Reductions and timing shares use matched sums."""
+    observations: list[dict] = [r["native"] if isinstance(r.get("native"), dict) else {} for r in rows]
+    result: dict = {}
+    for fields, flag in (
+        (("request_failures", "request_interruptions"), "outcomes_partial"),
+        (("retry_notices", "fallback_notices"), "notices_partial"),
+    ):
+        valid = [n for n in observations if all(count(n.get(k)) for k in fields)]
+        if valid:
+            result.update({k: sum(n[k] for n in valid) for k in fields})
+            result[flag] = len(valid) != len(rows) or any(n.get(flag) for n in valid)
+
+    peaks = []
+    ratios = []
+    waits = []
+    compactions = []
+    auxiliary = []
+    for row, native in zip(rows, observations, strict=True):
+        peak, window = native.get("peak_context"), row.get("context_window")
+        if count(peak) and 0 < peak < 2**53:
+            peaks.append(peak)
+            if count(window) and peak <= window < 2**53:
+                ratios.append((100 * peak / window, peak, window))
+        wait, responses = native.get("ttft_ms"), native.get("ttft_responses")
+        if count(wait) and wait < 2**53 and count(responses) and 0 < responses < 2**53:
+            waits.append((wait, responses))
+        event = native.get("compactions")
+        if (
+            isinstance(event, dict)
+            and all(
+                count(event.get(k)) and event[k] < 2**53 for k in ("successes", "pairs", "before", "after")
+            )
+            and event["successes"] >= event["pairs"]
+            and event["successes"]
+            and bool(event["before"]) == bool(event["after"]) == bool(event["pairs"])
+        ):
+            compactions.append(event)
+        ms, duration = native.get("auxiliary_ms"), row.get("qwen_s")
+        if count(ms) and _seconds(duration) and 0 < ms <= duration * 1000 and not row.get("snapshot"):
+            auxiliary.append((ms, duration))
+
+    if peaks:
+        partial = len(peaks) != len(rows) or any(n.get("context_partial") for n in observations)
+        result.update(peak_context=max(peaks), context_partial=partial)
+        if ratios:
+            pct, tokens, window = max(ratios)
+            result["peak_utilization"] = dict(
+                tokens=tokens, window=window, pct=pct, partial=partial or len(ratios) != len(rows)
+            )
+    if waits:
+        ms = sum(w[0] for w in waits)
+        samples = sum(w[1] for w in waits)
+        result["ttft"] = dict(
+            mean_ms=ms / samples,
+            responses=samples,
+            partial=len(waits) != len(rows) or any(n.get("ttft_partial") for n in observations),
+        )
+    if compactions:
+        # Headless notices cover specific automatic recoveries only.
+        summary = {k: sum(c[k] for c in compactions) for k in ("successes", "pairs", "before", "after")}
+        if summary["pairs"]:
+            saved = summary["before"] - summary["after"]
+            summary.update(reduction=saved, reduction_pct=100 * saved / summary["before"], estimated=True)
+        else:
+            del summary["before"], summary["after"]
+        result["compactions"] = dict(summary, partial=True)
+    if auxiliary:
+        seconds = sum(a[0] for a in auxiliary) / 1000
+        worker = math.fsum(a[1] for a in auxiliary)
+        result["auxiliary"] = dict(seconds=seconds, worker_s=worker, pct=100 * seconds / worker, partial=True)
+    return result
+
+
 def _performance(rows: list[dict]) -> dict:
     """Retain the populations behind each independent ratio, including partial results."""
     usage = []
@@ -305,6 +379,7 @@ def _performance(rows: list[dict]) -> dict:
         usage=combined,
         inference_requests=sum(requests) if requests else None,
         inference_partial=incomplete or len(requests) != len(rows),
+        **_context_metrics(rows),
     )
     for metric, pairs, scale in (("generation", generation, 1000), ("effective", effective, 1)):
         seconds = math.fsum(p[1] for p in pairs) / scale
@@ -383,6 +458,7 @@ def report(work: Path, record: dict) -> dict:
     sessions: dict[str, dict] = {}
     for session in record["sessions"]:
         rows: list[dict] = []
+        windows = session.get("context_windows")
         for name, number in session.get("runs", {}).items():
             if not re.fullmatch(r"batch-[a-z0-9_]+", name) or not count(number) or number not in grouped:
                 raise ValueError("invalid runner reference")
@@ -395,6 +471,8 @@ def report(work: Path, record: dict) -> dict:
             for i, row in enumerate(attempts):
                 sid = row.get("session")
                 if isinstance(sid, str) and sid and "native" in row:
+                    # Optional independent evidence for this exact launch. No settings discovery.
+                    row["context_window"] = windows.get(sid) if isinstance(windows, dict) else None
                     previous = sessions.setdefault(sid, row)
                     if previous is not row:
                         if previous.get("qwen_started") == row.get("qwen_started"):

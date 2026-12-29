@@ -474,12 +474,13 @@ Include available [metrics](#session-performance) at every item outcome.
 Show worker execution (Time), time to first successful repository edit
 (Edit), generated output (Tokens) and matched thought share (Think).
 Add a compact generation and effective TPS line where applicable.
+Keep observed context and compactions on one short line when possible.
 Include inference and tool requests, thought tokens, developer QA results and counts
 of corrections and recoveries. Mark “First pass” only when earned.
 Never wait for optional data or request extra allowance readings.
 
-Use compact lines for one attempt. For multiple attempts use four columns
-with short dispositions. Keep one row per attempt, numbering repeated
+Use compact lines for one attempt. For multiple attempts always use the
+four columns below and a weighted Totals row. Keep one row per attempt, numbering repeated
 corrections or recoveries. If effort varies, key a short note to the rows.
 
 ✅ `ACCEPTED   ` `06:51 PM` `#1 - 1 done` `low  ` `fix/pagination`
@@ -494,6 +495,7 @@ Verified the last-page fix and recovered the handoff. Release checks remain.
 | **Totals** | **08:00** | **2,200 / 31.8%** | |
 
 8.0 generation TPS · 4.6 effective TPS\
+Peak context 24,000 / 32,000 (75.0%)\
 24 inference requests · 30 tool requests · 700 thought tokens\
 2 reported QA passes · 1 correction · 1 recovery
 
@@ -576,13 +578,21 @@ to explain a material finding.
 
 Never transpose either Markdown table. In bold totals sum Time and Tokens,
 recompute Think from matched counts and omit Edit. Mark gaps within each
-pair. Use `Unavailable` with a short cause for gaps, `N/A` for inapplicable
-and zero only when confirmed. For multiple assignments always add a
-supplementary Measure/Result table. For one, compact lines suffice.
-Include outside-Qwen time whenever established, generation TPS, effective
-TPS, inference requests, tool requests, thoughts, developer QA, launches,
-correction time and share, corrections and recoveries. Explain common
-provenance and gaps once per session.
+pair. For multiple assignments always add a supplementary Measure/Result
+table. For one, compact lines suffice. Include outside-Qwen time whenever
+established, available generation and effective TPS, inference requests,
+tool requests, thoughts, developer QA, launches, correction time and share,
+corrections and recoveries. Explain common
+provenance and gaps once per session. Consolidate observed context,
+compactions, failures, interruptions, retry notices and first-content
+latency here. Give partial matched counts at each affected level.
+
+In routine updates and reports omit unavailable optional metrics and
+empty lines or rows. Show peak tokens alone without a verified window.
+Silence about compaction never means zero. Preserve required cells,
+material gaps and partial coverage. For diagnostics include every
+requested measure. Use `Unavailable` with a short cause for missing
+evidence, `N/A` for inapplicable and zero only when confirmed.
 
 Compute totals and shares at recorded precision. Display shares to one decimal
 place. Round total seconds once, then use `divmod(total, 60)` for minutes
@@ -654,6 +664,16 @@ standards.
   client window from first to last visible chunk (`generation_ms`).
   Effective uses corresponding `qwen_s`. Give tokens
   and seconds for partial coverage. Count inference starts separately.
+- Use the maximum observed context, never cumulative input. Show
+  utilization with its own matched tokens/window when verified. Label
+  partial peaks. Retry notices cannot identify transport retries or
+  reconstruction. TTFT includes waiting and cannot measure prefill alone.
+- Count explicit automatic compaction outcomes only. Show matched
+  before → after, signed savings and percentage of summed before counts.
+  Mark native estimates. Report duration and share only with direct,
+  nonoverlapping timing inside matched worker time. Never add nested
+  usage or duration. Auxiliary responses, timeouts, thresholds, cache
+  changes and token drops prove no outcome. Silent clients leave gaps.
 - Think is `100 × sum(matched_reasoning) / sum(matched_output)`. Never
   average rates or reconstruct counts from rounded shares. For fields
   listed in `partial`, mark subtotals and give the exact matched pair
@@ -668,9 +688,9 @@ standards.
   failures, no-ops, probes, scratch files, supervisor artifacts and unrelated
   work. File times or a final diff alone cannot establish timing.
   Use `None` only for confirmed `none`.
-- Use `Unavailable` for insufficient evidence. Mark known subsets `Partial`
-  with their limits, including truncated streams. Never present a later edit
-  as first across a gap or mix populations in a ratio.
+- Mark known subsets `Partial` with their limits, including truncated
+  streams. Never present a later edit as first across a gap or mix
+  populations in a ratio.
 
 Before sending, check arithmetic, item outcomes, commits and Git status.
 

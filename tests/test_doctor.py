@@ -92,6 +92,18 @@ class DoctorTest(unittest.TestCase):
 
     # -- success ------------------------------------------------------------
 
+    def test_tuning_note_is_optional_and_does_not_discover_client_configuration(self):
+        self.profile()
+        settings = self.home / ".qwen/settings.json"
+        settings.parent.mkdir()
+        settings.write_text("private invalid settings")
+        out = self.invoke("--profile", "demo", code=0)
+        self.assertIn("Optional Qwen Code 0.32.0", out)
+        self.assertIn("contextWindowSize", out)
+        self.assertNotIn("private invalid settings", out)
+        self.assertEqual(settings.read_text(), "private invalid settings")
+        self.assertFalse((self.repo / "unexpected-launch").exists())
+
     def test_reasoning_diagnostics_are_conditional_and_passive(self):
         args = ("--profile", "demo")
         select = ("--reasoning-effort", "quick")

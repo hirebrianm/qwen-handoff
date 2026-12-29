@@ -151,6 +151,11 @@ def main(argv=None):
     for status, message in results:
         print(f"{status}: {message}")
     print(f"note: {NOTE}")
+    print(
+        "note: Optional Qwen Code 0.32.0 tuning (unverified). Match contextWindowSize to served capacity. "
+        "Review streamIdleTimeoutMs and provider support for extra_body.return_progress. "
+        "See the project's docs/qwen-code.md before changing stream guards."
+    )
     return 1 if any(status == "fail" for status, _ in results) else 0
 
 

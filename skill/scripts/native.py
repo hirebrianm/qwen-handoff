@@ -26,6 +26,8 @@ def for_worker(init: dict, root: Path, model: str) -> "Evidence | None":
     if (
         init.get("qwen_code_version") == VERSION
         and init.get("cwd") == str(root)
+        and isinstance(init.get("uuid"), str)
+        and UUID.fullmatch(init["uuid"])
         and init.get("uuid") == init.get("session_id")
         and init.get("model") == model
     ):
@@ -105,13 +107,38 @@ def _put(index: dict, key, value) -> None:
         raise ValueError
 
 
-def _response(event: dict) -> dict:
-    counts = accounting.token_counts(
-        event, event.get("output_token_count"), event.get("input_token_count"), event.get("total_token_count")
-    )
+def _context(prompt, output, total) -> int | None:
+    """One response, including cached input. Never a cumulative session result."""
+    if (
+        all(accounting.count(n) and n < 2**53 for n in (prompt, output, total))
+        and prompt
+        and total == prompt + output
+    ):
+        return total
+    return None
+
+
+def _response(responses: dict, key: str, event: dict) -> None:
+    output = event.get("output_token_count")
+    prompt, total = event.get("input_token_count"), event.get("total_token_count")
+    counts = accounting.token_counts(event, output, prompt, total)
     if "output" not in counts and counts.get("reasoning") == 0:
-        return {}
-    return counts
+        counts = {}
+    core = counts, event.get("generation_ms"), output, event.get("timing_excluded", False)
+    peak = _context(prompt, counts.get("output"), total)
+    wait = event.get("ttft_ms")
+    if not accounting.count(wait):
+        wait = None
+    # Conflicting optional measurements cannot invalidate unrelated usage.
+    if key in responses:
+        previous, old_peak, old_wait = responses[key]
+        if previous != core:
+            raise ValueError
+        if old_peak != peak:
+            peak = None
+        if old_wait != wait:
+            wait = None
+    responses[key] = core, peak, wait
 
 
 def _qa_kind(args: dict, root: Path) -> str:
@@ -127,7 +154,7 @@ def _qa_kind(args: dict, root: Path) -> str:
 
 
 class Evidence:
-    """Keep only call identities, candidate edit targets and coarse command classes in memory."""
+    """Correlate identifiers and numeric evidence without retaining message or tool bodies."""
 
     def __init__(self, root: Path):
         self.root = root
@@ -136,6 +163,91 @@ class Evidence:
         self.changed: set[str] | None = None
         self.uncertain = False
         self.opaque = False
+        self.notices: dict[str, tuple | None] = {}
+        self.notice_gap = False
+        self.message_totals: dict[str, int | None] = {}
+
+    def observe_main(self, msg: dict, model: str) -> None:
+        """Only initialized main-session messages before the result. No watchdog changes."""
+        if msg.get("type") == "assistant":
+            message = msg.get("message")
+            key = msg.get("uuid")
+            if (
+                isinstance(message, dict)
+                and isinstance(key, str)
+                and UUID.fullmatch(key)
+                and message.get("id") == key
+                and len(self.message_totals) < MAX_EVENTS
+                and validation.same_origin(message, msg["session_id"], None)
+                and message.get("model") == model
+                and isinstance(usage := message.get("usage"), dict)
+            ):
+                peak = _context(
+                    usage.get("input_tokens"), usage.get("output_tokens"), usage.get("total_tokens")
+                )
+                if self.message_totals.setdefault(key, peak) != peak:
+                    self.message_totals[key] = None
+            return
+        kind = msg.get("subtype")
+        if msg.get("type") == "system" and kind == "model_fallback":
+            # Headless assistant records can retain the configured main model label.
+            self.notice_gap = True
+        if msg.get("type") != "system" or kind not in ("retry", "chat_compressed"):
+            return
+        key, data = msg.get("uuid"), msg.get("data")
+        if (
+            not isinstance(key, str)
+            or not UUID.fullmatch(key)
+            or not isinstance(data, dict)
+            or not validation.same_origin(data, msg["session_id"], None)
+            or len(self.notices) >= MAX_EVENTS
+        ):
+            self.notice_gap = True
+            return
+        value: tuple
+        if kind == "retry" and data.get("reason") in ("retry", "model_fallback"):
+            value = (data["reason"],)
+        elif kind == "chat_compressed" and data.get("triggerReason") in (
+            "repetitive_tool_calls",
+            "stalled_tool_calls",
+        ):
+            before, after = data.get("originalTokenCount"), data.get("newTokenCount")
+            # The native post-count is a local estimate, even on a confirmed recovery.
+            pair = (
+                (before, after)
+                if all(accounting.count(n) and 0 < n < 2**53 for n in (before, after))
+                else None
+            )
+            value = (data["triggerReason"], pair)
+        else:
+            self.notice_gap = True
+            return
+        if self.notices.setdefault(key, value) != value:
+            self.notices[key] = None
+            self.notice_gap = True
+
+    def stream_metrics(self, result: dict, finished: bool) -> None:
+        notices = [v for v in self.notices.values() if v]
+        retries = notices.count(("retry",))
+        fallbacks = notices.count(("model_fallback",))
+        if (finished and not self.notice_gap) or notices:
+            result.update(
+                retry_notices=retries,
+                fallback_notices=fallbacks,
+                notices_partial=self.notice_gap or not finished,
+            )
+        if not fallbacks and not self.notice_gap and result.get("unavailable"):
+            if peak := max((n for n in self.message_totals.values() if n), default=0):
+                result.update(peak_context=peak, context_partial=True)
+        successes = [v[1] for v in notices if len(v) == 2]
+        if successes:
+            pairs = [p for p in successes if p]
+            result["compactions"] = dict(
+                successes=len(successes),
+                pairs=len(pairs),
+                before=sum(p[0] for p in pairs),
+                after=sum(p[1] for p in pairs),
+            )
 
     def retained(self, before: dict, after: dict) -> None:
         """Use only the existing per-attempt audit. No new reads or guessed mtimes."""
@@ -195,9 +307,11 @@ class Evidence:
             now = time.monotonic()
             budget = min(0.5, (deadline - now) / 10)
             events = _events(self.root, session, start, end, now + budget)
-            return self._measure(events, state, start, end, finished)
+            result = self._measure(events, state, start, end, finished)
         except (OSError, ValueError, TypeError, KeyError, AttributeError, OverflowError, RuntimeError):
-            return {"unavailable": True}
+            result = {"unavailable": True}
+        self.stream_metrics(result, finished)
+        return result
 
     def _measure(self, events, state, start, end, finished):
         session, model = state["session"], state["model"]
@@ -241,17 +355,12 @@ class Evidence:
                     event.get("prompt_id") != prompt
                     or event.get("model") != model
                     or event.get("status_code") != 200
-                    or event.get("timing_excluded")
                 ):
                     request_gap = True
                     continue
                 if not UUID.fullmatch(key):
                     raise ValueError
-                _put(
-                    responses,
-                    key,
-                    (_response(event), event.get("generation_ms"), event.get("output_token_count")),
-                )
+                _response(responses, key, event)
             elif development and kind == "qwen-code.tool_call" and event.get("prompt_id") == prompt:
                 call = event.get("call_id")
                 if call in self.calls:
@@ -312,13 +421,33 @@ def _requests(starts, ends, responses, usage, request_gap, finished):
     if any(starts.get(k) != v[0] for k, v in ends.items()):
         raise ValueError
     request_gap |= bool(responses.keys() - starts.keys())
+    outcomes_partial = (
+        not finished
+        or request_gap
+        or len(ends) != len(starts)
+        or any(end[2] not in ("success", "error", "cancelled", "interrupted") for end in ends.values())
+        or any(k in responses and end[2] != "success" for k, end in ends.items())
+    )
     rows = []
+    peaks = []
+    waits = []
+    auxiliary = []
     candidates = tokens = milliseconds = matched = 0
     for key, when in starts.items():
         if key not in ends or ends[key][2] != "success" or key not in responses:
             continue
-        counts, duration, output = responses[key]
+        (counts, duration, output, excluded), peak, wait = responses[key]
+        if excluded is not False:
+            if excluded is True:
+                auxiliary.append((when, ends[key][1]))
+            else:
+                request_gap = True
+            continue
         rows.append(counts)
+        if peak:
+            peaks.append(peak)
+        if wait is not None and wait <= ends[key][1] - when:
+            waits.append(wait)
         if accounting.count(output) and output < 2**53:
             candidates += output
         if "output" in counts and accounting.count(duration) and 0 < duration <= ends[key][1] - when:
@@ -329,15 +458,31 @@ def _requests(starts, ends, responses, usage, request_gap, finished):
     if "output" in usage and "output" not in usage["partial"] and candidates != usage["output"]:
         partial = request_gap = True
         if candidates > usage["output"]:
-            rows, matched = [], 0
+            rows, matched, peaks, waits = [], 0, [], []
     result = dict(
         candidate_tokens=candidates,
         inference_requests=len(starts),
         responses=len(rows),
         partial=partial,
         inference_partial=not finished or request_gap,
+        request_failures=sum(end[2] == "error" and k not in responses for k, end in ends.items()),
+        request_interruptions=sum(
+            end[2] in ("cancelled", "interrupted") and k not in responses for k, end in ends.items()
+        ),
+        outcomes_partial=outcomes_partial,
         usage=accounting.combine_usage(rows),
     )
+    if peaks:
+        result.update(peak_context=max(peaks), context_partial=partial or len(peaks) != len(rows))
+    if waits:
+        result.update(
+            ttft_ms=sum(waits), ttft_responses=len(waits), ttft_partial=partial or len(waits) != len(rows)
+        )
+    if auxiliary:
+        auxiliary.sort()
+        result["auxiliary_responses"] = len(auxiliary)
+        if all(a[1] <= b[0] for a, b in zip(auxiliary, auxiliary[1:], strict=False)):
+            result["auxiliary_ms"] = sum(b - a for a, b in auxiliary)
     if matched:
         result.update(
             generation_tokens=tokens,
@@ -345,7 +490,7 @@ def _requests(starts, ends, responses, usage, request_gap, finished):
             generation_responses=matched,
             generation_partial=matched != len(starts),
         )
-    return result, request_gap
+    return result, request_gap or bool(auxiliary)
 
 
 class Tool(NamedTuple):

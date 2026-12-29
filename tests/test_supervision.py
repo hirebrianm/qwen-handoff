@@ -33,6 +33,7 @@ class SupervisionTest(unittest.TestCase):
             patch.object(run, "time") as clock,
             patch.object(run.sp, "Popen") as spawn,
             patch.object(run.selectors, "DefaultSelector") as selector,
+            patch.object(run.os, "read") as read,
             redirect_stdout(output),
         ):
             start = self.batch.start
@@ -43,6 +44,9 @@ class SupervisionTest(unittest.TestCase):
             def poll(timeout):
                 elapsed, active = next(schedule)
                 clock.monotonic.return_value = start + elapsed
+                if isinstance(active, bytes):
+                    read.return_value = active
+                    return [(SimpleNamespace(fd=42), run.selectors.EVENT_READ)]
                 if active:
                     self.batch.progress = start + elapsed
                 return []
@@ -150,6 +154,16 @@ class SupervisionTest(unittest.TestCase):
     def test_quiet_then_idle(self):
         self.assertEqual(
             self.timeline([(599, False), (600, False), (1199, False), (1200, False)], "idle limit"),
+            [("quiet", 600)],
+        )
+
+    def test_progress_metadata_and_retry_notices_do_not_extend_idle(self):
+        # The default adapter filters prompt_progress. Even a forwarded
+        # counter would need a trustworthy progress contract before use.
+        progress = b'{"type":"stream_event","event":{"type":"prompt_progress","processed":10}}\n'
+        retry = b'{"type":"system","subtype":"retry","data":{"reason":"retry"}}\n'
+        self.assertEqual(
+            self.timeline([(590, progress), (600, retry), (1199, progress), (1200, False)], "idle limit"),
             [("quiet", 600)],
         )
 

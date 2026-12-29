@@ -119,7 +119,10 @@ depend on native evidence, independently of effort selection.
 After cleanup, Handoff automatically checks the authorized worker's
 [existing Qwen Code 0.32.0 measurements](docs/cli.md#native-measurements).
 Effective throughput needs only output and worker time. Generation
-throughput uses matched client windows.
+throughput uses matched client windows. Reports include [observed context
+peaks and compaction evidence](docs/cli.md#context-evidence). See
+[optional native tuning](docs/qwen-code.md#optional-tuning-for-qwen-code-0320)
+for long prompts, stream guards and model selection.
 A host must be present to report. Audio is off unless configured privately.
 
 ## What stays under your control

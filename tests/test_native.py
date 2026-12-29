@@ -11,7 +11,7 @@ from unittest.mock import patch
 
 import accounting
 import native
-from test_stream import StreamFixture, completion, init
+from test_stream import StreamFixture, completion, init, retry
 
 
 class NativeTest(StreamFixture):
@@ -127,6 +127,166 @@ class NativeTest(StreamFixture):
 
     def measure(self, finished=True):
         return self.evidence.measure(self.state, time.monotonic() + 5, finished)
+
+    def test_per_response_peak_wait_and_terminal_outcomes(self):
+        one = self.response(ttft_ms=250, cached_content_token_count=22)
+        self.events.append(one.copy())
+        self.response(input_token_count=180, total_token_count=200, ttft_ms=0)
+        self.write()
+        totals = accounting.totals([dict(self.state, native=self.measure())])
+        self.assertEqual(totals["peak_context"], 200)
+        self.assertFalse(totals["context_partial"])
+        self.assertNotIn("peak_utilization", totals)
+        self.assertEqual(totals["ttft"], dict(mean_ms=125, responses=2, partial=False))
+        self.assertEqual(totals["request_failures"], 0)
+        for outcome in ("error", "cancelled", "interrupted"):
+            self.lifecycle(103000, 104000, outcome, model="local", promptId=self.prompt)
+        self.events.append(self.events[-1].copy())
+        self.lifecycle(104000, None, model="local", promptId=self.prompt)
+        self.write()
+        result = self.measure(False)
+        self.assertEqual((result["request_failures"], result["request_interruptions"]), (1, 2))
+        self.assertTrue(result["outcomes_partial"])
+        self.assertTrue(result["context_partial"])
+        self.assertNotIn("compactions", result)
+        self.assertNotIn("retry_notices", result)
+
+    def test_context_and_ttft_are_independent_of_throughput(self):
+        self.response(ttft_ms=1001, generation_ms=None)
+        self.response(input_token_count=900, total_token_count=3000, ttft_ms=200)
+        self.response(input_token_count=False, total_token_count=20, ttft_ms=-1)
+        self.response(input_token_count=0, total_token_count=20, ttft_ms=True)
+        self.write()
+        result = self.measure()
+        self.assertEqual(result["peak_context"], 50)
+        self.assertTrue(result["context_partial"])
+        self.assertEqual((result["ttft_ms"], result["ttft_responses"]), (200, 1))
+        self.assertTrue(result["ttft_partial"])
+        self.assertEqual(result["generation_responses"], 3)
+
+    def test_conflicting_optional_fields_preserve_established_usage(self):
+        response = self.response(ttft_ms=17)
+        self.events.append(dict(response, ttft_ms=19, input_token_count=50, total_token_count=70))
+        self.write()
+        result = self.measure()
+        self.assertNotIn("peak_context", result)
+        self.assertNotIn("ttft_ms", result)
+        self.assertEqual(result["generation_tokens"], 20)
+        self.assertEqual(result["usage"]["matched_reasoning"], 5)
+        self.assertEqual(result["retry_notices"], 0)
+        self.assertNotIn("compactions", result)
+
+    def test_auxiliary_does_not_establish_compaction_or_inflate_peak(self):
+        self.response(ttft_ms=15)
+        self.response(input_token_count=400, total_token_count=420, timing_excluded=True, ttft_ms=500)
+        self.write()
+        result = self.measure()
+        self.assertEqual(result["peak_context"], 50)
+        self.assertEqual(result["ttft_ms"], 15)
+        self.assertEqual((result["generation_tokens"], result["generation_ms"]), (20, 500))
+        self.assertEqual(result["auxiliary_ms"], 1000)
+        self.assertNotIn("compactions", result)
+        self.response(timing_excluded=True)
+        self.write()
+        self.assertNotIn("auxiliary_ms", self.measure())
+
+    def test_headless_notices_survive_missing_sidecar_without_counting_replays(self):
+        startup = dict(init("local"), uuid=self.session, cwd=str(Path.cwd()), qwen_code_version="0.32.0")
+        startup["contextWindowSize"] = 1000  # Unverified hint, outside the supported init contract.
+        notice = dict(
+            type="system",
+            subtype="chat_compressed",
+            uuid=str(uuid.uuid4()),
+            data=dict(
+                triggerReason="repetitive_tool_calls",
+                originalTokenCount=1623,
+                newTokenCount=361,
+                newTokenCountIsEstimated=True,
+                detail="DO-NOT-COPY",
+            ),
+        )
+        restart = retry()
+        message_id = str(uuid.uuid4())
+        assistant = dict(
+            type="assistant",
+            uuid=message_id,
+            message=dict(
+                id=message_id,
+                model="local",
+                content=[],
+                usage=dict(input_tokens=70, output_tokens=30, total_tokens=100),
+            ),
+        )
+        events = [
+            startup,
+            assistant,
+            restart,
+            notice,
+            notice,
+            restart,
+            dict(notice, uuid=str(uuid.uuid4()), parent_tool_use_id="child"),
+            completion(usage=dict(input_tokens=1000, output_tokens=100, total_tokens=1100)),
+            retry(),
+        ]
+        lines = list(map(self.line, events))
+        lines.insert(2, json.dumps(dict(retry(), session_id="other")) + "\n")
+        batch, error, _ = self.run_batch(self.worker(lines), self.batch_args())
+        self.assertIsNone(error)
+        metrics = accounting.totals([batch.state])
+        self.assertNotIn("DO-NOT-COPY", json.dumps(batch.state))
+        self.assertEqual(metrics["peak_context"], 100)
+        self.assertNotIn("peak_utilization", metrics)
+        self.assertTrue(metrics["context_partial"])
+        self.assertEqual(metrics["retry_notices"], 1)
+        self.assertEqual(metrics["fallback_notices"], 0)
+        compact = metrics["compactions"]
+        self.assertEqual((compact["successes"], compact["reduction"]), (1, 1262))
+        self.assertTrue(compact["estimated"] and compact["partial"])
+        self.assertNotIn("failed", compact)
+        self.assertNotIn("duration", compact)
+
+    def test_fallback_and_conflicting_assistant_identity_exclude_stream_peak(self):
+        key = str(uuid.uuid4())
+        for fallback in (False, True):
+            evidence = native.Evidence(self.root)
+            for total in (40, 40 if fallback else 50):
+                message = dict(
+                    model="local",
+                    id=key,
+                    usage=dict(input_tokens=total - 10, output_tokens=10, total_tokens=total),
+                )
+                evidence.observe_main(
+                    dict(type="assistant", uuid=key, session_id=self.session, message=message), "local"
+                )
+            if fallback:
+                evidence.observe_main(dict(type="system", subtype="model_fallback"), "local")
+            self.assertNotIn("peak_context", evidence.measure(self.state, 0, True))
+
+    def test_retry_notices_do_not_infer_retries_from_fallback_or_malformed_data(self):
+        restart = retry()
+        conflict = dict(restart, data=dict(reason="model_fallback"))
+        for msg in (
+            restart,
+            conflict,
+            restart,
+            retry(reason="model_fallback"),
+            dict(retry(), data=None),
+            dict(retry(), subtype="chat_compressed", data=dict(triggerReason="manual")),
+            dict(
+                retry(),
+                subtype="chat_compressed",
+                data=dict(triggerReason="stalled_tool_calls", originalTokenCount=True, newTokenCount=5),
+            ),
+        ):
+            self.evidence.observe_main(dict(msg, session_id=self.session), "local")
+        result = {}
+        self.evidence.stream_metrics(result, False)
+        self.assertEqual(result["retry_notices"], 0)
+        self.assertEqual(result["fallback_notices"], 1)
+        self.assertTrue(result["notices_partial"])
+        metrics = accounting.totals([dict(self.state, native=result)])
+        self.assertEqual(metrics["compactions"]["successes"], 1)
+        self.assertNotIn("reduction", metrics["compactions"])
 
     def test_join_and_partial_independent_of_effort(self):
         self.state["usage"]["output"] = 60
@@ -382,7 +542,7 @@ path.write_text("".join(json.dumps(row)+"\\n" for row in rows))
 
     def test_exclusive_counts_and_untrusted_provenance(self):
         self.state["usage"]["output"] = 20
-        self.response(total_token_count=55, provider_confirmed=True)
+        event = self.response(total_token_count=55, provider_confirmed=True)
         self.write()
         totals = accounting.totals([dict(self.state, native=self.measure())])
         self.assertEqual(totals["usage"]["output"], 25)
@@ -391,6 +551,13 @@ path.write_text("".join(json.dumps(row)+"\\n" for row in rows))
         self.assertEqual(totals["generation_tps"], 50)
         self.assertEqual(totals["effective_tps"], 2.5)
         self.assertEqual(self.state["usage"]["output"], 20)
+        self.assertEqual(totals["peak_context"], 55)
+        event["thoughtsTokenCount"] = event.pop("thoughts_token_count")
+        self.write()
+        self.assertEqual(self.measure()["peak_context"], 55)
+        event["thoughts_token_count"] = 4
+        self.write()
+        self.assertNotIn("peak_context", self.measure())
 
     def test_no_completion_or_duration_substitution(self):
         self.response(generation_ms=-2)
