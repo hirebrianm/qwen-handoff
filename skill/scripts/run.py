@@ -561,6 +561,7 @@ class Batch:
             raise Stop("SIGCHLD is ignored. Start the supervisor with default child handling")
         before = self.audit()
         self.progress = time.monotonic()
+        origin = time.time() - self.progress
         check_limit = float("inf")
         if not inference and self.args.check_timeout < self.deadline - self.progress:
             check_limit = self.progress + self.args.check_timeout
@@ -568,6 +569,9 @@ class Batch:
             raise Stop("batch deadline")
         self.publish(phase=phase)
         warned = False
+        midpoint = (self.args.warn + self.args.idle) / 2
+        quiet_since = self.progress
+        next_probe = quiet_since + self.args.warn
         last_turn = self.progress
         repetition = RepetitionGuard(self.state) if inference else None
         result, buf, self.result_defect = None, b"", False
@@ -632,6 +636,35 @@ class Batch:
                         raise Stop("independent validation deadline")
                     if now >= self.deadline:
                         raise Stop("batch deadline")
+                    if inference and self.evidence and now >= next_probe:
+                        previous = self.progress
+                        self.progress, reason = self.evidence.activity(
+                            self.state, origin, previous, now, self.deadline, quiet_since
+                        )
+                        checkpoint()
+                        self.remaining()
+                        now = time.monotonic()
+                        extended = self.progress > previous
+                        # At most two advisories per quiet stretch. After that, only
+                        # inspect on reaching the current completion-based deadline.
+                        next_probe = (
+                            quiet_since + midpoint
+                            if now < quiet_since + midpoint
+                            else self.progress + self.args.idle
+                        )
+                        if now - self.progress < self.args.idle:
+                            decision = (
+                                f"continue from completion {int(now - self.progress)}s ago"
+                                if extended
+                                else "idle limit unchanged"
+                            )
+                            self.publish(
+                                "inactivity" if warned else "quiet", assessment=f"{reason}, {decision}"
+                            )
+                            self.state.pop("assessment")
+                            warned = True
+                        else:
+                            raise Stop(f"no progress before idle limit ({reason})")
                     if now - self.progress >= self.args.idle:
                         raise Stop("no progress before idle limit")
                     if not self.long_batch_reported and now - self.start >= 7200:
@@ -748,6 +781,8 @@ class Batch:
                                 in ("content_block_delta", "content_block_start", "message_stop")
                             ):
                                 self.progress = time.monotonic()
+                                quiet_since = self.progress
+                                next_probe = quiet_since + self.args.warn
                 finished = True
             finally:
                 interrupted = False
@@ -757,6 +792,7 @@ class Batch:
                             proc.stdout.close()
                     finally:
                         cleanup(proc)
+                        self.cleaned = True
                         self.state.pop("child_pid", None)
                     checkpoint()
                 except KeyboardInterrupt:
@@ -856,6 +892,8 @@ class Batch:
             "--json-schema",
             json.dumps(SCHEMA),
         ]
+        self.cleaned = False
+        completed = False
         self.state["qwen_started"] = time.time()
         started = time.monotonic()
         try:
@@ -863,21 +901,21 @@ class Batch:
                 code, result = self.supervise(
                     cmd, "qwen", self.folder / f"qwen-{label}.err", inference=True, prompt=prompt
                 )
+            completed = (
+                not code
+                and result is not None
+                and result.get("subtype") == "success"
+                and result.get("is_error") is False
+                and result.get("terminal_reason") == "completed"
+            )
         finally:
             self.state["qwen_s"] = round(time.monotonic() - started, 3)
             self.state["usage"] = self.usage.snapshot()
-        completed = (
-            not code
-            and result is not None
-            and result.get("subtype") == "success"
-            and result.get("is_error") is False
-            and result.get("terminal_reason") == "completed"
-        )
-        if self.evidence and not (self.folder / "STOP").exists():
-            self.state["native"] = self.evidence.measure(
-                self.state, self.deadline, completed and not self.result_defect
-            )
-            self.evidence = None
+            if self.cleaned and self.evidence and not (self.folder / "STOP").exists():
+                self.state["native"] = self.evidence.measure(
+                    self.state, self.deadline, completed and not self.result_defect
+                )
+                self.evidence = None
         if self.combined_report:
             raise Stop(
                 "Qwen combined structured_output with another tool. An action may have been skipped. Preserve edits and report in a separate turn"

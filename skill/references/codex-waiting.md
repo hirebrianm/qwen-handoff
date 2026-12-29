@@ -23,6 +23,11 @@ adds evidence. A health assessment alone needs no chat update.
   or review. Reuse prior observations when applicable. Let the scan finish
   within its limits. An incomplete scan needs reconciliation before relying
   on it. Avoid exclusions or new per-project requirements to force a pass.
+- During silent inference the runner inspects native evidence at the warning,
+  midpoint and before an idle stop (normally 10, 20 and 30 minutes).
+  Relay material decisions. Output or one success missing usage per silence
+  can extend activity from completion. Pending requests and
+  retries do not extend activity. No credit changes the batch deadline.
 - A process can exist while hung. Ongoing inference can produce a stream
   without converging. Use phase, `idle_s`, `elapsed_s` and per-attempt
   `tool_requests` as context. Counts cannot show what was learned,
@@ -282,8 +287,10 @@ fields, `inference_requests` and `inference_partial`, `usage` and
 `failure_time` gives timed failures, seconds, matched `worker_s`, pct
 and partial status. Flag any untimed failures.
 Check coverage independently for `peak_context`, `ttft`, `retry_notices`,
-`fallback_notices` and `compactions`. The 0.32.0 stream only confirms
-selected tool recovery compactions.
+`fallback_notices` and `compactions`. Use `measured_requests` (including
+`auxiliary_measurements`), `missing_usage`, `missing_usage_s` and
+`coverage_partial`. Never add `auxiliary_tokens` to client output.
+Checkpoint timestamps supply no start or cost.
 Compare direct foreground Make QA outcomes with
 the approved plan and worker summary. Apply the [attempt evidence rules](../SKILL.md#optional-attempt-evidence)
 to edit candidates and gaps. No tool observation establishes final-file

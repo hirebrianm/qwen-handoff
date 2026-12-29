@@ -17,7 +17,7 @@ import checkout
 MAKE_MAX_ENTRIES = 50000
 MAKE_MAX_BYTES = 256 * 1024 * 1024
 MAKE_MAX_SECONDS = 15.0
-DEFAULT_IDLE = 1200
+DEFAULT_IDLE = 1800
 
 
 def make_inputs(root, *, deadline=float("inf")):

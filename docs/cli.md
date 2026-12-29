@@ -49,7 +49,7 @@ worker.
 | `--protect PATH` | none | Repeatable. Observe a dependency, freeze it during validated work |
 | `--check-timeout S` | 120 | Positive seconds per extra supervisor check, bounded by the batch |
 | `--warn S` | 600 | Quiet warning threshold in seconds |
-| `--idle S` | 1200 | Quiet stop in seconds, including Git listing silence |
+| `--idle S` | 1800 | Quiet stop in seconds, including Git listing silence |
 | `--limit S` | 14400 | Positive total batch deadline in seconds |
 
 Item, total, milestone and label are reporting metadata. They do not change
@@ -228,21 +228,30 @@ metadata for that attempt only. It grants no access to other sessions and
 changes no settings, collection, network access or permissions. Stream
 usage and workspace audits remain independent of native availability.
 
-For a matching standalone Qwen Code 0.32.0 initialization the runner reads
-only `projects/<sanitized-root>/chats/<session-uuid>.telemetry.json` under
-the inherited absolute `QWEN_RUNTIME_DIR`, `QWEN_HOME` or default `~/.qwen`,
-in that order. No environment files, transcripts, alternate locations or
-history searches. Use a trusted local runtime directory outside the checkout.
-Require owned directories without group or other write access, a private
-single-link regular file and no symlinks. The native file can contain sensitive
-fields. Decode one record at a time and discard arguments and bodies.
-Never copy raw records into reports or Handoff storage.
+For a matching standalone Qwen Code 0.32.0 initialization the runner
+selects `projects/<sanitized-root>/chats/<session-uuid>.telemetry.json`
+under the inherited absolute `QWEN_RUNTIME_DIR`, `QWEN_HOME` or default
+`~/.qwen`, in that order. Require owned directories without group or
+other write access, a private single-link regular file and no symlinks.
+Use trusted local storage outside the checkout. Discard bodies and tool
+arguments. During [exceptional silence](safeguards.md#liveness-and-evidence)
+read only this sidecar. `--warn` and `--idle` set the advisory and final
+limits with a reassessment halfway between them.
 
-After worker cleanup and outside `qwen_s`, read at most 8 MiB, 16,384
-records and 1 MiB per line within a cooperative half-second or a tenth of the
-remaining batch time, whichever is shorter. No polling or extra workspace scan. A stop or missing cleanup
-can skip extraction. Unsupported, inaccessible, inconsistent, changing or
-oversized evidence leaves gaps. No retries, retroactive reads or new gates.
+After cleanup only, the runner can also scan the same worker's sibling
+`<session-uuid>.jsonl` for compression checkpoints. Candidate records can
+contain compressed history, transiently decoded and discarded. Only
+allowlisted operational fields survive. On macOS and Linux only this file
+may have group or other read bits under an owner-only native directory.
+Reject extended macOS ACLs on the checked path. Never search other files,
+inspect environment files or retain raw records.
+
+Each snapshot is bounded to 8 MiB, 16,384 records and 1 MiB per line.
+At most 128 checkpoint details fit the reserved private pass budget.
+The two cleanup reads share a cooperative half-second or a tenth of the
+remaining batch time, whichever is shorter. No polling or extra workspace
+scan. STOP or missing cleanup can skip extraction. Inaccessible, changing,
+oversized or inconsistent evidence leaves gaps. No retries or new gates.
 
 - Keep `usage` intact. Optional pass `native` contains summary measurements
   or `unavailable`. Match session, canonical root, version, attempt interval,
@@ -279,6 +288,15 @@ remain unavailable. A partial count describes only the observed population.
   `failure_pct` divides errors by successes plus errors. Cancellations and
   interruptions count separately in `request_interruptions`. Unmatched or
   contradictory outcomes leave gaps. Never add API error notices.
+- `measured_requests` counts successes with usable output including
+  `auxiliary_measurements`, the explicitly timing-excluded subset.
+  `auxiliary_tokens` gives their generated subtotal when available. Never
+  add it to the client total. `missing_usage` counts successes without a
+  response. Invalid measurements can leave unclassified successes.
+  Check `coverage_partial`.
+  `missing_usage_s` sums non-overlapping intervals inside each worker and
+  requires compatible worker timing. This time already belongs to execution.
+  It establishes neither waste nor compaction.
 - `failure_time` uses the union of confirmed error intervals per worker.
   Divide their summed seconds by the corresponding positive `worker_s`,
   including covered workers with zero errors. Exclude snapshots and
@@ -295,16 +313,14 @@ remain unavailable. A partial count describes only the observed population.
   over matched responses, including possible queue and network delays.
   It cannot isolate prompt processing. Exclude `timing_excluded` responses
   from primary context, latency and native generation throughput.
-- `compactions` counts explicit `system/chat_compressed` recoveries for
-  stalled or repetitive tools. For valid pairs, sum before and after
-  separately. Report their signed difference and its share of summed
-  before tokens as estimates. The post-count is locally estimated.
-  Coverage is partial even on success. No notice means unknown.
-  A disposable threshold trial produced an auxiliary response without a
-  boundary notice. A rejected summary produced request errors without a
-  compaction failure event. The standard headless adapter does not expose
-  full outcomes, duration or worker share. The transcript checkpoint and
-  separate telemetry exporters are outside this accounting path.
+- `compactions` combines successful `system/chat_compression` checkpoints
+  with explicit `system/chat_compressed` tool recoveries, counting overlapping
+  observations once. Ambiguous branches and rewinds invalidate checkpoint
+  extraction. Attempt detail preserves trigger, timestamp and count estimation
+  flags. Aggregate automatic and manual successes, sum matched before and
+  after counts separately and report their signed difference and percentage
+  of summed before counts. Mark estimates and partial coverage. No evidence
+  means unknown. Never infer failures, duration or expenditure from this data.
 
 ## install.py
 

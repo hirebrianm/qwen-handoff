@@ -111,14 +111,15 @@ handoff with the reviewed patch unchanged. The initial result omitted reasoning.
 | **Totals** | **06:40** | **2,000 / 60.0%†** | |
 
 10.0 generation TPS · 5.0 effective TPS · Partial generation 1,500 tokens / 150 s\
-Peak context ≥80,000 · 1 confirmed compaction\
+Peak context ≥80,000 · 1 automatic compaction\
 Estimated 80,000 → 20,000 · Saved 60,000 (75.0%)\
 20 observed inference requests · 19 succeeded · 1 failed (5.0%)\
+17 measured · 2 successes missing usage · 00:24 combined\
 Failed requests 00:30 / 06:40 Qwen (7.5%) · Partial\
 25 tool requests · 900 thought tokens†\
 1 confirmed QA pass · 0 corrections · 1 recovery · First pass\
 † Partial Think covers 900 thoughts / 1,500 matched tokens.
-Only the recovery supplied generation windows and a compaction notice.
+Only the recovery supplied generation windows and a compaction checkpoint.
 
 After the combined commit and final checkout review, Codex sends the
 [session report](../skill/SKILL.md#finish-the-session) separately.
@@ -146,6 +147,7 @@ reviewed implementation. † Item 2 has 900 thoughts / 1,500 matched tokens.
 | Effective TPS | 5.3 |
 | Inference requests | 32 observed · 1 retry notice |
 | Request outcomes | 31 succeeded · 1 failed (3.1%) |
+| Successful request usage | 29 measured · 2 missing · 00:24 combined |
 | Failed requests | 00:30 / 10:00 Qwen (5.0%) · Partial |
 | Mean time to first content | 1.2 s · 29 responses, partial |
 | Peak context | ≥80,000 |
@@ -159,7 +161,7 @@ reviewed implementation. † Item 2 has 900 thoughts / 1,500 matched tokens.
 | Developer QA | 2 confirmed passes |
 
 Native-reported thoughts may include estimates. The interruption limits
-request coverage. Only selected recovery compactions produce notices. The supervisor
+request coverage. Checkpoint counts are estimates. The supervisor
 verified both QA results against the plan.
 
 `fix/pagination` at `abc1234` · No outstanding work.
@@ -187,7 +189,7 @@ For example, the following details complete item 2's compaction report.
 
 | Measure | Result |
 | --- | --- |
-| Successful compactions | 1 confirmed, partial · Only selected recoveries emit notices |
+| Successful compactions | 1 confirmed, partial · Recorded automatic checkpoint |
 | Failed compactions | Unavailable · No failure event |
 | Estimated reduction | 80,000 → 20,000 · 60,000 (75.0%) |
 | Compaction time and share | Unavailable · No matched start and end |

@@ -115,8 +115,13 @@ in headless output or the worker measurement file.
 
 **Handoff remains independently bounded.** Provider progress cannot refresh
 its [activity clock](safeguards.md#liveness-and-evidence). The default
-1200-second idle limit can interrupt productive prefill even with an active
-stream. Review the existing warning, idle and deadline budgets together.
+1800-second idle limit can interrupt a single productive prefill even with
+an active stream. Handoff can credit attributable completed requests.
+In a synthetic 0.32.0 stream, advancing progress kept inference alive
+but five minutes without converted response chunks expired the separate
+logging span. The request succeeded with usage and no API-response record.
+Changing the native stream idle timeout does not change that timer.
+Review the existing warning, idle and deadline budgets together.
 Prefer reducing prompt size or contention when feasible.
 
 ### Context and compaction

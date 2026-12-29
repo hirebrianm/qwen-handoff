@@ -1,10 +1,12 @@
 """Synthetic standalone headless telemetry. Never launch a client or use a real native home."""
 
+import io
 import json
 import os
 import re
 import time
 import uuid
+from contextlib import redirect_stderr, redirect_stdout
 from datetime import datetime, timezone
 from pathlib import Path
 from unittest.mock import patch
@@ -507,7 +509,9 @@ class NativeTest(StreamFixture):
         worker.write_text(
             worker.read_text()
             + f"""
+import io
 import json
+from contextlib import redirect_stderr, redirect_stdout
 from datetime import datetime, timezone
 from pathlib import Path
 path = Path({str(path)!r})
@@ -681,3 +685,276 @@ path.write_text("".join(json.dumps(row)+"\\n" for row in rows))
         self.assertEqual(totals["usage"]["output"], 10)
         self.assertIsNone(totals["generation_tps"])
         self.assertIsNotNone(totals["effective_tps"])
+
+    def test_usage_coverage_and_union_do_not_change_generation(self):
+        self.response()
+        self.response(timing_excluded=True)
+        self.response(output_token_count=0, total_token_count=30, thoughts_token_count=0)
+        for start, end in ((101000, 104000), (102000, 105000), (106000, 107000)):
+            self.lifecycle(start, end, model="local", promptId=self.prompt)
+            self.events.extend(self.events[-2:])
+        self.lifecycle(106000, 108000, "error", model="local", promptId=self.prompt)
+        self.lifecycle(108000, 109000, "interrupted", model="local", promptId=self.prompt)
+        self.write()
+        result = self.measure()
+        self.assertEqual(result["request_successes"], 6)
+        self.assertEqual(result["measured_requests"], 3)
+        self.assertEqual(result["auxiliary_measurements"], 1)
+        self.assertEqual(result["missing_usage"], 3)
+        self.assertEqual(result["missing_ms"], 5000)
+        self.assertEqual(result["failed_ms"], 2000)
+        self.assertEqual(result["request_interruptions"], 1)
+        self.assertEqual(result["generation_tokens"], 20)
+        self.assertNotIn("compactions", result)
+        row = dict(self.state, native=result)
+        summary = accounting.totals([row, dict(row, qwen_started=110)])
+        self.assertEqual(summary["missing_usage_s"], 10)
+        self.assertEqual(summary["measured_requests"], 6)
+        self.assertEqual(summary["auxiliary_measurements"], 2)
+        self.assertEqual(summary["auxiliary_tokens"], 40)
+        self.assertTrue(summary["coverage_partial"])
+        self.assertNotIn("missing_usage_s", accounting.totals([row, row]))
+        legacy = dict(row, native=dict(result), qwen_started=110)
+        del legacy["native"]["measured_requests"]
+        self.assertTrue(accounting.totals([row, legacy])["coverage_partial"])
+
+    def probe(self, since=100, skew=0):
+        with (
+            patch("native.time.monotonic", return_value=110),
+            patch("native.time.time", return_value=110 + skew),
+        ):
+            return self.evidence.activity(self.state, 0, since, 110, 120, 100)
+
+    def test_live_credit_requires_new_matched_completion(self):
+        self.response()
+        self.write()
+        self.assertEqual(self.probe(skew=2), (100, "unavailable"))
+        self.assertEqual(self.probe(102)[0], 102)
+        self.assertEqual(self.probe(), (102, "measured output"))
+        self.assertEqual(self.probe()[0], 100)
+        self.lifecycle(103000, 104000, model="local", promptId=self.prompt)
+        self.lifecycle(104000, None, model="local", promptId=self.prompt)
+        self.write()
+        self.assertEqual(self.probe(102), (104, "success without usage"))
+        self.assertEqual(self.probe(102)[0], 102)
+        self.events[-1]["startedAt"] = 120000
+        self.write()
+        self.assertEqual(self.probe()[1], "unavailable")
+
+    def test_live_rejects_empty_ambiguous_failed_and_unstable_evidence(self):
+        for fields in (
+            dict(output_token_count=0, total_token_count=30, thoughts_token_count=0),
+            dict(output_token_count=0, input_token_count=0, total_token_count=0),
+            dict(total_token_count=2),
+            dict(status_code=400),
+            dict(prompt_id="other"),
+            dict(model="different"),
+            dict(output_token_count=True),
+        ):
+            self.events.clear()
+            self.response(**fields)
+            self.write()
+            self.assertEqual(self.probe()[0], 100, fields)
+        self.events.clear()
+        for outcome in ("error", "cancelled", "interrupted"):
+            self.lifecycle(102000, 103000, outcome, model="local", promptId=self.prompt)
+        self.write()
+        self.assertEqual(self.probe()[0], 100)
+        self.events.clear()
+        event = self.response()
+        self.events.insert(1, {"event.name": "qwen-code.api_error", "execution_id": event["execution_id"]})
+        self.write()
+        self.assertEqual(self.probe()[0], 100)
+        self.events.pop(1)
+        self.events[1]["durationMs"] = 1
+        self.write()
+        self.assertEqual(self.probe()[0], 100)
+        self.events[1]["durationMs"] = 1000
+        self.events.append(dict(event, output_token_count=0))
+        self.write()
+        self.assertEqual(self.probe()[0], 100)
+        self.events.pop()
+        path = self.write()
+        with path.open("ab") as stream:
+            stream.write(b'{"unfinished"')
+        self.assertEqual(self.probe()[0], 100)
+        path = self.write()
+        original = native.config._parse
+
+        def change(data, label):
+            with path.open("ab") as stream:
+                stream.write(b"{}\n")
+            return original(data, label)
+
+        with patch("native.config._parse", side_effect=change):
+            self.assertEqual(self.probe()[0], 100)
+        self.write()
+        self.assertEqual(self.probe()[0], 102)
+
+    def checkpoint(self, trigger="token_limit", **changes):
+        info = dict(
+            triggerReason=trigger,
+            originalTokenCount=197542,
+            newTokenCount=29586,
+            originalTokenCountIsEstimated=True,
+            newTokenCountIsEstimated=True,
+            compressionStatus=1,
+            warning="NEVER-RETAIN",
+        )
+        info.update(changes)
+        return dict(
+            type="system",
+            subtype="chat_compression",
+            provenance="system",
+            sessionId=self.session,
+            uuid=str(uuid.uuid4()),
+            cwd=str(self.root),
+            timestamp="1970-01-01T00:01:46.000Z",
+            version=native.VERSION,
+            systemPayload=dict(
+                info=info, promptIds=[None, self.prompt], compressedHistory=[{"text": "NEVER-RETAIN"}]
+            ),
+        )
+
+    def history(self, *rows):
+        path = self.write().with_name(self.session + ".jsonl")
+        path.write_bytes(
+            b'{"type":"assistant","message":"DO-NOT-DECODE"}\n'
+            + b"".join(json.dumps(row).encode() + b"\n" for row in rows)
+        )
+        path.chmod(0o644)
+        (self.base / "projects").chmod(0o700)
+        return path
+
+    def test_checkpoint_privacy_provenance_and_weighted_totals(self):
+        self.response()
+        row = self.checkpoint()
+        manual = self.checkpoint(
+            "manual",
+            originalTokenCount=100,
+            newTokenCount=10,
+            originalTokenCountIsEstimated=False,
+            newTokenCountIsEstimated=False,
+        )
+        self.history(row, row, manual)
+        original = native.config._parse
+
+        def parse(line, label):
+            self.assertNotIn(b"DO-NOT-DECODE", line)
+            return original(line, label)
+
+        with patch("native.config._parse", side_effect=parse):
+            result = self.measure(False)
+        self.assertNotIn("NEVER-RETAIN", json.dumps(result))
+        self.assertNotIn("NEVER-RETAIN", str(vars(self.evidence)))
+        c = result["compactions"]
+        self.assertEqual((c["successes"], c["manual"], c["automatic"]), (2, 1, 1))
+        self.assertEqual(c["checkpoints"][0]["timestamp_ms"], 106000)
+        self.assertTrue(c["checkpoints"][0]["before_estimated"])
+        self.assertFalse(c["checkpoints"][1]["after_estimated"])
+        self.assertEqual(c["checkpoints"][0]["trigger"], "token_limit")
+        total = accounting.totals([dict(self.state, native=result)])["compactions"]
+        self.assertEqual(total["reduction"], 168046)
+        self.assertEqual(total["reduction_pct"], 100 * 168046 / 197642)
+        self.assertTrue(total["estimated"] and total["partial"])
+        self.assertEqual(self.probe()[0], 102)
+
+    def test_checkpoint_independent_of_sidecar_and_notice_overlap(self):
+        row = self.checkpoint("stalled_tool_calls")
+        self.history(row, self.checkpoint())
+        self.write().chmod(0o644)
+        message = dict(
+            retry(), session_id=self.session, subtype="chat_compressed", data=row["systemPayload"]["info"]
+        )
+        self.evidence.observe_notice(message)
+        self.evidence.observe_notice(message)
+        result = self.measure()
+        self.assertNotIn("request_successes", result)
+        self.assertEqual(result["compactions"]["successes"], 2)
+        self.history(self.checkpoint())
+        self.assertEqual(self.measure()["compactions"]["successes"], 1)
+        self.history(dict(row, subtype="rewind"))
+        self.assertEqual(self.measure()["compactions"]["successes"], 1)
+
+    def test_ambiguous_or_incomplete_checkpoints_leave_other_metrics_intact(self):
+        self.response()
+        row = self.checkpoint()
+        for change in (
+            dict(subtype="rewind"),
+            dict(subtype="branch_checkpoint"),
+            dict(sessionId="other"),
+            dict(cwd="other"),
+            dict(version="future"),
+            dict(timestamp="1970-01-01T00:00:01Z"),
+            dict(agentId="other"),
+            dict(provenance="assistant"),
+            dict(systemPayload=self.checkpoint(newTokenCount=99)["systemPayload"]),
+            dict(systemPayload=dict(row["systemPayload"], promptIds=["wrong"])),
+        ):
+            self.history(row, dict(row, **change))
+            observed = self.measure()
+            self.assertNotIn("compactions", observed, change)
+            self.assertEqual(observed["generation_tokens"], 20)
+        for bad in (
+            self.checkpoint("unknown"),
+            self.checkpoint(compressionStatus=True),
+            self.checkpoint(compressionStatus=2),
+            self.checkpoint(newTokenCount=False),
+            self.checkpoint(newTokenCountIsEstimated="yes"),
+            dict(row, backgroundTurn=1),
+        ):
+            self.history(bad)
+            self.assertNotIn("compactions", self.measure())
+        p = self.history(row)
+        with p.open("ab") as stream:
+            stream.write(b'{"subtype":"chat_compression","private":"NEVER-RETAIN"')
+        self.assertNotIn("compactions", self.measure())
+
+    def test_private_boundary_links_replacement_and_concurrent_append(self):
+        row = self.checkpoint()
+        path = self.history(row)
+        for directory in [self.base / "projects", path.parent.parent, path.parent, self.base]:
+            directory.chmod(0o755)
+        self.assertNotIn("compactions", self.measure())
+        path.chmod(0o600)
+        self.assertIn("compactions", self.measure())
+        (self.base / "projects").chmod(0o700)
+        path.chmod(0o664)
+        self.assertNotIn("compactions", self.measure())
+        path.chmod(0o644)
+        other = path.with_suffix(".other")
+        os.link(path, other)
+        self.assertNotIn("compactions", self.measure())
+        path.unlink()
+        path.symlink_to(other)
+        self.assertNotIn("compactions", self.measure())
+        path.unlink()
+        original = native.config._parse
+        for replace in (True, False):
+            self.history(row)
+
+            def change(line, label, swap=replace):
+                if swap:
+                    other.replace(path)
+                else:
+                    with path.open("ab") as stream:
+                        stream.write(b"{}\n")
+                return original(line, label)
+
+            with patch("native.config._parse", side_effect=change):
+                self.assertNotIn("compactions", self.measure())
+
+    def test_checkpoint_diagnostics_never_expose_payload_or_parser_details(self):
+        path = self.history(self.checkpoint())
+        console = io.StringIO()
+        with redirect_stdout(console), redirect_stderr(console):
+            result = self.measure()
+            entry = result["compactions"]["checkpoints"][0]
+            entry["extra"] = "NEVER-RETAIN"
+            summary = accounting.totals([dict(self.state, native=result)])
+            self.assertNotIn("extra", summary["compactions"]["checkpoints"][0])
+            data = path.read_bytes().replace(b'"warning":', b'"NEVER-RETAIN":1,"NEVER-RETAIN":2,"warning":')
+            path.write_bytes(data)
+            rejected = self.measure()
+        self.assertNotIn("compactions", rejected)
+        self.assertNotIn("NEVER-RETAIN", console.getvalue() + json.dumps([summary, rejected]))

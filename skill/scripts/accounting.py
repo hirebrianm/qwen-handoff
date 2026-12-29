@@ -271,6 +271,49 @@ def reconcile(usage: dict, observed: dict) -> dict:
     return dict(result, partial=sorted(partial))
 
 
+COMPACTION_TRIGGERS = (
+    "repetitive_tool_calls",
+    "stalled_tool_calls",
+    "token_limit",
+    "image_overflow",
+    "payload_overflow",
+    "manual",
+)
+
+
+def compaction_detail(data):
+    """Only scalar checkpoint measurements may enter a pass or its diagnostic report."""
+    if not isinstance(data, dict) or data.get("trigger") not in COMPACTION_TRIGGERS:
+        return None
+    result = {"trigger": data["trigger"]}
+    for key in ("timestamp_ms", "before", "after"):
+        value = data.get(key)
+        if not count(value) or not 0 < value < 2**53:
+            return None
+        result[key] = value
+    for key in ("before_estimated", "after_estimated"):
+        flag = data.get(key)
+        if flag is not None and type(flag) is not bool:
+            return None
+        result[key] = flag
+    return result
+
+
+def _request_time(row, ms) -> tuple[int, float] | None:
+    duration = row.get("qwen_s")
+    if (
+        count(ms)
+        and ms < 2**53
+        and _seconds(duration)
+        and duration > 0
+        and ms / 1000 <= duration
+        and _seconds(row.get("qwen_started"))
+        and not row.get("snapshot")
+    ):
+        return ms, duration
+    return None
+
+
 def _request_metrics(rows: list[dict], overlap: bool) -> dict:
     """Use only classified outcomes and match each time share to the same workers."""
     result: dict = {}
@@ -280,6 +323,9 @@ def _request_metrics(rows: list[dict], overlap: bool) -> dict:
     partial = False
     timed = []
     timed_failures = 0
+    coverage = []
+    missing_times = []
+    fields = ("measured_requests", "missing_usage", "auxiliary_measurements")
     restarts = []
     peaks = []
     waits = []
@@ -296,18 +342,18 @@ def _request_metrics(rows: list[dict], overlap: bool) -> dict:
             if 0 < resolved <= requests < 2**53:
                 classified.append(native)
                 partial |= resolved != requests or bool(native.get("outcomes_partial") or row.get("snapshot"))
-                ms, duration = native.get("failed_ms"), row.get("qwen_s")
                 if (
-                    count(ms)
-                    and ms < 2**53
-                    and (not ms or native["request_failures"])
-                    and _seconds(duration)
-                    and duration > 0
-                    and ms / 1000 <= duration
-                    and _seconds(row.get("qwen_started"))
-                    and not row.get("snapshot")
+                    all(count(native.get(k)) for k in fields)
+                    and native["auxiliary_measurements"] <= native["measured_requests"]
+                    and native["measured_requests"] + native["missing_usage"] <= native["request_successes"]
                 ):
-                    timed.append((ms, duration))
+                    coverage.append(native)
+                    missing_time = _request_time(row, native.get("missing_ms"))
+                    if native["missing_usage"] and missing_time:
+                        missing_times.append(missing_time[0])
+                failure_time = _request_time(row, native.get("failed_ms"))
+                if failure_time and (not failure_time[0] or native["request_failures"]):
+                    timed.append(failure_time)
                     timed_failures += native["request_failures"]
         peak = native.get("peak_context")
         if count(peak) and 0 < peak < 2**53:
@@ -336,6 +382,20 @@ def _request_metrics(rows: list[dict], overlap: bool) -> dict:
         result.update({k: sum(n[k] for n in classified) for k in outcomes})
         partial |= len(classified) != len(rows)
         result["outcomes_partial"] = partial
+        if coverage:
+            result.update({k: sum(n[k] for n in coverage) for k in fields})
+            auxiliary = [n for n in coverage if n["auxiliary_measurements"]]
+            if auxiliary and all(count(n.get("auxiliary_tokens")) for n in auxiliary):
+                result["auxiliary_tokens"] = sum(n["auxiliary_tokens"] for n in auxiliary)
+            missing = [n for n in coverage if n["missing_usage"]]
+            if missing and len(missing_times) == len(missing) and not overlap:
+                result["missing_usage_s"] = sum(missing_times) / 1000
+            result["coverage_partial"] = (
+                partial
+                or len(coverage) != len(rows)
+                or any(n.get("coverage_partial") for n in coverage)
+                or result["measured_requests"] != result["request_successes"]
+            )
         decided = result["request_successes"] + result["request_failures"]
         if decided:
             result["failure_pct"] = 100 * result["request_failures"] / decided
@@ -362,13 +422,24 @@ def _request_metrics(rows: list[dict], overlap: bool) -> dict:
             partial=len(waits) != len(rows) or any(w[2] for w in waits),
         )
     if compactions:
-        # Headless notices cover specific automatic recoveries only.
-        summary = {k: sum(c[k] for c in compactions) for k in ("successes", "pairs", "before", "after")}
+        # Earlier records covered only automatic tool recoveries.
+        summary: dict = {k: sum(c[k] for c in compactions) for k in ("successes", "pairs", "before", "after")}
+        if all(count(c.get("manual", 0)) and c.get("manual", 0) <= c["successes"] for c in compactions):
+            summary["manual"] = sum(c.get("manual", 0) for c in compactions)
+            summary["automatic"] = summary["successes"] - summary["manual"]
         if summary["pairs"]:
             saved = summary["before"] - summary["after"]
-            summary.update(reduction=saved, reduction_pct=100 * saved / summary["before"], estimated=True)
+            summary.update(
+                reduction=saved,
+                reduction_pct=100 * saved / summary["before"],
+                estimated=any(c.get("estimated") is not False for c in compactions),
+            )
         else:
             del summary["before"], summary["after"]
+        if len(rows) == 1:
+            details = compactions[0].get("checkpoints")
+            if isinstance(details, list) and 0 < len(details) <= summary["successes"]:
+                summary["checkpoints"] = [c for d in details if (c := compaction_detail(d))]
         result["compactions"] = dict(summary, partial=True)
     return result
 

@@ -2,12 +2,19 @@
 
 ## Unreleased
 
+- Assess silent inference at 10 and 20 minutes and before the new 30-minute
+  idle stop. Credit measured completions and one success missing usage per
+  headless silence. Preserve overrides and independent deadlines.
+- Report successful request coverage and time missing usage. After cleanup,
+  extract successful compaction metadata from the verified worker's
+  protected session file. Keep conversation content out of retained evidence.
+
 - Report observed peak tokens, explicit compression recoveries, restart
   notices and first-content latency. Count successful and failed requests,
   their failure rate and time spent in failed requests without double counting.
   Explain limits of headless evidence and optional Qwen Code 0.32.0 tuning.
   Omit unavailable optional metrics from routine reports. Doctor stays
-  read-only. No watchdog or retry policy changes.
+  read-only. Qwen Code owns retries.
 - Automatically reconcile existing Qwen Code 0.32.0 measurements for each
   authorized worker. Include reported thoughts, inference requests, generation
   windows, edit candidates and developer QA evidence. Report weighted

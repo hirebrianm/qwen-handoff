@@ -75,9 +75,13 @@ def _check_dir(path, source, private):
         raise ValueError(f"{source}: must not grant group or other access")
 
 
-@contextmanager
 def _open_private(path, label):
-    """Open an owned private file once. Callers bound their own reads."""
+    return _open_owned(path, label, forbidden=0o077)
+
+
+@contextmanager
+def _open_owned(path, label, *, forbidden):
+    """Open once and revalidate the same owned file. Callers bound their own reads."""
     try:
         info = os.lstat(path)
     except FileNotFoundError:
@@ -91,7 +95,7 @@ def _open_private(path, label):
         raise _error(label, "file", "must be a regular file")
     if info.st_uid != os.getuid():
         raise _error(label, "file", "must be owned by the current user")
-    if info.st_mode & 0o077:
+    if info.st_mode & forbidden:
         raise _error(label, "file", "must not grant group or other access outside the allowed mode")
     if info.st_nlink != 1:
         raise _error(label, "file", "must not be a hard link")
@@ -109,7 +113,7 @@ def _open_private(path, label):
                 or not stat.S_ISREG(opened.st_mode)
                 or opened.st_nlink != 1
                 or opened.st_uid != os.getuid()
-                or opened.st_mode & 0o077
+                or opened.st_mode & forbidden
             ):
                 raise _error(label, "file", "changed while opening; refusing to read it")
             yield stream, info

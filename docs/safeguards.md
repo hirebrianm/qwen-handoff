@@ -45,7 +45,8 @@ a stale PID from an old status file.
 | --- | --- |
 | `quiet` | 600 seconds without recognized activity. Assess the last useful event and private status as needed |
 | `long_turn` | Three warning intervals, normally 1,800 seconds since turn activity while still streaming. Assess useful progress |
-| Inactivity | 1,200 seconds without recognized activity, even during silent developer QA. Stop and preserve edits |
+| `inactivity` | Reassess silent inference halfway between warning and stop, normally 1,200 seconds |
+| Inactivity | 1,800 seconds without recognized activity, even during silent developer QA. Stop and preserve edits |
 | `long_batch` | 7,200 seconds since batch start. Assess health once, continue if healthy |
 | Deadline | 14,400 seconds across preflight, parts, checks and automatic repairs. Stop even if productive |
 
@@ -72,7 +73,23 @@ also reset activity. Retry chatter and worker stderr alone do not.
 Supervisor check output resets activity but never extends the separate
 per-check timeout (120 seconds by default). That timeout does not apply
 to developer QA inside the worker. `quiet` and `long_turn` share one warning
-per process. The batch warning is separate.
+per process. Native assessments can report subsequent decisions.
+The batch warning is separate.
+
+During prolonged headless silence, the runner takes bounded snapshots of
+the [measurement sidecar](cli.md#native-measurements) at the warning,
+midpoint and immediately before an idle stop. It credits the latest new
+attributable success with positive generated output from its completion
+time. Once per uninterrupted headless silence a success without a response
+record can also move the activity clock. Only ordinary headless activity
+restores that allowance. An extension moves the final assessment to the
+revised idle deadline. It never resets turn age or the batch deadline.
+
+An open request proves no progress. Zero output, failures, cancellations,
+replays, clock inconsistencies and unsafe evidence earn no extension.
+A successful drain with missing usage can still be empty. Review
+convergence separately. Silent processing inside one long request can
+still reach the limit. No telemetry is needed for normal streaming.
 Periodic status refreshes and host yields require no routine intervention.
 Use [existing evidence](../skill/references/codex-waiting.md#assess-worker-health)
 to assess convergence. Streaming can continue without progress toward a
@@ -85,7 +102,8 @@ solution. Conversely, useful investigation may precede the first edit.
 
 Qwen Code manages internal retries. Handoff counts explicit restart notices
 and reconciles [worker measurements](cli.md#native-measurements) after
-cleanup. It never consults transcripts or predicts retry exhaustion.
+cleanup. Only the runner may extract authorized checkpoint metadata.
+Never predict retry exhaustion.
 [Provider prompt progress](qwen-code.md#large-prompts-and-streaming)
 can refresh a native watchdog without reaching Handoff.
 A long silent wait can still hit the idle limit. Repeated streaming can

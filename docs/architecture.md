@@ -178,12 +178,13 @@ telemetry exists. Candidate counts may include reasoning or exclude it.
 A client aggregate may include internal work. Do not promise provider
 billing accuracy, main-agent isolation of that aggregate or complete
 retry coverage. Preserve [matched evidence](cli.md#usage-evidence) and
-unknowns. Avoid transcript access, text estimates, additional requests
-and polling. Keep notification and allowance preferences with the host.
+unknowns. Avoid text estimates, additional requests and polling.
+Keep notification and allowance preferences with the host.
 
 Accounting belongs to the authorized launch. The [native adapter](../skill/scripts/native.py)
-uses the main worker's initialization to select one existing private
-[measurement file](cli.md#native-measurements) after cleanup. A per-launch
+uses main worker initialization to select the exact [measurement files](cli.md#native-measurements).
+Only the sidecar supplies live completion evidence, at exceptional
+[inactivity boundaries](safeguards.md#liveness-and-evidence). A per-launch
 switch would add a supervisor decision without improving attribution or
 granting access. Only that worker's measurements are in scope. The private
 pass remains authoritative. Reporting reuses it even if a late flush or
@@ -193,8 +194,10 @@ inspect other sources to fill them.
 The standard 0.32.0 headless adapter only announces selected automatic
 recoveries. A successful summarization request can still be rejected by
 the client. Keep [context observations](cli.md#context-evidence) separate
-from compaction outcomes. Counting explicit notices grants no authority
-to predict retries, extend deadlines or change the activity clock.
+from compaction outcomes. After cleanup the runner can transiently decode
+that worker's successful compression checkpoints. Retain only operational
+metadata. Rewinds or unsafe protection leave gaps. Checkpoints and notices
+never update the live activity clock or predict retries.
 
 Request lifecycle IDs bind generation windows to responses and errors to
 their own intervals. Count overlapping failures once in worker time.
@@ -214,8 +217,7 @@ changed checkout. Snapshots expose retained edits and changes to approved
 inputs. Use the same post-cleanup observation for the attempt and final
 report, and identify unavailable evidence explicitly. Keep STOP and
 refusal handling ahead of diagnostics. Use the foreground stream for progress,
-tool boundaries and structured results. Scanning private transcripts or
-running a separate monitor would add cost and expose sensitive data.
+tool boundaries and structured results. Avoid general transcript inspection or a separate monitor.
 
 Size alone is a poor proxy for resource pressure. Stream Git names and file
 content. Keep path metadata and fingerprints for complete comparisons.

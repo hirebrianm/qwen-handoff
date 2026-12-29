@@ -348,7 +348,8 @@ python3 -I -B "$S/run.py" "$BRIEF" --profile example --unit greeting --item 7
 ```
 
 The runner automatically reconciles available measurements for its own
-authorized worker after cleanup. Use [batch accounting](references/codex-waiting.md#development-batch-accounting)
+authorized worker after cleanup, including protected compaction checkpoints.
+Use [batch accounting](references/codex-waiting.md#development-batch-accounting)
 for every outcome and session report.
 
 For findings use `--investigate` and state the intended scope in the brief.
@@ -365,7 +366,7 @@ Qwen Code owns internal retries. Never stop based on inferred retry state.
   validation with Qwen only when inputs are stable, resources and outputs
   are independent and supervision stays responsive. Never rely on results
   from changing inputs. Verify that evidence applies to the delivered change.
-- On `quiet`, `long_turn`, `long_batch` or a concrete concern, assess
+- On `quiet`, `inactivity`, `long_turn`, `long_batch` or a concrete concern, assess
   [worker health](references/codex-waiting.md#assess-worker-health).
   Allow productive work to continue. Apply mandatory stops regardless of progress.
 - On an immediate stop request create an empty `STOP` in the active batch
@@ -669,10 +670,14 @@ standards.
   partial coverage. Never add it to execution or infer wasted work.
   Retry notices cannot identify transport retries or reconstruction.
   TTFT includes waiting and cannot measure prefill alone.
-- Use peak context, never cumulative input. Count explicit recovery
-  compactions only. Show estimated before → after, signed savings and
-  percentage of summed before counts for matched pairs. Mark partial
-  coverage. Token drops and auxiliary requests prove no outcome.
+- At item and session completion surface material usage gaps beside
+  successes. Give measured and missing counts and combined missing time.
+  Identify measured auxiliary requests where relevant. Omit redundant
+  coverage lines for complete ordinary work.
+- Use peak measured context, never cumulative input. Separate confirmed
+  automatic and manual compactions. Show matched before → after, signed
+  savings and percentage of summed before counts. Mark estimates and
+  partial coverage. Token drops and auxiliary requests prove no outcome.
 - Think is `100 × sum(matched_reasoning) / sum(matched_output)`. Never
   average rates or reconstruct counts from rounded shares. For fields
   listed in `partial`, mark subtotals and give the exact matched pair
