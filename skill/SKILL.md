@@ -39,7 +39,7 @@ execution. Keep these checks separate.
 2. Check Git, directory locking support and Python (Linux 3.10+ or macOS
    3.13+, see `scripts/runtime.py` platform checks). Use trusted package
    evidence for launcher, version, text stdin, `-p`, `--model`,
-   `--output-format stream-json`, `--include-partial-messages`, `--json-schema`
+   `--output-format stream-json`, `--include-partial-messages`, `--append-system-prompt`, `--json-schema`
    and `--max-wall-time` for explicit limits. Help and version checks can have side effects.
 3. Separate configured model and provider from observed availability,
    headless permissions, QA and structured completion. These need an
@@ -229,7 +229,8 @@ restarts. Never optimize for execution share, assignment count or launch speed.
 
 Prefer the smallest independently useful, verifiable change that leaves
 a valid intermediate state. Shorten cycles through scope and focused briefs.
-Before substantial work, identify independent behaviors or design decisions.
+Before broad work, identify what can be accepted independently, such as
+measurement rules and their tests before reports built on those rules.
 Split before dispatch if accepting one first reduces investigation, rework
 or correction complexity enough to justify another launch. Keep inseparable
 requirements together. Exclude speculative improvements. Never relabel

@@ -35,6 +35,9 @@ SCHEMA = {
     "properties": {"status": {"type": "string", "enum": ["ready", "blocked"]}, "summary": {"type": "string"}},
     "required": ["status", "summary"],
 }
+COMPLETION = """When completing the assigned task, wait for the last tool result.
+Call the structured_output tool by itself in a separate turn.
+Plain text or printed JSON does not complete the assignment."""
 COMMON = """Use native Qwen Code tools in this checkout. Follow project conventions. Preserve existing work.
 Stay within the brief and authorized clarifications, context and evidence. Skip unrelated history.
 Start from supplied facts. Search for gaps. Use returned ranges and native context recovery as needed.
@@ -44,9 +47,8 @@ Never duplicate them or use QWEN_WORK_DIR for scratch or logs. Use only approved
 A .qwen directory grants no permission to create artifacts.
 On permission refusal stop immediately without retry or bypass. Report blocked, starting the
 summary with "Permission blocked: TOOL" naming the tool and impact.
-Wait for the last tool result. Send structured_output alone in a separate turn.
-Report ready for review or blocked. Keep only material changes or findings, warnings, limits,
-remaining work and required evidence locations. Omit secrets, raw commands and routine detail.
+Report ready for review or blocked. Summarize only material changes or findings, warnings,
+limits, open work and required evidence locations. Omit secrets and raw commands.
 """
 EDITS = """For verification alone, do not edit. Apply these rules only to assigned edits.
 - Make the simplest complete change. Reuse patterns and fixtures. Preserve checks.
@@ -59,8 +61,8 @@ Run each developer command directly and alone in the foreground from the checkou
 No added wrappers, pipes, filters or chaining. Wait for completion and inspect the outcome.
 Fix as authorized while making progress within time, then rerun full QA. Flag unrelated failures.
 Preserve work and report blocked for skipped, unavailable, cancelled or unresolved required checks.
-Lead the summary with QA for this attempt after any permission prefix. Give full run counts as
-"{accounting.QA_COUNTS}" when known, then limitations.
+Lead the summary after any permission prefix with "{accounting.QA_COUNTS}" if known, then limits.
+Count full QA command invocations this attempt, excluding individual packages, stages and tests.
 """
 
 
@@ -896,6 +898,8 @@ class Batch:
             "--output-format",
             "stream-json",
             "--include-partial-messages",
+            "--append-system-prompt",
+            COMPLETION,
             "--json-schema",
             json.dumps(SCHEMA),
         ]

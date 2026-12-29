@@ -468,6 +468,39 @@ class NativeTest(StreamFixture):
         self.assertNotIn("edit", incomplete)
         self.assertEqual(incomplete["qa"]["passed"], 0)
 
+    def test_interrupted_edit_clock_is_independent_of_usage_coverage(self):
+        self.response()
+        self.tool("edit", "file", 103000)
+        self.evidence.retained({"file": "before"}, {"file": "after"})
+        self.lifecycle(104000, 105000, model="local", promptId=self.prompt)
+        candidate = dict(candidate_s=2, target="file")
+        for auxiliary in (False, True):
+            if auxiliary:
+                self.response(timing_excluded=True)
+            self.write()
+            for total in (20, 40):
+                self.state["usage"]["output"] = total
+                observed = self.measure(False)
+                self.assertEqual(observed["edit"], candidate)
+                self.assertEqual(observed["missing_usage"], 1)
+                self.assertEqual(observed["auxiliary_tokens"], 20 if auxiliary else 0)
+                self.assertEqual(observed["generation_tokens"], 20)
+                self.assertTrue(observed["partial"])
+
+        # Excess native output still disqualifies the disputed generation sample.
+        self.state["usage"]["output"] = 10
+        observed = self.measure(False)
+        self.assertNotIn("generation_tokens", observed)
+        self.assertEqual(observed["edit"], candidate)
+
+        # A missing or conflicting lifecycle start still defeats attribution.
+        first = self.events.pop(0)
+        self.write()
+        self.assertNotIn("edit", self.measure(False))
+        self.events.append(dict(first, startedAt=100500))
+        self.write()
+        self.assertNotIn("edit", self.measure(False))
+
     def test_repetition_stop_uses_only_completed_retained_edit_audit(self):
         self.root = Path.cwd()
         self.response()
@@ -522,7 +555,7 @@ class NativeTest(StreamFixture):
         call = self.tool("run_shell_command", "make qa", 103000)
         path = self.write()
         msg = dict(init("local"), uuid=self.session, cwd=str(self.root), qwen_code_version="0.32.0")
-        summary = "QA: 1 passed, 0 failed, 0 interrupted. " + "x" * 2400
+        summary = "QA: 1 passed, 0 failed, 0 interrupted. 18 packages passed. " + "x" * 2400
         worker = self.worker(
             [
                 self.line(msg),
@@ -584,7 +617,7 @@ path.write_text("".join(json.dumps(row)+"\\n" for row in rows))
             self.assertNotIn("DO-NOT-COPY", json.dumps(row))
             self.assertEqual(accounting.totals([row])["reported_qa"]["passed"], 1)
             self.assertTrue(row["summary"].endswith("[truncated]"))
-            self.assertIn("Lead the summary with QA", (self.home / "assignment-1-1.md").read_text())
+            self.assertIn(accounting.QA_COUNTS, (self.home / "assignment-1-1.md").read_text())
             self.assertEqual(accounting.totals([row])["usage"]["think_pct"], 25)
             self.assertEqual(read.call_count, 1)
 

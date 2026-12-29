@@ -16,8 +16,8 @@ import validation
 
 NOTE = (
     "client compatibility is not verified here; manually confirm stream-json output, "
-    "partial message deltas, structured results, native shell permissions, workspace trust and "
-    "headless --max-wall-time support"
+    "partial message deltas, --append-system-prompt, structured results, native shell permissions, "
+    "workspace trust and headless --max-wall-time support"
 )
 
 

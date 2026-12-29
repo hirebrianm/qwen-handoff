@@ -130,6 +130,8 @@ A host must be present to report. Audio is off unless configured privately.
 ## What stays under your control
 
 Qwen Code chooses permissions, native tools, hooks, approvals and retries.
+Handoff uses the native `--append-system-prompt` option for a fixed
+completion rule that survives conversational compaction.
 An investigation requests findings and can still write. Review the baseline
 and back up valuable work. Handoff locks the checkout against other Handoff
 writers, tracks changes, manages the worker process and runs only approved

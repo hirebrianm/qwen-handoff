@@ -920,7 +920,7 @@ class RunnerTest(unittest.TestCase):
             self.assertTrue(texts)
             for text in texts:
                 self.assertIn("COMMON NOTES", text)
-                self.assertEqual(text.count("Send structured_output alone"), 1)
+                self.assertNotIn("structured_output", text)
             return texts
 
         common = prompts("demo", "--next", self.brief)
@@ -1427,7 +1427,16 @@ class RunnerTest(unittest.TestCase):
                     env = json.loads((self.repo / "worker-env.json").read_text())
                     self.assertEqual(env["QWEN_WORK_DIR"], event["dir"])
                     self.assertEqual(env["TMPDIR"], self.env["TMPDIR"])
+                    args = json.loads((self.repo / "worker.json").read_text())
+                    self.assertEqual(args.count("--append-system-prompt"), 1)
+                    contract = args[args.index("--append-system-prompt") + 1]
+                    self.assertEqual(contract, run.COMPLETION)
+                    self.assertEqual(contract.count("structured_output"), 1)
+                    self.assertIn("separate turn", contract)
+                    self.assertNotIn("--system-prompt", args)
+                    self.assertEqual(json.loads(args[args.index("--json-schema") + 1]), run.SCHEMA)
                     prompt = (self.repo / "prompt").read_text()
+                    self.assertNotIn("structured_output", prompt)
                     self.assertNotIn(event["dir"], prompt)
                     for section in (run.COMMON, "Retain names", "Observed mismatch", self.brief.read_text()):
                         self.assertEqual(prompt.count(section), 1)
@@ -1435,7 +1444,6 @@ class RunnerTest(unittest.TestCase):
                     for marker in (
                         "QWEN_WORK_DIR",
                         "Permission blocked: TOOL",
-                        "structured_output",
                         "Git mutations",
                     ):
                         self.assertEqual(prompt.count(marker), 1)
@@ -1448,6 +1456,7 @@ class RunnerTest(unittest.TestCase):
                         "checkout root",
                         "make qa",
                         accounting.QA_COUNTS,
+                        "invocation",
                     ):
                         self.assertEqual(prompt.count(section), int(not flags))
                     self.assertEqual("remaining gap" in prompt, not flags and kind != "initial")

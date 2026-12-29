@@ -25,6 +25,7 @@ per worker attempt from the checkout root. Check the selected launcher for these
 | `--model`, `-p` and text on stdin | Select the requested model and deliver the assignment |
 | `--output-format stream-json --include-partial-messages` | Receive startup, progress, tool and completion events |
 | `--json-schema` | Receive a final `structured_result` with a status and summary |
+| `--append-system-prompt` | Keep the fixed completion rule outside compressible task history |
 | `--max-wall-time` | Pass remaining seconds when the operator sets an explicit `--limit` |
 
 Check package metadata and version-matched option definitions first.
@@ -34,6 +35,13 @@ caches. Leave unknown behavior unverified during read-only checks.
 **Version evidence.** Disposable trials ran Qwen Code 0.30.6 and 0.32.0 with
 scripted loopback responses. These trials do not establish live
 compatibility with your selected model, provider or checkout.
+Both versions delivered the appended rule. In 0.32.0 the main request kept
+the rule, project instructions and completion tool after automatic
+compaction. The cache-sharing summary request inherited the same system
+prompt and tools with a native directive to summarize without tool calls.
+Cold and dedicated summaries used separate instructions without the tool.
+An attempted tool call during shared summarization triggered native
+fallback to a separate summary request. Models can still omit the final call.
 
 ## Choose a suitable model and provider
 

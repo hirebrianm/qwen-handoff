@@ -135,6 +135,12 @@ are separate supervisor work. Give coherent assignments and group routine
 updates to minimize Codex interaction. Repeating full QA routinely costs
 time and can repeat side effects.
 
+Compaction can omit delivery instructions from the summarized assignment.
+Append only the fixed completion contract to the native system prompt,
+scoped to finishing the task because [internal summarization](qwen-code.md#required-for-delegation)
+can share that prompt. Keep assignment content on stdin. Native schema
+validation remains mandatory even for JSON-shaped assistant text.
+
 Shell text and tool requests cannot establish what ran on the final
 files. A client can skip a sibling action when it accepts a report.
 That explains the separate completion turn and the removal of command

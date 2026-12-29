@@ -229,6 +229,7 @@ class DoctorTest(unittest.TestCase):
         for keyword in (
             "stream-json",
             "partial message deltas",
+            "--append-system-prompt",
             "structured results",
             "native shell permissions",
             "workspace trust",

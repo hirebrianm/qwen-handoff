@@ -19,12 +19,14 @@ requires duplicating worker commands in supervisor checks.
    Preserve work and report blocked if required checks are skipped,
    unavailable, cancelled or still failing without a viable way forward.
    Avoid repeating ineffective approaches.
-2. Wait for the last tool result. Send `structured_output` alone in a
+2. Wait for the last tool result. Call `structured_output` alone in a
    separate turn. When known, begin the summary with
-   `QA: N passed, N failed, N interrupted.` using actual full runs this
-   attempt only. Give limitations next, then material changes, findings,
-   outstanding work and required evidence locations. A permission refusal
-   takes priority. Stop immediately and use the required refusal prefix.
+   `QA: N passed, N failed, N interrupted.` Count each invocation of the
+   configured full QA command this attempt once. A single successful
+   `make qa` covering 18 packages is one pass. Give limitations next,
+   then material changes, findings, outstanding work and required evidence
+   locations. A permission refusal takes priority. Stop immediately and
+   use the required refusal prefix.
    Only an intact leading count line in a sanitized Qwen summary supplies
    automatic claims. Other summaries remain reviewable, subject to
    redaction and truncation. The completion schema is unchanged.

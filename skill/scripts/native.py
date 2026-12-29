@@ -620,11 +620,10 @@ def _union_ms(intervals):
 
 
 def _requests(starts, ends, responses, usage, request_gap, finished):
-    """Join each successful response once. Missing starts also invalidate the edit clock."""
+    """Join responses once. Only request identity and lifecycle gaps invalidate the edit clock."""
     if not starts:
         return {"unavailable": True}, True
     request_gap |= bool((responses.keys() | ends.keys()) - starts.keys())
-    excluded_response = False
     successes = interruptions = 0
     failures = []
     missing = []
@@ -659,7 +658,6 @@ def _requests(starts, ends, responses, usage, request_gap, finished):
                 auxiliary += 1
                 auxiliary_tokens += counts["output"]
         if excluded is not False:
-            excluded_response = True
             continue
         rows.append(counts)
         if peak:
@@ -673,17 +671,17 @@ def _requests(starts, ends, responses, usage, request_gap, finished):
             milliseconds += duration
             matched += 1
     outcomes_partial = request_gap or not finished
-    partial = outcomes_partial or len(rows) != len(starts)
-    if "output" in usage and "output" not in usage["partial"] and candidates != usage["output"]:
-        partial = request_gap = True
-        if candidates > usage["output"]:
-            rows, matched, peaks, waits = [], 0, [], []
+    # Headless totals can include auxiliary output excluded from ordinary usage.
+    mismatch = "output" in usage and "output" not in usage["partial"] and candidates != usage["output"]
+    if mismatch and candidates > usage["output"]:
+        rows, matched, peaks, waits = [], 0, [], []
+    partial = outcomes_partial or mismatch or len(rows) != len(starts)
     result = dict(
         candidate_tokens=candidates,
         inference_requests=len(starts),
         responses=len(rows),
         partial=partial,
-        inference_partial=not finished or request_gap,
+        inference_partial=outcomes_partial or mismatch,
         usage=accounting.combine_usage(rows),
     )
     resolved = successes + len(failures) + interruptions
@@ -714,7 +712,7 @@ def _requests(starts, ends, responses, usage, request_gap, finished):
             generation_responses=matched,
             generation_partial=matched != len(starts),
         )
-    return result, request_gap or excluded_response
+    return result, request_gap
 
 
 class Tool(NamedTuple):

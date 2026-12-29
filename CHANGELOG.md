@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Keep the fixed structured completion rule in the native system prompt
+  through `--append-system-prompt`. Count full QA command invocations and
+  preserve attributable edit timing across gaps in token measurements.
 - Focus worker prompts on assigned changes and direct QA. Carry forward
   verified facts and regression obligations. Allow authorized effort
   reassessment when separate follow-ups materially change character.

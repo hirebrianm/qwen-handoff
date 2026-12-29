@@ -56,6 +56,8 @@ Item, total, milestone and label are reporting metadata. They do not change
 the worker's permissions or the time budget. Avoid sensitive text.
 Qwen Code chooses its approval mode for every task. The runner does
 not set tool grants, exclusions, approval mode or plan mode.
+It supplies a fixed completion rule via Qwen Code's `--append-system-prompt`.
+The brief, guidance and verification plan stay on stdin.
 Keep `--item` and `--unit` stable across corrections and recovery. For a
 separately launched follow-up supply a [replacement brief](../skill/SKILL.md#review-or-correct)
 as the positional assignment. `--kind` classifies the attempt and
@@ -273,7 +275,9 @@ oversized or inconsistent evidence leaves gaps. No retries or new gates.
   Use scheduler start plus tool duration for completion. An edit candidate
   needs successful `edit` or `write_file`, positive native diff statistics
   and a retained target change in this attempt's audits. Successful cleanup
-  and audit can establish a candidate even for interrupted work. Review
+  and audit can establish a candidate even for interrupted work. Missing
+  usage and auxiliary token exclusions do not invalidate an otherwise
+  attributable first request. Gaps in request identity or timing still do. Review
   assignment relevance, probes and earlier opaque operations before reporting it.
 - Accounting keeps native `developer_qa` separate from `reported_qa`.
   The latter sums explicit [worker counts](validation.md#running-an-approved-plan)
