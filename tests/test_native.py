@@ -151,6 +151,69 @@ class NativeTest(StreamFixture):
         self.assertNotIn("compactions", result)
         self.assertNotIn("retry_notices", result)
 
+    def test_failed_request_union_and_rate_ignore_replays_and_interruptions(self):
+        self.response()
+        for start, end, outcome in (
+            (103000, 106000, "error"),
+            (102000, 104000, "error"),
+            (103100, 103200, "error"),
+            (107000, 107500, "error"),
+            (107500, 107500, "error"),
+            (108000, 109000, "cancelled"),
+            (100000, 100500, "interrupted"),
+        ):
+            self.lifecycle(start, end, outcome, model="local", promptId=self.prompt)
+            self.events.extend(self.events[-2:])
+        self.write()
+        metrics = accounting.totals([dict(self.state, native=self.measure())])
+        self.assertEqual(metrics["inference_requests"], 8)
+        self.assertEqual(metrics["request_successes"], 1)
+        self.assertEqual(metrics["request_failures"], 5)
+        self.assertEqual(metrics["request_interruptions"], 2)
+        self.assertFalse(metrics["outcomes_partial"])
+        self.assertEqual(metrics["failure_pct"], 500 / 6)
+        self.assertEqual(
+            metrics["failure_time"], dict(failures=5, seconds=4.5, worker_s=10, pct=45, partial=False)
+        )
+
+    def test_unmatched_ends_missing_boundaries_and_conflicts_are_not_failures(self):
+        self.response()
+        self.events[1]["outcome"] = "error"  # Contradicts the successful API response.
+        for field in ("start", "startedAt", "endedAt", "outcome", "mismatch"):
+            self.lifecycle(102000, 102300, "error", model="local", promptId=self.prompt)
+            if field == "start":
+                self.events.pop(-2)
+            elif field == "mismatch":
+                self.events[-1]["startedAt"] += 1
+            else:
+                del self.events[-1][field]
+        self.lifecycle(104000, None, model="local", promptId=self.prompt)
+        self.write()
+        observed = self.measure(False)
+        self.assertNotIn("request_failures", observed)
+        self.assertNotIn("failed_ms", observed)
+        self.lifecycle(106000, 106100, "error", model="local", promptId=self.prompt)
+        self.lifecycle(106200, 106300, "success", model="local", promptId=self.prompt)
+        self.write()
+        metrics = accounting.totals([dict(self.state, native=self.measure(False))])
+        self.assertEqual(metrics["failure_pct"], 50)
+        self.assertTrue(metrics["outcomes_partial"])
+        self.assertEqual(
+            metrics["failure_time"], dict(failures=1, seconds=0.1, worker_s=10, pct=1, partial=True)
+        )
+        self.assertNotIn("peak_context", metrics)
+        self.events.append(dict(self.events[-1], outcome="error"))
+        self.write()
+        self.assertTrue(self.measure()["unavailable"])
+
+    def test_interruptions_alone_cannot_establish_a_failure_rate(self):
+        self.lifecycle(101000, 102000, "cancelled", model="local", promptId=self.prompt)
+        self.write()
+        totals = accounting.totals([dict(self.state, native=self.measure())])
+        self.assertEqual(totals["request_interruptions"], 1)
+        self.assertNotIn("failure_pct", totals)
+        self.assertEqual(totals["failure_time"]["seconds"], 0)
+
     def test_context_and_ttft_are_independent_of_throughput(self):
         self.response(ttft_ms=1001, generation_ms=None)
         self.response(input_token_count=900, total_token_count=3000, ttft_ms=200)
@@ -184,7 +247,8 @@ class NativeTest(StreamFixture):
         self.assertEqual(result["peak_context"], 50)
         self.assertEqual(result["ttft_ms"], 15)
         self.assertEqual((result["generation_tokens"], result["generation_ms"]), (20, 500))
-        self.assertEqual(result["auxiliary_ms"], 1000)
+        self.assertNotIn("auxiliary_ms", result)
+        self.assertEqual(result["request_successes"], 2)
         self.assertNotIn("compactions", result)
         self.response(timing_excluded=True)
         self.write()
@@ -234,9 +298,9 @@ class NativeTest(StreamFixture):
         self.assertIsNone(error)
         metrics = accounting.totals([batch.state])
         self.assertNotIn("DO-NOT-COPY", json.dumps(batch.state))
-        self.assertEqual(metrics["peak_context"], 100)
+        self.assertNotIn("peak_context", metrics)
         self.assertNotIn("peak_utilization", metrics)
-        self.assertTrue(metrics["context_partial"])
+        self.assertEqual(metrics["usage"]["output"], 100)
         self.assertEqual(metrics["retry_notices"], 1)
         self.assertEqual(metrics["fallback_notices"], 0)
         compact = metrics["compactions"]
@@ -245,22 +309,22 @@ class NativeTest(StreamFixture):
         self.assertNotIn("failed", compact)
         self.assertNotIn("duration", compact)
 
-    def test_fallback_and_conflicting_assistant_identity_exclude_stream_peak(self):
-        key = str(uuid.uuid4())
-        for fallback in (False, True):
-            evidence = native.Evidence(self.root)
-            for total in (40, 40 if fallback else 50):
-                message = dict(
-                    model="local",
-                    id=key,
-                    usage=dict(input_tokens=total - 10, output_tokens=10, total_tokens=total),
-                )
-                evidence.observe_main(
-                    dict(type="assistant", uuid=key, session_id=self.session, message=message), "local"
-                )
-            if fallback:
-                evidence.observe_main(dict(type="system", subtype="model_fallback"), "local")
-            self.assertNotIn("peak_context", evidence.measure(self.state, 0, True))
+    def test_compaction_gaps_do_not_affect_retry_coverage(self):
+        restart = dict(retry(), session_id=self.session)
+        notice = dict(retry(), session_id=self.session, subtype="chat_compressed")
+        data = dict(triggerReason="stalled_tool_calls", originalTokenCount=99, newTokenCount=45)
+        for msg in (
+            restart,
+            dict(notice, data=None),
+            dict(notice, data=data),
+            dict(notice, data=dict(data, newTokenCount=42)),
+            dict(notice, data=data),
+        ):
+            self.evidence.observe_notice(msg)
+        result = self.measure()
+        self.assertEqual(result["retry_notices"], 1)
+        self.assertFalse(result["notices_partial"])
+        self.assertNotIn("compactions", result)
 
     def test_retry_notices_do_not_infer_retries_from_fallback_or_malformed_data(self):
         restart = retry()
@@ -278,7 +342,7 @@ class NativeTest(StreamFixture):
                 data=dict(triggerReason="stalled_tool_calls", originalTokenCount=True, newTokenCount=5),
             ),
         ):
-            self.evidence.observe_main(dict(msg, session_id=self.session), "local")
+            self.evidence.observe_notice(dict(msg, session_id=self.session))
         result = {}
         self.evidence.stream_metrics(result, False)
         self.assertEqual(result["retry_notices"], 0)

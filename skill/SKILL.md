@@ -475,7 +475,7 @@ Show worker execution (Time), time to first successful repository edit
 (Edit), generated output (Tokens) and matched thought share (Think).
 Add a compact generation and effective TPS line where applicable.
 Keep observed context and compactions on one short line when possible.
-Include inference and tool requests, thought tokens, developer QA results and counts
+Include inference outcomes, tool requests, thought tokens, developer QA results and counts
 of corrections and recoveries. Mark “First pass” only when earned.
 Never wait for optional data or request extra allowance readings.
 
@@ -495,8 +495,8 @@ Verified the last-page fix and recovered the handoff. Release checks remain.
 | **Totals** | **08:00** | **2,200 / 31.8%** | |
 
 8.0 generation TPS · 4.6 effective TPS\
-Peak context 24,000 / 32,000 (75.0%)\
-24 inference requests · 30 tool requests · 700 thought tokens\
+Peak context 24,000 · 30 tool requests · 700 thought tokens\
+24 inference requests · 23 succeeded · 1 failed (4.2%) · 00:24 (5.0% of Qwen)\
 2 reported QA passes · 1 correction · 1 recovery
 
 ## Finish the session
@@ -582,13 +582,12 @@ pair. For multiple assignments always add a supplementary Measure/Result
 table. For one, compact lines suffice. Include outside-Qwen time whenever
 established, available generation and effective TPS, inference requests,
 tool requests, thoughts, developer QA, launches, correction time and share,
-corrections and recoveries. Explain common
-provenance and gaps once per session. Consolidate observed context,
-compactions, failures, interruptions, retry notices and first-content
-latency here. Give partial matched counts at each affected level.
+corrections and recoveries. Explain common provenance and gaps once per
+session. Consolidate context, compactions, request outcomes, retry notices
+and first-content latency here. Give partial matched counts at each affected level.
 
 In routine updates and reports omit unavailable optional metrics and
-empty lines or rows. Show peak tokens alone without a verified window.
+empty lines or rows. Show peak context in tokens.
 Silence about compaction never means zero. Preserve required cells,
 material gaps and partial coverage. For diagnostics include every
 requested measure. Use `Unavailable` with a short cause for missing
@@ -664,16 +663,16 @@ standards.
   client window from first to last visible chunk (`generation_ms`).
   Effective uses corresponding `qwen_s`. Give tokens
   and seconds for partial coverage. Count inference starts separately.
-- Use the maximum observed context, never cumulative input. Show
-  utilization with its own matched tokens/window when verified. Label
-  partial peaks. Retry notices cannot identify transport retries or
-  reconstruction. TTFT includes waiting and cannot measure prefill alone.
-- Count explicit automatic compaction outcomes only. Show matched
-  before → after, signed savings and percentage of summed before counts.
-  Mark native estimates. Report duration and share only with direct,
-  nonoverlapping timing inside matched worker time. Never add nested
-  usage or duration. Auxiliary responses, timeouts, thresholds, cache
-  changes and token drops prove no outcome. Silent clients leave gaps.
+- Show successes, failures and the failure percentage among these outcomes.
+  Report cancellations and interruptions separately. Give failed-request time
+  and its share of matched Qwen time, including the denominator for
+  partial coverage. Never add it to execution or infer wasted work.
+  Retry notices cannot identify transport retries or reconstruction.
+  TTFT includes waiting and cannot measure prefill alone.
+- Use peak context, never cumulative input. Count explicit recovery
+  compactions only. Show estimated before → after, signed savings and
+  percentage of summed before counts for matched pairs. Mark partial
+  coverage. Token drops and auxiliary requests prove no outcome.
 - Think is `100 × sum(matched_reasoning) / sum(matched_output)`. Never
   average rates or reconstruct counts from rounded shares. For fields
   listed in `partial`, mark subtotals and give the exact matched pair

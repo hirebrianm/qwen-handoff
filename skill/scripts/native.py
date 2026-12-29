@@ -163,36 +163,13 @@ class Evidence:
         self.changed: set[str] | None = None
         self.uncertain = False
         self.opaque = False
-        self.notices: dict[str, tuple | None] = {}
-        self.notice_gap = False
-        self.message_totals: dict[str, int | None] = {}
+        self.notices: dict[str, str | tuple | None] = {}
+        self.retry_gap = False
 
-    def observe_main(self, msg: dict, model: str) -> None:
-        """Only initialized main-session messages before the result. No watchdog changes."""
-        if msg.get("type") == "assistant":
-            message = msg.get("message")
-            key = msg.get("uuid")
-            if (
-                isinstance(message, dict)
-                and isinstance(key, str)
-                and UUID.fullmatch(key)
-                and message.get("id") == key
-                and len(self.message_totals) < MAX_EVENTS
-                and validation.same_origin(message, msg["session_id"], None)
-                and message.get("model") == model
-                and isinstance(usage := message.get("usage"), dict)
-            ):
-                peak = _context(
-                    usage.get("input_tokens"), usage.get("output_tokens"), usage.get("total_tokens")
-                )
-                if self.message_totals.setdefault(key, peak) != peak:
-                    self.message_totals[key] = None
-            return
+    def observe_notice(self, msg: dict) -> None:
+        """Deduplicate main-session system notices without retaining bodies."""
         kind = msg.get("subtype")
-        if msg.get("type") == "system" and kind == "model_fallback":
-            # Headless assistant records can retain the configured main model label.
-            self.notice_gap = True
-        if msg.get("type") != "system" or kind not in ("retry", "chat_compressed"):
+        if kind not in ("retry", "chat_compressed"):
             return
         key, data = msg.get("uuid"), msg.get("data")
         if (
@@ -202,51 +179,45 @@ class Evidence:
             or not validation.same_origin(data, msg["session_id"], None)
             or len(self.notices) >= MAX_EVENTS
         ):
-            self.notice_gap = True
+            self.retry_gap |= kind == "retry"
             return
-        value: tuple
-        if kind == "retry" and data.get("reason") in ("retry", "model_fallback"):
-            value = (data["reason"],)
-        elif kind == "chat_compressed" and data.get("triggerReason") in (
-            "repetitive_tool_calls",
-            "stalled_tool_calls",
-        ):
-            before, after = data.get("originalTokenCount"), data.get("newTokenCount")
-            # The native post-count is a local estimate, even on a confirmed recovery.
-            pair = (
-                (before, after)
-                if all(accounting.count(n) and 0 < n < 2**53 for n in (before, after))
-                else None
-            )
-            value = (data["triggerReason"], pair)
+        value: str | tuple
+        if kind == "retry":
+            reason = data.get("reason")
+            if reason not in ("retry", "model_fallback"):
+                self.retry_gap = True
+                return
+            value = reason
         else:
-            self.notice_gap = True
-            return
-        if self.notices.setdefault(key, value) != value:
+            trigger = data.get("triggerReason")
+            if trigger not in ("repetitive_tool_calls", "stalled_tool_calls"):
+                return
+            before, after = data.get("originalTokenCount"), data.get("newTokenCount")
+            if not all(accounting.count(n) and 0 < n < 2**53 for n in (before, after)):
+                before = after = None
+            value = (trigger, before, after)
+        previous = self.notices.setdefault(key, value)
+        if previous != value:
             self.notices[key] = None
-            self.notice_gap = True
+            self.retry_gap |= kind == "retry" or isinstance(previous, str)
 
     def stream_metrics(self, result: dict, finished: bool) -> None:
-        notices = [v for v in self.notices.values() if v]
-        retries = notices.count(("retry",))
-        fallbacks = notices.count(("model_fallback",))
-        if (finished and not self.notice_gap) or notices:
+        notices = self.notices.values()
+        restarts = [v for v in notices if isinstance(v, str)]
+        if restarts or (finished and not self.retry_gap):
             result.update(
-                retry_notices=retries,
-                fallback_notices=fallbacks,
-                notices_partial=self.notice_gap or not finished,
+                retry_notices=restarts.count("retry"),
+                fallback_notices=restarts.count("model_fallback"),
+                notices_partial=self.retry_gap or not finished,
             )
-        if not fallbacks and not self.notice_gap and result.get("unavailable"):
-            if peak := max((n for n in self.message_totals.values() if n), default=0):
-                result.update(peak_context=peak, context_partial=True)
-        successes = [v[1] for v in notices if len(v) == 2]
-        if successes:
-            pairs = [p for p in successes if p]
+        recoveries = [v for v in notices if isinstance(v, tuple)]
+        if recoveries:
+            pairs = [v for v in recoveries if v[1] is not None]
             result["compactions"] = dict(
-                successes=len(successes),
+                successes=len(recoveries),
                 pairs=len(pairs),
-                before=sum(p[0] for p in pairs),
-                after=sum(p[1] for p in pairs),
+                before=sum(v[1] for v in pairs),
+                after=sum(v[2] for v in pairs),
             )
 
     def retained(self, before: dict, after: dict) -> None:
@@ -337,16 +308,22 @@ class Evidence:
                 if event["model"] != model or event["promptId"] != prompt:
                     request_gap = True
                     continue
-                when = event["startedAt"]
+                when = event.get("startedAt")
+                if when is None:
+                    request_gap = True
+                    continue
                 if not accounting.count(when) or not start <= when <= end:
                     raise ValueError
                 if event["phase"] == "started":
                     _put(starts, key, when)
                 elif event["phase"] == "ended":
-                    done = event["endedAt"]
+                    done = event.get("endedAt")
+                    if done is None:
+                        request_gap = True
+                        continue
                     if not accounting.count(done) or not when <= done <= end:
                         raise ValueError
-                    _put(ends, key, (when, done, event["outcome"]))
+                    _put(ends, key, (when, done, event.get("outcome")))
                 else:
                     raise ValueError
             elif kind == "qwen-code.api_response":
@@ -418,43 +395,49 @@ def _requests(starts, ends, responses, usage, request_gap, finished):
     """Join each successful response once. Missing starts also invalidate the edit clock."""
     if not starts:
         return {"unavailable": True}, True
-    if any(starts.get(k) != v[0] for k, v in ends.items()):
-        raise ValueError
-    request_gap |= bool(responses.keys() - starts.keys())
-    outcomes_partial = (
-        not finished
-        or request_gap
-        or len(ends) != len(starts)
-        or any(end[2] not in ("success", "error", "cancelled", "interrupted") for end in ends.values())
-        or any(k in responses and end[2] != "success" for k, end in ends.items())
-    )
+    request_gap |= bool((responses.keys() | ends.keys()) - starts.keys())
+    excluded_response = False
+    successes = interruptions = 0
+    failures = []
     rows = []
     peaks = []
     waits = []
-    auxiliary = []
     candidates = tokens = milliseconds = matched = 0
     for key, when in starts.items():
-        if key not in ends or ends[key][2] != "success" or key not in responses:
+        if key not in ends:
+            continue
+        start, done, outcome = ends[key]
+        if start != when:
+            request_gap = True
+            continue
+        if outcome != "success":
+            # A successful API response contradicts a non-successful terminal event.
+            if key not in responses:
+                if outcome == "error":
+                    failures.append((when, done))
+                elif outcome in ("cancelled", "interrupted"):
+                    interruptions += 1
+            continue
+        successes += 1
+        if key not in responses:
             continue
         (counts, duration, output, excluded), peak, wait = responses[key]
         if excluded is not False:
-            if excluded is True:
-                auxiliary.append((when, ends[key][1]))
-            else:
-                request_gap = True
+            excluded_response = True
             continue
         rows.append(counts)
         if peak:
             peaks.append(peak)
-        if wait is not None and wait <= ends[key][1] - when:
+        if wait is not None and wait <= done - when:
             waits.append(wait)
         if accounting.count(output) and output < 2**53:
             candidates += output
-        if "output" in counts and accounting.count(duration) and 0 < duration <= ends[key][1] - when:
+        if "output" in counts and accounting.count(duration) and 0 < duration <= done - when:
             tokens += counts["output"]
             milliseconds += duration
             matched += 1
-    partial = request_gap or not finished or len(rows) != len(starts)
+    outcomes_partial = request_gap or not finished
+    partial = outcomes_partial or len(rows) != len(starts)
     if "output" in usage and "output" not in usage["partial"] and candidates != usage["output"]:
         partial = request_gap = True
         if candidates > usage["output"]:
@@ -465,24 +448,28 @@ def _requests(starts, ends, responses, usage, request_gap, finished):
         responses=len(rows),
         partial=partial,
         inference_partial=not finished or request_gap,
-        request_failures=sum(end[2] == "error" and k not in responses for k, end in ends.items()),
-        request_interruptions=sum(
-            end[2] in ("cancelled", "interrupted") and k not in responses for k, end in ends.items()
-        ),
-        outcomes_partial=outcomes_partial,
         usage=accounting.combine_usage(rows),
     )
+    resolved = successes + len(failures) + interruptions
+    if resolved:
+        # Union of failed intervals. Concurrent or nested waits occupy the same worker time.
+        elapsed = last = 0
+        for start, done in sorted(failures):
+            elapsed += max(0, done - max(start, last))
+            last = max(last, done)
+        result.update(
+            request_successes=successes,
+            request_failures=len(failures),
+            request_interruptions=interruptions,
+            failed_ms=elapsed,
+            outcomes_partial=outcomes_partial or resolved != len(starts),
+        )
     if peaks:
         result.update(peak_context=max(peaks), context_partial=partial or len(peaks) != len(rows))
     if waits:
         result.update(
             ttft_ms=sum(waits), ttft_responses=len(waits), ttft_partial=partial or len(waits) != len(rows)
         )
-    if auxiliary:
-        auxiliary.sort()
-        result["auxiliary_responses"] = len(auxiliary)
-        if all(a[1] <= b[0] for a, b in zip(auxiliary, auxiliary[1:], strict=False)):
-            result["auxiliary_ms"] = sum(b - a for a, b in auxiliary)
     if matched:
         result.update(
             generation_tokens=tokens,
@@ -490,7 +477,7 @@ def _requests(starts, ends, responses, usage, request_gap, finished):
             generation_responses=matched,
             generation_partial=matched != len(starts),
         )
-    return result, request_gap or bool(auxiliary)
+    return result, request_gap or excluded_response
 
 
 class Tool(NamedTuple):

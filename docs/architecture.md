@@ -196,8 +196,12 @@ the client. Keep [context observations](cli.md#context-evidence) separate
 from compaction outcomes. Counting explicit notices grants no authority
 to predict retries, extend deadlines or change the activity clock.
 
-Request lifecycle IDs bind generation windows to responses. The headless
-scheduler reports terminal tool calls with separate execution status and
+Request lifecycle IDs bind generation windows to responses and errors to
+their own intervals. Count overlapping failures once in worker time.
+A failed request can leave reusable context. Its duration alone cannot
+establish lost work.
+
+The headless scheduler reports terminal tool calls with separate execution status and
 timing. The log timestamp can follow a whole group of tools. A successful
 shell tool can still hide an inner failure. Keep those observations separate
 from project verification and acceptance. Never reconstruct command semantics

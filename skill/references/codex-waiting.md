@@ -252,10 +252,6 @@ and detailed requirements in qualifying item notes.
    decisions. Record `end` in Unix seconds at [final sign-off](../SKILL.md#finish-the-session)
    after applicable verification and repository reconciliation. A missing
    boundary stays unknown. Keep allowance and commit evidence session-local.
-   Only when approved evidence already establishes the effective window
-   for a launch, record its positive token capacity in that session's
-   optional `context_windows` map keyed by exact worker session UUID.
-   Never assume capacity from the model name or inspect settings to fill gaps.
 4. Use `accounting.report(work, record)` to reconcile before saving and
    reporting. Check the linked item, unit, timing and review evidence.
    Resolve contradictory or duplicate references. Between launches, under
@@ -281,13 +277,13 @@ add it to the corresponding pass or infer a duration from a live status.
 
 Read `generation_tps`, `effective_tps` and their respective `_coverage`
 fields, `inference_requests` and `inference_partial`, `usage` and
-`developer_qa` directly. Use `peak_context`, `peak_utilization`,
-`compactions`, `ttft`, `request_failures`, `request_interruptions`,
-`retry_notices` and `fallback_notices` with their partial flags.
-The 0.32.0 stream only confirms selected tool recovery compactions.
-Compaction failures and full compaction timing stay unavailable.
-If material, show `auxiliary` separately as partial nested request time
-over matched worker seconds. Never attribute it to a specific compaction.
+`developer_qa` directly. Use `request_successes`, `request_failures`,
+`request_interruptions` and `failure_pct` with `outcomes_partial`.
+`failure_time` gives timed failures, seconds, matched `worker_s`, pct
+and partial status. Flag any untimed failures.
+Check coverage independently for `peak_context`, `ttft`, `retry_notices`,
+`fallback_notices` and `compactions`. The 0.32.0 stream only confirms
+selected tool recovery compactions.
 Compare direct foreground Make QA outcomes with
 the approved plan and worker summary. Apply the [attempt evidence rules](../SKILL.md#optional-attempt-evidence)
 to edit candidates and gaps. No tool observation establishes final-file

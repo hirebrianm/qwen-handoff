@@ -271,28 +271,30 @@ returns attempt, item, session and cumulative observations. Missing fields
 remain unavailable. A partial count describes only the observed population.
 
 - `peak_context` is the maximum consistent input-inclusive total on a
-  matched primary response. Cache hits are already included. A matching
-  assistant message can supply a partial peak when telemetry is unavailable.
-  Never sum contexts or use cumulative result usage. `peak_utilization`
-  takes the largest matched peak/window ratio and retains both counts.
-  This can differ from the largest token count when capacity varies.
-  Neither headless output nor the 0.32.0 measurement file gives the
-  effective window. The native model catalog may supply a default and
-  cannot verify the served capacity. Handoff never reads settings or
-  transcripts to derive it. Show tokens alone unless approved evidence
-  independently establishes the window for that exact worker session.
-- `request_failures` counts matched lifecycle errors once, independent of
-  API error notices. Cancellations and interruptions count separately.
-  `retry_notices` and `fallback_notices` count distinct main-session restart
+  matched primary response. Cache hits are already included. Neither
+  headless output nor the 0.32.0 measurement file verifies served capacity.
+  Handoff does not infer a window from model defaults or cumulative usage.
+- `request_successes` and `request_failures` count distinct starts with
+  corresponding success and error ends. A success needs no usage data.
+  `failure_pct` divides errors by successes plus errors. Cancellations and
+  interruptions count separately in `request_interruptions`. Unmatched or
+  contradictory outcomes leave gaps. Never add API error notices.
+- `failure_time` uses the union of confirmed error intervals per worker.
+  Divide their summed seconds by the corresponding positive `worker_s`,
+  including covered workers with zero errors. Exclude snapshots and
+  missing or inconsistent worker timing. Its `failures` count gives the
+  timed subset. Withhold combined timing for overlapping workers or
+  when none of the known errors has reliable timing. An interrupted
+  attempt can still supply partial counts and time. These intervals
+  may include reusable work.
+- `retry_notices` and `fallback_notices` count distinct main-session restart
   messages by UUID. A retry can follow transport failure, continuation or
   context recovery. Hidden SDK retries and context reconstruction cannot
   be counted from this evidence.
 - `ttft` gives mean time from native dispatch to first visible content
   over matched responses, including possible queue and network delays.
-  It cannot isolate prompt processing. `auxiliary` gives nonoverlapping
-  successful request intervals flagged `timing_excluded` and their share
-  of matched worker time. This is partial nested activity. Never add it
-  to execution time or treat it as a completed compaction or its duration.
+  It cannot isolate prompt processing. Exclude `timing_excluded` responses
+  from primary context, latency and native generation throughput.
 - `compactions` counts explicit `system/chat_compressed` recoveries for
   stalled or repetitive tools. For valid pairs, sum before and after
   separately. Report their signed difference and its share of summed

@@ -723,8 +723,8 @@ class Batch:
                                     self.state["client_mode"] = mode
                             if main and result is None:
                                 self.usage.observe(msg)
-                                if self.evidence and kind in ("assistant", "system"):
-                                    self.evidence.observe_main(msg, self.state["model"])
+                                if self.evidence and kind == "system":
+                                    self.evidence.observe_notice(msg)
                             self.observe_tools(msg, main, child, result is not None)
                             if kind == "result":
                                 self.observe_denials(msg)

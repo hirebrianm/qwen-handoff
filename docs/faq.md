@@ -87,7 +87,8 @@ Confirmed the final page includes its last record.
 03:20 Qwen · First edit 00:45 · 1,200 tokens · 25.0% reasoning\
 8.0 generation TPS · 6.0 effective TPS\
 Peak context 24,000\
-12 inference requests · 14 tool requests · 300 thought tokens\
+12 inference requests · 12 succeeded · 0 failed (0.0%) · 00:00 (0.0% of Qwen)\
+14 tool requests · 300 thought tokens\
 1 confirmed QA pass · First pass · 0 corrections · 0 recoveries
 
 🟢 `STARTING   ` `11:58 PM` `#2 - 1 done` `high ` `fix/pagination`
@@ -110,9 +111,11 @@ handoff with the reviewed patch unchanged. The initial result omitted reasoning.
 | **Totals** | **06:40** | **2,000 / 60.0%†** | |
 
 10.0 generation TPS · 5.0 effective TPS · Partial generation 1,500 tokens / 150 s\
-Peak context ≥80,000 (≥80.0% of 100,000) · 1 confirmed compaction\
+Peak context ≥80,000 · 1 confirmed compaction\
 Estimated 80,000 → 20,000 · Saved 60,000 (75.0%)\
-20 inference requests · 25 tool requests · 900 thought tokens†\
+20 observed inference requests · 19 succeeded · 1 failed (5.0%)\
+Failed requests 00:30 / 06:40 Qwen (7.5%) · Partial\
+25 tool requests · 900 thought tokens†\
 1 confirmed QA pass · 0 corrections · 1 recovery · First pass\
 † Partial Think covers 900 thoughts / 1,500 matched tokens.
 Only the recovery supplied generation windows and a compaction notice.
@@ -141,10 +144,11 @@ reviewed implementation. † Item 2 has 900 thoughts / 1,500 matched tokens.
 | Outside Qwen | 02:00 |
 | Generation TPS | 9.0 · Partial 2,700 tokens / 300 s |
 | Effective TPS | 5.3 |
-| Inference requests | 32 |
-| Request outcomes | 1 error · 1 retry notice |
+| Inference requests | 32 observed · 1 retry notice |
+| Request outcomes | 31 succeeded · 1 failed (3.1%) |
+| Failed requests | 00:30 / 10:00 Qwen (5.0%) · Partial |
 | Mean time to first content | 1.2 s · 29 responses, partial |
-| Peak context | ≥80,000 / 100,000 (≥80.0%) |
+| Peak context | ≥80,000 |
 | Automatic compactions | 1 confirmed, partial |
 | Estimated reduction | 80,000 → 20,000 · 60,000 (75.0%) |
 | Launches | 3 |
@@ -154,8 +158,8 @@ reviewed implementation. † Item 2 has 900 thoughts / 1,500 matched tokens.
 | ‡ Partial Think | 1,200 thoughts / 2,700 matched tokens |
 | Developer QA | 2 confirmed passes |
 
-Native-reported thoughts may include estimates. Only item 2 has a verified
-window. Only selected recovery compactions produce notices. The supervisor
+Native-reported thoughts may include estimates. The interruption limits
+request coverage. Only selected recovery compactions produce notices. The supervisor
 verified both QA results against the plan.
 
 `fix/pagination` at `abc1234` · No outstanding work.
@@ -192,9 +196,8 @@ For example, the following details complete item 2's compaction report.
 independent, authorized confirmation beyond the ordinary 0.32.0 stream.
 Never substitute an inference error for a failed compaction.
 
-- Peak context 84,000 / 100,000 (84.0%) · 1 failed compaction ·
-  00:20 of 03:20 (10.0%) · Reduction N/A
-- Peak context 24,000 / 100,000 (24.0%) · 0 compactions
+- Peak context 84,000 · 1 failed compaction · Reduction N/A
+- Peak context 24,000 · 0 compactions
 
 **What changes on resume?** Only a new batch starts at `#0 - 0 done`.
 For example, a three-item batch might resume like this.

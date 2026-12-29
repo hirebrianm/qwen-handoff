@@ -115,6 +115,9 @@ class ReportingExamplesTest(unittest.TestCase):
         ordinary = routine.split("✅", 1)[1].split("🟢", 1)[0]
         self.assertIn("Peak context 24,000\\", ordinary)
         self.assertNotIn("compaction", ordinary.lower())
+        self.assertIn("12 succeeded · 0 failed (0.0%)", ordinary)
+        self.assertIn("19 succeeded · 1 failed (5.0%)", routine)
+        self.assertIn("00:30 / 06:40 Qwen (7.5%) · Partial", routine)
         self.assertIn("500 / Unavailable", routine)
         self.assertIn("900 thoughts / 1,500 matched tokens", routine)
         self.assertIn("Partial generation 1,500 tokens / 150 s", routine)
@@ -124,6 +127,8 @@ class ReportingExamplesTest(unittest.TestCase):
         for metric in ("Peak context", "Automatic compactions", "Estimated reduction"):
             self.assertIn("| " + metric + " |", table)
         self.assertNotIn("Unavailable", table)
+        self.assertIn("31 succeeded · 1 failed (3.1%)", table)
+        self.assertIn("00:30 / 10:00 Qwen (5.0%) · Partial", table)
         self.assertIn("| Failed compactions | Unavailable", diagnostics)
         self.assertIn("| Compaction time and share | Unavailable", diagnostics)
         self.assertIn("Partial 2,700 tokens / 300 s", table)
@@ -431,10 +436,10 @@ class AccountingTest(unittest.TestCase):
         self.assertNotIn("think_pct", mixed["usage"])
         self.assertNotIn("developer_qa", mixed)
 
-    def test_verified_worker_windows_weighted_compactions_and_nested_time(self):
+    def test_weighted_request_failures_latency_and_compactions(self):
         self.record["items"] = ["one", "two"]
         session = self.record["sessions"][0]
-        session.update(end=60, context_windows={"a": 1000, "b": 2000, "other": 5000})
+        session.update(end=60)
         for name, start, peak, before, after, ms, samples, duration in (
             ("a", 12, 900, 800, 200, 2000, 1, 10),
             ("b", 25, 1200, 1200, 600, 3000, 3, 30),
@@ -449,7 +454,9 @@ class AccountingTest(unittest.TestCase):
                     peak_context=peak,
                     ttft_ms=ms,
                     ttft_responses=samples,
-                    auxiliary_ms=ms,
+                    inference_requests=samples + 1,
+                    request_successes=samples,
+                    failed_ms=ms,
                     compactions=dict(successes=1, pairs=1, before=before, after=after),
                     request_failures=1,
                     request_interruptions=0,
@@ -458,25 +465,86 @@ class AccountingTest(unittest.TestCase):
                 ),
             )
         report = self.report()
-        self.assertEqual(report["attempts"]["batch-b"]["1-1"]["peak_utilization"]["pct"], 60)
+        self.assertEqual(report["attempts"]["batch-b"]["1-1"]["failure_pct"], 25)
         for row in (report["items"][1], report["session"], report["batch"]):
             self.assertEqual(row["peak_context"], 1200)
-            self.assertEqual(row["peak_utilization"], dict(tokens=900, window=1000, pct=90, partial=False))
+            self.assertNotIn("peak_utilization", row)
+            self.assertEqual(row["failure_pct"], 200 / 6)
             self.assertEqual(row["ttft"]["mean_ms"], 1250)
             self.assertEqual(row["compactions"]["reduction_pct"], 60)
             self.assertEqual(row["compactions"]["reduction"], 1200)
-            self.assertEqual(row["auxiliary"], dict(seconds=5, worker_s=40, pct=12.5, partial=True))
+            self.assertEqual(
+                row["failure_time"], dict(failures=2, seconds=5, worker_s=40, pct=12.5, partial=False)
+            )
             self.assertEqual(row["qwen_s"], 40)
             self.assertEqual((row["request_failures"], row["retry_notices"]), (2, 4))
         self.assertEqual(report["session"]["outside_s"], 10)
         self.write("c", 2, 56, session="c", native=dict(peak_context=1600, auxiliary_ms=5000))
         partial = self.report()["session"]
         self.assertEqual(partial["peak_context"], 1600)
-        self.assertTrue(partial["peak_utilization"]["partial"])
+        self.assertNotIn("auxiliary", partial)
         self.assertTrue(partial["notices_partial"] and partial["outcomes_partial"])
-        self.assertEqual(partial["auxiliary"]["seconds"], 5)
-        session["context_windows"] = {"a": False, "b": 1000, "unrelated": 2000}
-        self.assertNotIn("peak_utilization", self.report()["session"])
+        self.assertEqual(
+            partial["failure_time"], dict(failures=2, seconds=5, worker_s=40, pct=12.5, partial=True)
+        )
+
+    def test_failure_time_needs_consistent_worker_boundaries_and_matched_coverage(self):
+        native = dict(
+            inference_requests=4,
+            request_successes=3,
+            request_failures=1,
+            request_interruptions=0,
+            failed_ms=800,
+        )
+        one = dict(qwen_started=10, qwen_s=1, native=native)
+        clean = dict(
+            qwen_started=11,
+            qwen_s=3,
+            native=dict(native, request_failures=0, request_successes=4, failed_ms=0),
+        )
+        self.assertEqual(accounting.totals([clean])["failure_pct"], 0)
+        self.assertEqual(accounting.totals([clean])["failure_time"]["pct"], 0)
+        both = accounting.totals([one, clean])
+        self.assertEqual(
+            both["failure_time"], dict(failures=1, seconds=0.8, worker_s=4, pct=20, partial=False)
+        )
+        self.assertEqual(both["failure_pct"], 12.5)
+        overlap = accounting.totals([one, dict(clean, qwen_started=10.9)])
+        self.assertNotIn("failure_time", overlap)
+        self.assertEqual(overlap["failure_pct"], 12.5)
+        for bad in (
+            dict(qwen_started=None),
+            dict(qwen_s=None),
+            dict(qwen_s=float("nan")),
+            dict(qwen_s=0),
+            dict(qwen_s=0.5),
+            dict(snapshot=True),
+            dict(native=dict(native, failed_ms=-1)),
+            dict(native=dict(native, failed_ms=True)),
+            dict(native=dict(native, failed_ms=None)),
+        ):
+            partial = accounting.totals([dict(one, **bad), clean])
+            self.assertNotIn("failure_time", partial)
+            self.assertEqual(partial["failure_pct"], 12.5)
+        self.assertNotIn(
+            "failure_pct", accounting.totals([dict(one, native=dict(native, inference_requests=2))])
+        )
+        mixed = accounting.totals([one, dict(one, qwen_started=11, native=dict(native, failed_ms=None))])
+        self.assertEqual(mixed["request_failures"], 2)
+        self.assertEqual(
+            mixed["failure_time"], dict(failures=1, seconds=0.8, worker_s=1, pct=80, partial=True)
+        )
+        self.assertEqual(
+            accounting.totals([dict(one, native=dict(native, failed_ms=0))])["failure_time"]["pct"], 0
+        )
+        legacy = dict(qwen_started=20, qwen_s=4, native=dict(inference_requests=10))
+        self.assertNotIn("failure_time", accounting.totals([legacy]))
+        partial = accounting.totals([one, legacy])
+        self.assertEqual(
+            partial["failure_time"], dict(failures=1, seconds=0.8, worker_s=1, pct=80, partial=True)
+        )
+        self.assertTrue(partial["outcomes_partial"])
+        self.assertEqual(partial["failure_pct"], 25)
 
     def test_native_pair_aliases_conflicts_and_replayed_attempt(self):
         raw = dict(output_tokens=12, input_tokens=10, total_tokens=22, thoughtsTokenCount=7)
@@ -485,6 +553,10 @@ class AccountingTest(unittest.TestCase):
         self.assertNotIn("matched_output", accounting._counts(dict(raw, total_tokens=1000)))
         observed = dict(
             inference_requests=3,
+            request_successes=2,
+            request_failures=1,
+            request_interruptions=0,
+            failed_ms=550,
             usage=dict(output=12, reasoning=7, matched_output=12, matched_reasoning=7, partial=[]),
             qa=dict(executed=1, passed=1, failed=0, interrupted=0, ambiguous=0),
         )
@@ -499,3 +571,5 @@ class AccountingTest(unittest.TestCase):
         )
         self.assertTrue(totals["partial_activity"])
         self.assertEqual(totals["usage"]["reasoning"], 4)
+        self.assertEqual(totals["request_failures"], 1)
+        self.assertEqual(totals["failure_time"]["seconds"], 0.55)
