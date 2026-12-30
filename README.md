@@ -3,6 +3,13 @@
 ![Qwen Handoff — Codex delegates. Qwen codes. Codex reviews.](docs/assets/qwen-handoff-social.png)
 
 Qwen Handoff is a Codex skill for delegating coding work to Qwen Code.
+Even when QA passes, independent review can catch a missed requirement.
+
+![Codex delegates an assignment to Qwen, spots a defect after QA passes,
+requests a correction and independently accepts the result.](docs/assets/qwen-handoff-in-action.png)
+
+*Styled reconstruction using recorded GoBigO measurements. Unconfirmed edit times are omitted.*
+
 Discuss the design with Codex, let Qwen implement a change and run your
 project's checks, then have Codex review the diff and decide whether to
 accept it. You can keep your existing local model or use a compatible
