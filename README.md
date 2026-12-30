@@ -6,10 +6,15 @@
 
 Plan a change, follow its progress and review the result in one Codex
 conversation. Qwen Handoff is a lightweight, open-source Codex skill
-that delegates implementation and testing to Qwen Code. Use your existing
-local model or a [compatible hosted provider](docs/providers.md).
+that delegates implementation and testing to Qwen Code.
 
-[Install with Codex](#install-with-codex) · [Manual installation](docs/installation.md)
+**Qwen Code is the required client.** You can use models outside the
+Qwen family with your [existing local or hosted provider](docs/providers.md).
+Check that the combination supports streaming, native tool calls and
+[structured completion](docs/qwen-code.md#choose-a-suitable-model-and-provider).
+
+[Install with Codex](#install-with-codex) · [Manual installation](docs/installation.md) ·
+[Try a disposable example](docs/prompts.md#disposable-compatibility-trial)
 
 ## Why Qwen Handoff?
 
@@ -31,9 +36,10 @@ local model or a [compatible hosted provider](docs/providers.md).
 
 ### One overnight session
 
-On GoBigO, Codex supervised 37 Qwen Code runs on a local model, including
-20 corrections. It independently accepted 17 assignments. The session
-completed six milestones (M24–M29) and produced 17 local commits.
+On [GoBigO](https://github.com/hirebrianm/gobigo), Codex supervised 37 Qwen Code
+runs on a local model, including 20 corrections. It independently accepted
+17 assignments. The session completed six milestones (M24–M29) and
+produced 17 local commits.
 
 | Measure | Result |
 | --- | --- |
@@ -49,10 +55,8 @@ These figures describe one session and don't establish cost savings.
 ## Install with Codex
 
 You'll need Codex with skill support, Git, a local filesystem with directory
-locking and Python 3.10+ on Linux or 3.13+ on macOS. Before delegating,
-have a [configured Qwen Code client](docs/qwen-code.md), a model with
-tool support and a Git project with an initial commit. The supervisor
-uses the Python standard library.
+locking and Python 3.10+ on Linux or 3.13+ on macOS. The supervisor uses
+the Python standard library. Handoff needs no additional inference service.
 
 Copy this into Codex. It targets published stable releases only.
 
@@ -98,24 +102,30 @@ and the smallest useful next step.
 ```
 
 See a [sample report](docs/diagnostics.md#readiness-before-choosing-a-project).
-To try the client without touching a real project, separately authorize
-the [disposable greeting trial](docs/prompts.md#disposable-compatibility-trial).
-It uses two files from the verified source and Python's standard library.
-No additional Python packages or build tools are needed.
+To try delegation without granting access to an existing project,
+[configure Qwen Code](docs/qwen-code.md) and explicitly authorize inference
+for the [two-file trial](docs/tutorial.md#short-compatibility-trial).
+Qwen changes a test to make it fail, then fixes the implementation.
+Codex independently verifies both results. Native permissions and hooks
+still apply in the disposable checkout.
 
 ## Delegate your first change
 
-[Assess the intended checkout](docs/prompts.md#assess-an-existing-project)
-and review the proposed scope, model, provider, access and checks.
-Then [authorize one small assignment](docs/prompts.md#first-implementation).
-This is where you can confirm actual project permissions.
+[Assess a Git checkout](docs/prompts.md#assess-an-existing-project) with
+an initial commit. Agree on scope, model, provider, access and checks, then
+[authorize inference and one change](docs/prompts.md#first-implementation).
 
-Qwen handles formatting, lint and in-scope fixes, then runs full QA
-directly after final edits on each development attempt. Put checks in the assignment
-or edit [private verification instructions](docs/configuration.md#validation-compatibility)
-without reinstalling. See [Python, Go and non-Make examples](examples/README.md).
-A worker report is a claim. Codex checks the evidence before acceptance
-and can run one approved final QA and build for the whole session.
+> Use $qwen-handoff to reject duplicate usernames during signup. Add a
+> regression test and run the agreed checks.
+
+Keep your [existing QA workflow](examples/README.md) in any language,
+with or without Make. Specify checks in the assignment or use
+[private project profiles](docs/configuration.md) to select a different
+approved model and verification plan for each checkout.
+
+Qwen handles formatting, lint and in-scope fixes, then runs full QA directly
+after the final edit of each attempt. Codex reviews the diff and evidence
+before acceptance and can run one approved final QA and build per session.
 
 <!-- pyml disable-next-line MD033 -->
 <p align="center">
@@ -128,34 +138,38 @@ and can run one approved final QA and build for the whole session.
 
 ### Adaptive reasoning
 
-For private development, you choose the model and approve an ordered
-set of effort levels. Codex selects the lowest level likely to succeed
-given the complexity, uncertainty and available evidence.
+Ordinary delegation uses Qwen Code's defaults. To [enable effort selection](docs/configuration.md#optional-reasoning-effort)
+for private development, configure Qwen Code in a trusted checkout.
+In the private project profile, name the model and list its approved levels
+from lowest to highest. Depending on model and provider support, you might
+approve `low, medium, high` for one model and `low, high, xhigh` for another.
 
-For example, Codex might request `high` to fix a race between two writers.
-If review finds only a misquoted error message in the docs,
-it can request `low` for that correction. Codex can reassess a separate
-correction or recovery when the work changes. QA and review still apply.
-
-This can save inference time on a local model if it honors the request.
-Progress updates and performance reports show the **requested** effort.
-The client or provider can override or ignore it.
-[Optional setup](docs/configuration.md#optional-reasoning-effort)
-requires a private project profile and compatible Qwen Code settings
-in a trusted checkout. Skip it to keep native defaults.
+Codex chooses the lowest approved level likely to succeed given the
+evidence. It might request `high` to fix a race between writers, then
+`low` to correct a misquoted error message in the docs. It can reassess
+a separate correction or recovery when the work changes. Lower effort
+can save inference time if the model honors it. Updates and reports show
+**requested** effort. The client or provider can override or ignore it.
 
 ## Continue an agreed plan
 
-> Use $qwen-handoff to continue development until 8 AM tomorrow.
+Once you've authorized the work, tell Codex where to stop.
 
-With an agreed scope and time zone, this sets a scheduling target. Codex
-reports early if the agreed work finishes or cannot proceed. At the
-target it stops dispatching and lets productive work reach a validated
-checkpoint within existing limits. Say **hard stop by 8 AM** to interrupt
-incomplete work too. Each batch defaults to four hours including corrections
-and checks. An explicit `--limit SECONDS` replaces that budget and overrides
-the client's time setting. Preserve any stricter limit.
-See [prompts for time limits, STOP and resume](docs/prompts.md).
+- **Milestone.** “Use $qwen-handoff to work through the approved backlog
+  in order. Stop after the current milestone passes review.”
+- **Overnight.** “Continue the approved plan until 8 AM tomorrow, Chicago time.”
+- **Resume.** “Resume the interrupted assignment on the same checkout and
+  branch. Verify the checkpoint and retained edits first.”
+
+At the [8 AM scheduling target](docs/prompts.md#overnight-scheduling-target),
+Codex stops launching new batches. Active work can finish QA and review
+within existing limits. Say **hard stop by 8 AM** to interrupt unfinished
+work. Codex stops early if the work is complete or blocked.
+[Resuming](docs/prompts.md#stop-and-resume) requires fresh authorization.
+
+Each batch defaults to four hours including corrections and checks.
+An explicit `--limit SECONDS` replaces that budget and overrides the
+client's time setting. Preserve stricter limits.
 
 Codex briefs you before dispatch and relays blockers and refusals immediately.
 Updates show `#3/5` when the total is known or `#3` when it's open.
@@ -170,7 +184,13 @@ Audio is off unless configured privately.
 
 ## What stays under your control
 
-Qwen Code chooses permissions, native tools, hooks, approvals and retries.
+You choose the provider, model, scope and checks. Even when Qwen Code
+uses a local model, Codex and client telemetry can still use the network.
+A [hosted provider](docs/faq.md#choosing-a-workflow) can receive prompts,
+source code and tool results. Handoff keeps private assignment records
+and check logs outside the checkout.
+
+Qwen Code controls native tools, permissions, hooks, approvals and retries.
 Handoff uses the native `--append-system-prompt` option for a fixed
 completion rule that survives conversational compaction.
 An investigation requests findings and can still write. Review the baseline
