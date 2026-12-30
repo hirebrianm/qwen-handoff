@@ -47,8 +47,8 @@ Never duplicate them or use QWEN_WORK_DIR for scratch or logs. Use only approved
 A .qwen directory grants no permission to create artifacts.
 On permission refusal stop immediately without retry or bypass. Report blocked, starting the
 summary with "Permission blocked: TOOL" naming the tool and impact.
-Report ready for review or blocked. Briefly give limits, warnings, key changes or findings,
-open work and required evidence locations. Omit routine detail, diff narration, secrets and commands.
+Set status to ready or blocked. Give material findings, changes, limits, warnings, open work and
+required evidence locations. Omit readiness text, routine narration, secrets and commands.
 """
 EDITS = """For verification alone, do not edit. Apply these rules only to assigned edits.
 - Make the simplest complete change. Reuse patterns and fixtures. Preserve checks.
@@ -61,8 +61,8 @@ Run each developer command directly and alone in the foreground from the checkou
 No added wrappers, pipes, filters or chaining. Wait for completion and inspect the outcome.
 Fix as authorized while making progress within time, then rerun full QA. Flag unrelated failures.
 Preserve work and report blocked for skipped, unavailable, cancelled or unresolved required checks.
-Lead with actual full QA command invocation counts this attempt if known (permission prefix first).
-Example for one run passing many tests: "{accounting.QA_COUNTS.format(1, 0, 0)}."
+Start the summary with "{accounting.QA_COUNTS.format("N", "N", "N")}." Use actual full-command
+invocation counts this attempt. If unknown, explain the gap instead. Permission prefix takes priority.
 """
 
 

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Show qualified edit candidates, reconcile effort notices with launches
+  and require leading QA invocation counts when known.
 - Distinguish earlier or overlapping writes from later operations during
   first-edit review. Reconcile partial STOP telemetry after worker cleanup
   within the existing audit budget.

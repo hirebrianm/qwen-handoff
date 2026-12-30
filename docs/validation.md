@@ -23,10 +23,11 @@ requires duplicating worker commands in supervisor checks.
    separate turn. When known, begin the summary with
    `QA: N passed, N failed, N interrupted.` Count each invocation of the
    configured full QA command this attempt once. A single successful
-   `make qa` covering 18 packages is one pass. Give limitations next,
-   then material changes, findings, outstanding work and required evidence
-   locations. A permission refusal takes priority. Stop immediately and
-   use the required refusal prefix.
+   `make qa` covering 18 packages is one pass. If counts are unknown,
+   explain the gap. Skip readiness preambles and routine narration.
+   Give material changes, findings, limitations, outstanding work and
+   required evidence locations. On permission refusal stop immediately
+   and put the required refusal prefix first.
    Only an intact leading count line in a sanitized Qwen summary supplies
    automatic claims. A space and opening parenthesis after “interrupted”
    also delimit the counts. Other summaries remain reviewable, subject to

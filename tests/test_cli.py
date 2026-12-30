@@ -1457,7 +1457,7 @@ class RunnerTest(unittest.TestCase):
                         "foreground",
                         "checkout root",
                         "make qa",
-                        "QA: 1 passed, 0 failed, 0 interrupted.",
+                        "QA: N passed, N failed, N interrupted.",
                         "invocation",
                     ):
                         self.assertEqual(prompt.count(section), int(not flags))

@@ -122,12 +122,12 @@ needed, never truncate.
   use the current milestone's position and total when established. Keep
   that position on follow-up. Never mix a batch number with a milestone
   denominator. Keep acceptance counts in the session report.
-- Show the bare requested effort padded to the longest approved identifier
-  (five characters here). Use `--reasoning-effort` at launch, then
-  `requested_reasoning_effort` or `requested effort` in `progress_line`.
-  Show `Default` for no request on a worker attempt. Omit for host-only
-  work. Effective effort stays unconfirmed without separate proof.
-  Never infer it from model, duration or observed reasoning.
+- Finalize [requested effort](#choose-reasoning-effort) before announcing
+  each dispatch. Use that selection for both header and launch. Check the
+  notice against `requested_reasoning_effort` or `requested effort` in
+  `progress_line` and promptly correct any mismatch. Pad to the longest approved
+  identifier (five characters here). Show `Default` for no request and
+  omit effort for host-only work. Effective effort needs separate proof.
 - End with the full verified branch or detached identity, unpadded. Allow wrapping.
 
 Follow the operator's notification preferences. Audio is off by default.
@@ -473,7 +473,7 @@ For unresolved items use ⛔ `BLOCKED`, ❌ `FAILED`, ⚠️ `INTERRUPTED` or �
 as applicable and explain what remains.
 
 Include available [metrics](#session-performance) at every item outcome.
-Show worker execution (Time), time to first successful repository edit
+Show worker execution (Time), [first edit or candidate](#optional-attempt-evidence)
 (Edit), generated output (Tokens) and matched thought share (Think).
 Add a compact generation and effective TPS line where applicable.
 Include inference outcomes, tool requests, thought tokens, developer QA and
@@ -493,10 +493,12 @@ Verified the last-page fix and recovered the handoff. Release checks remain.
 
 | Attempt | Time / Edit | Tokens / Think | Result |
 | --- | --: | --: | --- |
-| Initial | 04:00 / 00:45 | 1,200 / 25.0% | Revise |
+| Initial | 04:00 / 00:45† | 1,200 / 25.0% | Revise |
 | Correction | 03:20 / 00:30 | 800 / 50.0% | No handoff |
 | Recovery | 00:40 / None | 200 / 0.0% | Accepted |
 | **Totals** | **08:00** | **2,200 / 31.8%** | |
+
+† Recorded edit candidate. Earlier shell activity leaves ordering unconfirmed.
 
 8.0 generation TPS · 4.6 effective TPS\
 Peak context 24,000 · 30 tool requests · 700 thought tokens\
@@ -689,15 +691,17 @@ standards.
   output means `N/A`. Confirmed zero reasoning on positive output is 0.0%.
   Note missing native detail, unconfirmed inclusion, stream interruption
   or legacy extraction gaps as applicable.
-- First edit runs from the first recorded inference request to completion
-  of the first confirmed successful change to assigned repository content.
-  During independent review match `edit.target` and its retained effect
-  to assigned work. If `edit.order_clear` is true and relevance confirmed,
-  report `candidate_s`. Otherwise require existing proof resolving earlier
-  or overlapping actions, or leave timing unavailable. Exclude failures,
-  no-ops, probes, scratch files, supervisor artifacts and unrelated work.
-  File times or a final diff alone cannot establish timing. Use `None`
-  only for confirmed `none`.
+- Edit runs from the first recorded inference request to completion of
+  a successful assigned change. Independently verify `edit.target` and
+  its retained effect against scope before using `edit.candidate_s`.
+  Exclude failures, no-ops, probes, scratch, supervisor and unrelated files.
+  File times or a final diff alone cannot establish timing.
+  Show `01:22` for a confirmed first edit (`edit.order_clear` true or
+  independent proof of ordering), `01:22†` for a candidate with uncertain
+  ordering. Preserve both in compact updates, tables and session edit
+  breakdowns. Explain † once below each affected block and exclude marked
+  times from confirmed statistics. Use `Unavailable` without a reliable
+  candidate, `None` for confirmed `none` and `N/A` when inapplicable.
 - Mark known subsets `Partial` with their limits, including truncated
   streams. Never present a later edit as first across a gap or mix
   populations in a ratio.

@@ -286,7 +286,7 @@ or inconsistent evidence leaves gaps. No polling, retries or new gates.
   `edit.order_clear` distinguishes strictly later shell or unresolved actions
   from possible writes through candidate completion. Ties across targets
   require review. An absent flag supplies no ordering proof. Independently
-  verify scope and effect before reporting first edit.
+  verify scope and effect. [Mark unresolved candidates with †](../skill/SKILL.md#optional-attempt-evidence).
 - Accounting keeps native `developer_qa` separate from `reported_qa`.
   The latter sums explicit [worker counts](validation.md#running-an-approved-plan)
   once per linked attempt and gives reporting attempts and partial status.

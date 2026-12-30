@@ -97,6 +97,8 @@ class ReportingExamplesTest(unittest.TestCase):
             with self.subTest(path=path):
                 text = (root / path).read_text(encoding="utf-8")
                 updates, _ = re.split(r"\bElapsed\b.*?\bQwen\b", text, maxsplit=1)
+                self.assertRegex(updates, r"(?:Edit | / )\d\d:\d\d†")
+                self.assertEqual(updates.count("\n† "), 1)
                 headers = re.findall(r"`([A-Z]+\xa0*)` `\d\d:\d\d [AP]M` `#(\d+)/(\d+)`", updates)
                 self.assertEqual(headers[0][1:], ("0", str(minimum)))
                 for state, item, total in headers:
@@ -126,6 +128,8 @@ class ReportingExamplesTest(unittest.TestCase):
         self.assertIn("900 thoughts / 1,500 matched tokens", routine)
         self.assertIn("Partial generation 1,500 tokens / 150 s", routine)
         table = routine.split("| Measure | Result |", 1)[1]
+        self.assertRegex(table, r"\d\d:\d\d†")
+        self.assertEqual(table.count("\n† "), 1)
         for metric in ("Generation TPS", "Effective TPS", "Inference requests", "Outside Qwen"):
             self.assertIn("| " + metric + " |", table)
         for metric in ("Peak context", "Automatic compactions", "Estimated reduction"):
@@ -304,12 +308,13 @@ class AccountingTest(unittest.TestCase):
         self.record["items"].append("behavior")
         ready = dict(summary_source="qwen", worker_status="ready")
         direct = dict(executed=2, passed=1, failed=1, interrupted=0, ambiguous=0)
+        candidate = dict(candidate_s=0.82, target="README.md", order_clear=False)
         self.write(
             "a",
             1,
             11,
             requested_reasoning_effort="high",
-            native=dict(qa=direct),
+            native=dict(qa=direct, edit=candidate),
             **ready,
             summary="QA: 1 passed, 1 failed, 0 interrupted. Fixed on rerun.",
         )
@@ -328,6 +333,7 @@ class AccountingTest(unittest.TestCase):
         attempts = report["attempts"]
         first = attempts["batch-a"]["1-1"]
         self.assertEqual(first["effort"], "high")
+        self.assertEqual(first["edit"], candidate)
         self.assertEqual(
             first["reported_qa"], dict(passed=1, failed=1, interrupted=0, attempts=1, partial=False)
         )
@@ -336,6 +342,7 @@ class AccountingTest(unittest.TestCase):
         self.assertNotIn("reported_qa", attempts["batch-c"]["1-1"])
         for totals in (report["items"][1], report["session"], report["batch"]):
             self.assertEqual(totals["effort"], "Mixed")
+            self.assertNotIn("edit", totals)
             self.assertEqual(totals["developer_qa"], dict(direct, ambiguous=1, partial=True))
             self.assertEqual(
                 totals["reported_qa"], dict(passed=2, failed=1, interrupted=0, attempts=2, partial=True)
@@ -359,6 +366,7 @@ class AccountingTest(unittest.TestCase):
             dict(worker_status=None),
             dict(investigate=True),
             dict(summary="Example " + row["summary"]),
+            dict(summary="QA: N passed, N failed, N interrupted."),
             dict(summary="QA: -1 passed, 0 failed, 1 interrupted."),
             dict(summary="QA: 1 passed, [truncated]"),
             dict(summary=None),

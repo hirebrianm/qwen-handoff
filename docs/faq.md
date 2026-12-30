@@ -84,12 +84,14 @@ Fix pagination on the final page.
 
 Confirmed the final page includes its last record.
 
-03:20 Qwen · First edit 00:45 · 1,200 tokens · 25.0% reasoning\
+03:20 Qwen · Edit 00:45† · 1,200 tokens · 25.0% reasoning\
 8.0 generation TPS · 6.0 effective TPS\
 Peak context 24,000\
 12 inference requests · 12 succeeded · 0 failed (0.0%) · 00:00 (0.0% of Qwen)\
 14 tool requests · 300 thought tokens\
 1 confirmed QA pass · First pass · 0 corrections · 0 recoveries
+
+† Recorded edit candidate. Earlier shell activity leaves ordering unconfirmed.
 
 🟢 `STARTING   ` `11:58 PM` `#2/2` `high ` `fix/pagination`
 
@@ -109,7 +111,7 @@ low for verification alone. The initial result omitted reasoning.
 | --- | --: | --: | --- |
 | Initial | 02:00 / 00:33 | 500 / Unavailable | Interrupted |
 | Recovery | 04:40 / None | 1,500 / 60.0% | Accepted |
-| **Totals** | **06:40** | **2,000 / 60.0%†** | |
+| **Totals** | **06:40** | **2,000 / 60.0%‡** | |
 
 10.0 generation TPS · 5.0 effective TPS · Partial generation 1,500 tokens / 150 s\
 Peak context ≥80,000 · 1 automatic compaction\
@@ -117,9 +119,9 @@ Estimated 80,000 → 20,000 · Saved 60,000 (75.0%)\
 20 observed inference requests · 19 succeeded · 1 failed (5.0%)\
 17 measured · 2 successes missing usage · 00:24 combined\
 Failed requests 00:30 / 06:40 Qwen (7.5%) · Partial\
-25 tool requests · 900 thought tokens†\
+25 tool requests · 900 thought tokens‡\
 1 confirmed QA pass · 0 corrections · 1 recovery · First pass\
-† Partial Think covers 900 thoughts / 1,500 matched tokens.
+‡ Partial Think covers 900 thoughts / 1,500 matched tokens.
 Only the recovery supplied generation windows and a compaction checkpoint.
 
 After the combined commit and final checkout review, Codex sends the
@@ -134,12 +136,12 @@ March 3, 2026, 11:54 PM – March 4, 2026, 12:06 AM UTC
 
 Verified both fixes against the regression cases. Recovery preserved the
 reviewed implementation. Item 2 requested high initially and low for
-verification. † Item 2 has 900 thoughts / 1,500 matched tokens.
+verification.
 
 | Item | Effort | Time | Tokens / Think | Result |
 | --- | --- | --: | --: | --- |
 | #1 Pagination | low | 03:20 | 1,200 / 25.0% | Accepted |
-| #2 Reconnect | Mixed | 06:40 | 2,000 / 60.0%† | Accepted |
+| #2 Reconnect | Mixed | 06:40 | 2,000 / 60.0%‡ | Accepted |
 | **Totals** | | **10:00** | **3,200 / 44.4%‡** | **2/2** |
 
 | Measure | Result |
@@ -158,9 +160,12 @@ verification. † Item 2 has 900 thoughts / 1,500 matched tokens.
 | Launches | 3 |
 | Corrections | 0 · 00:00 (0.0%) |
 | Recoveries | 1 |
+| Edit by attempt | #1 00:45† · #2 00:33, None |
 | Tool requests | 39 |
-| ‡ Partial Think | 1,200 thoughts / 2,700 matched tokens |
+| ‡ Partial Think | #2 900 thoughts / 1,500 matched tokens · Total 1,200 thoughts / 2,700 matched tokens |
 | Developer QA | 2 confirmed passes |
+
+† Recorded edit candidate with unconfirmed ordering.
 
 Native-reported thoughts may include estimates. The interruption limits
 request coverage. Checkpoint counts are estimates. The supervisor
@@ -180,9 +185,10 @@ the percentage is unavailable. Neither measure proves provider behavior.
 The example uses 150 seconds of matched generation windows per item.
 Divide 2,700 matched tokens by their sum for generation TPS and 3,200 by 600 worker
 seconds for effective TPS. Time measures worker execution. Edit runs from the first inference request
-to the first successful repository change for that attempt. `None` requires
-evidence of no edit. A tool request alone cannot show whether an edit or
-QA ran. `N/A` means inapplicable and zero requires evidence.
+to the first successful assigned change. A marked time such as `00:45†`
+identifies a candidate with unconfirmed ordering. `Unavailable` means
+no reliable candidate, `None` confirms no edit and `N/A` means inapplicable.
+A tool request alone cannot show whether an edit or QA ran. Zero requires evidence.
 `Default` means no requested effort. A client can report output without
 reasoning even with explicit effort. See [usage evidence](cli.md#usage-evidence).
 
