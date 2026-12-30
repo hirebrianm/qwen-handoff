@@ -360,6 +360,7 @@ class Batch:
         self.last_save = 0.0
         self.result_defect = False
         self.evidence: native.Evidence | None = None
+        self.cleaned_at: float | None = None
         self.usage = accounting.Usage()
 
     def remaining(self):
@@ -379,8 +380,6 @@ class Batch:
         if not hasattr(self.args, "checkout"):
             return None
         self.invalidate_audit()
-        # Preserve a best-effort observation on cancellation without making
-        # STOP wait for an entire large checkout or starting new work.
         deadline = min(self.deadline, time.monotonic() + GRACE_S) if stopping else self.deadline
 
         def check():
@@ -822,7 +821,7 @@ class Batch:
                             proc.stdout.close()
                     finally:
                         cleanup(proc)
-                        self.cleaned = True
+                        self.cleaned_at = time.monotonic()
                         self.state.pop("child_pid", None)
                     checkpoint()
                 except KeyboardInterrupt:
@@ -838,11 +837,10 @@ class Batch:
                     # Interruptions can bypass the normal return even after a verified audit.
                     if (
                         inference
-                        and self.cleaned
+                        and self.cleaned_at is not None
                         and self.evidence
                         and before is not None
                         and after is not None
-                        and not stopped
                     ):
                         self.evidence.retained(before, after)
                 if stopped and finished:
@@ -903,7 +901,7 @@ class Batch:
             "--json-schema",
             json.dumps(SCHEMA),
         ]
-        self.cleaned = False
+        self.cleaned_at = None
         completed = False
         self.state["qwen_started"] = time.time()
         started = time.monotonic()
@@ -922,9 +920,16 @@ class Batch:
         finally:
             self.state["qwen_s"] = round(time.monotonic() - started, 3)
             self.state["usage"] = self.usage.snapshot()
-            if self.cleaned and self.evidence and not (self.folder / "STOP").exists():
+            if self.cleaned_at is not None and self.evidence:
+                stopped = (self.folder / "STOP").exists()
+                # Share the terminal audit grace, even if STOP arrived during the audit.
+                deadline = min(self.deadline, self.cleaned_at + GRACE_S) if stopped else self.deadline
+                self.evidence.uncertain |= self.result_defect
                 self.state["native"] = self.evidence.measure(
-                    self.state, self.deadline, completed and not self.result_defect
+                    self.state,
+                    deadline,
+                    completed and not self.result_defect and not stopped,
+                    stopped=stopped,
                 )
                 self.evidence = None
         if self.combined_report:

@@ -616,6 +616,19 @@ class AccountingTest(unittest.TestCase):
         self.assertTrue(partial["outcomes_partial"])
         self.assertEqual(partial["failure_pct"], 25)
 
+    def test_interrupted_subsets_overlap_without_adding_or_scaling(self):
+        observed = dict(
+            usage=dict(output=20, reasoning=5, matched_output=20, matched_reasoning=5, partial=[]),
+            partial=True,
+        )
+        for stream in (16, 20, 23):
+            row = dict(usage=dict(output=stream, partial=["output"]), native=observed, qwen_s=2)
+            total = accounting.totals([row])
+            self.assertEqual(total["effective_coverage"]["tokens"], max(stream, 20))
+            self.assertTrue(total["effective_coverage"]["partial"])
+            self.assertEqual(total["usage"]["matched_output"], 20)
+            self.assertEqual(total["usage"]["think_pct"], 25)
+
     def test_native_pair_aliases_conflicts_and_replayed_attempt(self):
         raw = dict(output_tokens=12, input_tokens=10, total_tokens=22, thoughtsTokenCount=7)
         self.assertEqual(accounting._counts(raw)["matched_reasoning"], 7)

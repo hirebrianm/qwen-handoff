@@ -691,11 +691,13 @@ standards.
   or legacy extraction gaps as applicable.
 - First edit runs from the first recorded inference request to completion
   of the first confirmed successful change to assigned repository content.
-  Use `edit.candidate_s` only after confirming the target, effect and
-  coverage through that edit, including earlier shell actions. Exclude
-  failures, no-ops, probes, scratch files, supervisor artifacts and unrelated
-  work. File times or a final diff alone cannot establish timing.
-  Use `None` only for confirmed `none`.
+  During independent review match `edit.target` and its retained effect
+  to assigned work. If `edit.order_clear` is true and relevance confirmed,
+  report `candidate_s`. Otherwise require existing proof resolving earlier
+  or overlapping actions, or leave timing unavailable. Exclude failures,
+  no-ops, probes, scratch files, supervisor artifacts and unrelated work.
+  File times or a final diff alone cannot establish timing. Use `None`
+  only for confirmed `none`.
 - Mark known subsets `Partial` with their limits, including truncated
   streams. Never present a later edit as first across a gap or mix
   populations in a ratio.

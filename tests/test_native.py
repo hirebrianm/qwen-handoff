@@ -459,7 +459,7 @@ class NativeTest(StreamFixture):
         self.assertNotIn("DO-NOT-COPY", json.dumps(observed))
         self.assertNotIn("make qa", json.dumps(observed))
         self.assertNotIn("generation_ms", observed)
-        self.assertEqual(observed["edit"], dict(candidate_s=2, target="file"))
+        self.assertEqual(observed["edit"], dict(candidate_s=2, target="file", order_clear=False))
         self.assertEqual(
             observed["qa"], dict(executed=3, passed=1, failed=1, interrupted=1, ambiguous=3, partial=True)
         )
@@ -468,12 +468,32 @@ class NativeTest(StreamFixture):
         self.assertNotIn("edit", incomplete)
         self.assertEqual(incomplete["qa"]["passed"], 0)
 
+    def test_opaque_operations_only_cast_doubt_through_first_completion(self):
+        self.response()
+        self.tool("edit", "file", 103000)
+        self.evidence.retained({"file": "before"}, {"file": "after"})
+        # Arrival order cannot establish execution order. Even a failed shell can write.
+        for name in ("run_shell_command", "other_tool"):
+            self.tool(name, "private", 104000, "error")
+            for start in (102000, 102950, 103000, 103001, None):
+                with self.subTest(name=name, start=start):
+                    self.events[-1]["started_at_ms"] = start
+                    self.write()
+                    edit = self.measure(False)["edit"]
+                    self.assertEqual(edit["candidate_s"], 2)
+                    self.assertEqual(edit["order_clear"], start == 103001)
+            self.events[-1]["started_at_ms"] = 103001
+        self.tool("write_file", "second", 103000)
+        self.evidence.retained({}, {"file": "after", "second": "new"})
+        self.write()
+        self.assertFalse(self.measure()["edit"]["order_clear"])
+
     def test_interrupted_edit_clock_is_independent_of_usage_coverage(self):
         self.response()
         self.tool("edit", "file", 103000)
         self.evidence.retained({"file": "before"}, {"file": "after"})
         self.lifecycle(104000, 105000, model="local", promptId=self.prompt)
-        candidate = dict(candidate_s=2, target="file")
+        candidate = dict(candidate_s=2, target="file", order_clear=True)
         for auxiliary in (False, True):
             if auxiliary:
                 self.response(timing_excluded=True)
@@ -501,44 +521,46 @@ class NativeTest(StreamFixture):
         self.write()
         self.assertNotIn("edit", self.measure(False))
 
-    def test_repetition_stop_uses_only_completed_retained_edit_audit(self):
+    def edit_worker(self, *tail):
         self.root = Path.cwd()
         self.response()
         call = self.tool("edit", "tracked.py", 103000)
         tool = dict(type="tool_use", id=call, name="edit", input=dict(file_path="tracked.py"))
         result = dict(type="tool_result", tool_use_id=call, is_error=False)
-        repeat = dict(
-            type="content_block_delta", index=0, delta=dict(type="thinking_delta", thinking="!" * 4096)
-        )
-        worker = self.worker(
+        return self.worker(
             [
                 self.line(
                     dict(init("local"), uuid=self.session, cwd=str(self.root), qwen_code_version="0.32.0")
                 ),
-                self.line(dict(type="assistant", message=dict(content=[tool]))),
+                self.line(
+                    dict(type="assistant", message=dict(id="a", content=[tool], usage=dict(output_tokens=16)))
+                ),
                 self.line(dict(type="user", message=dict(content=[result]))),
-                self.line(dict(type="stream_event", event=repeat)),
+                *tail,
             ]
         )
 
-        def telemetry(root, session, start, end, deadline):
-            for event in self.events:
-                for key in ("startedAt", "endedAt"):
-                    if key in event:
-                        event[key] = start
-            self.events[-1].update(started_at_ms=start, duration_ms=end - start)
-            return self.events
+    def edit_telemetry(self, root, session, start, end, deadline):
+        self.events[0].update(startedAt=start)
+        self.events[1].update(startedAt=start, endedAt=end)
+        self.events[-1].update(started_at_ms=start, duration_ms=end - start)
+        return self.events
 
+    def test_repetition_stop_uses_only_completed_retained_edit_audit(self):
+        repeat = dict(
+            type="content_block_delta", index=0, delta=dict(type="thinking_delta", thinking="!" * 4096)
+        )
+        worker = self.edit_worker(self.line(dict(type="stream_event", event=repeat)))
         before = {"tracked.py": "old"}
         for after in ({"tracked.py": "new"}, before, None, run.Stop("incomplete audit")):
             with (
                 self.subTest(after=after),
-                patch("native._events", side_effect=telemetry),
+                patch("native._events", side_effect=self.edit_telemetry),
                 patch.object(run.Batch, "audit", side_effect=[before, after]) as audit,
             ):
                 batch, exc, _ = self.run_batch(worker, self.batch_args(investigate=False))
                 self.assertIn("repet", str(exc).lower())
-                self.assertTrue(batch.cleaned)
+                self.assertIsNotNone(batch.cleaned_at)
                 self.assertEqual(audit.call_count, 2)
                 row = json.loads((self.home / "pass-1-1.json").read_bytes())
                 self.assertEqual(row["outcome"], "repetitive_generation")
@@ -548,6 +570,76 @@ class NativeTest(StreamFixture):
                     self.assertGreaterEqual(edit["candidate_s"], 0)
                 else:
                     self.assertIsNone(edit)
+
+    def test_stop_reconciles_partial_sidecar_only_after_cleanup(self):
+        worker = self.edit_worker()
+        stop = self.home / "STOP"
+        observe = run.Batch.observe_tools
+
+        def request_stop(batch, msg, *args):
+            observe(batch, msg, *args)
+            if msg["type"] == "user":
+                stop.touch()
+
+        def telemetry(root, session, start, end, deadline):
+            self.assertTrue(cleanup.called)
+            self.assertTrue(audit.call_args.kwargs["stopping"])
+            self.assertLessEqual(deadline - time.monotonic(), run.GRACE_S / 10)
+            return self.edit_telemetry(root, session, start, end, deadline)
+
+        for after in ({"tracked.py": "new"}, run.Stop("incomplete audit")):
+            stop.unlink(missing_ok=True)
+            with (
+                patch.object(run.Batch, "observe_tools", request_stop),
+                patch.object(run.Batch, "audit", side_effect=[{}, after]) as audit,
+                patch.object(run, "cleanup", wraps=run.cleanup) as cleanup,
+                patch("native._events", side_effect=telemetry) as read,
+                patch("native._checkpoints") as checkpoints,
+            ):
+                batch, exc, _ = self.run_batch(worker, self.batch_args(investigate=False))
+                self.assertEqual(str(exc), "stop requested")
+                self.assertIsNotNone(batch.cleaned_at)
+                read.assert_called_once()
+                checkpoints.assert_not_called()
+                row = json.loads((self.home / "pass-1-1.json").read_bytes())
+                self.assertEqual(row["outcome"], "interrupted")
+                self.assertEqual("edit" in row["native"], isinstance(after, dict))
+                self.assertEqual(row["usage"]["output"], 16)
+                totals = accounting.totals([row])
+                self.assertEqual(totals["usage"]["output"], 20)
+                self.assertEqual(totals["usage"]["matched_reasoning"], 5)
+                self.assertIn("output", totals["usage"]["partial"])
+                self.assertTrue(totals["inference_partial"])
+
+    def test_stop_during_audit_cannot_restart_expired_grace(self):
+        def audit(batch, checkpoint=None, **kwargs):
+            if checkpoint:
+                batch.cleaned_at -= run.GRACE_S  # simulate time spent auditing
+                (self.home / "STOP").touch()
+                batch.remaining()
+            return {}
+
+        args = self.batch_args(investigate=False)
+        with patch.object(run.Batch, "audit", audit), patch("native.config._open_private") as read:
+            batch, exc, _ = self.run_batch(self.edit_worker(), args)
+            self.assertEqual(str(exc), "stop requested")
+            self.assertEqual(batch.deadline, args.deadline)
+            read.assert_not_called()
+            self.assertTrue(batch.state["native"]["unavailable"])
+
+    def test_no_measurement_when_cleanup_cannot_be_confirmed(self):
+        cleanup = run.cleanup
+
+        def unconfirmed(proc):
+            cleanup(proc)
+            raise run.Stop("unconfirmed cleanup")
+
+        with patch.object(run, "cleanup", unconfirmed), patch("native._events") as read:
+            batch, exc, _ = self.run_batch(self.edit_worker(), self.batch_args(investigate=False))
+            self.assertEqual(str(exc), "unconfirmed cleanup")
+            self.assertIsNone(batch.cleaned_at)
+            read.assert_not_called()
+            self.assertNotIn("native", batch.state)
 
     def test_runner_reads_once_after_worker_and_preserves_truncated_summary(self):
         self.root = Path.cwd()

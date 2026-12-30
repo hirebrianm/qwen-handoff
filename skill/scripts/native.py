@@ -286,7 +286,6 @@ class Evidence:
         self.results: dict[str, bool | None] = {}
         self.changed: set[str] | None = None
         self.uncertain = False
-        self.opaque = False
         self.notices: dict[str, str | tuple | None] = {}
         self.retry_gap = False
         self.credited: set[str] = set()
@@ -402,7 +401,7 @@ class Evidence:
                 "todo_write",
                 "structured_output",
             ):
-                self.opaque = True
+                self.calls[key] = name, None
             return
         args = block.get("input", {})
         target = args.get("file_path")
@@ -456,7 +455,7 @@ class Evidence:
         except ERRORS:
             return since, "unavailable"
 
-    def measure(self, state: dict, deadline: float, finished: bool) -> dict:
+    def measure(self, state: dict, deadline: float, finished: bool, *, stopped=False) -> dict:
         """Best effort only, after process cleanup. Never affect the worker disposition."""
         checkpoints = []
         result = {"unavailable": True}
@@ -472,7 +471,8 @@ class Evidence:
                 result = self._measure(events, state, start, end, finished)
             except ERRORS:
                 pass
-            checkpoints = _checkpoints(self.root, session, start, end, limit)
+            if not stopped:
+                checkpoints = _checkpoints(self.root, session, start, end, limit)
         except ERRORS:
             pass
         self.stream_metrics(result, finished, checkpoints)
@@ -575,13 +575,25 @@ class Evidence:
     def _tools(self, result, tools, first, finished, request_gap):
         edits = []
         unknown = self.uncertain or self.changed is None or request_gap
+        opaque_from = math.inf
         qa = dict(executed=0, passed=0, failed=0, interrupted=0, ambiguous=0)
         for key, (name, detail) in self.calls.items():
             tool = tools.get(key)
-            if tool and (tool.name != name or tool.done < first):
+            if tool and (tool.name != name or tool.start < first):
                 tool = None
+            if name in EDIT:
+                if not tool:
+                    unknown = True
+                    continue
+                if self.results.get(key) is (tool.status != "success"):
+                    if tool.status != "success" or tool.changed is False or detail == "":
+                        continue
+                    if tool.changed and self.changed and detail in self.changed:
+                        edits.append((tool.done, detail))
+                        continue
+            # Unresolved edits, shell and opaque tools could write any time after starting.
+            opaque_from = min(opaque_from, tool.start if tool else first)
             if name == SHELL:
-                self.opaque = True
                 if detail == "other":
                     continue
                 if detail != "direct" or not tool:
@@ -595,19 +607,13 @@ class Evidence:
                 else:
                     qa["ambiguous"] += 1
                 qa["executed"] += 1
-            elif not tool or name not in EDIT:
-                unknown = True
-            elif tool.status == "success":
-                if tool.changed is None or self.results.get(key) is not False or detail is None:
-                    unknown = True
-                elif tool.changed and self.changed and detail in self.changed:
-                    edits.append((tool.done, detail))
         if any(qa.values()):
             result["qa"] = dict(qa, partial=bool(qa["ambiguous"] or not finished or self.uncertain))
         if not unknown and edits:
             done, target = min(edits)
-            result["edit"] = dict(candidate_s=(done - first) / 1000, target=target)
-        elif not unknown and finished and not self.opaque and not self.changed:
+            ordered = done < opaque_from and all(t > done or path == target for t, path in edits)
+            result["edit"] = dict(candidate_s=(done - first) / 1000, target=target, order_clear=ordered)
+        elif not unknown and finished and opaque_from == math.inf and not self.changed:
             result["edit"] = "none"
 
 
@@ -717,6 +723,7 @@ def _requests(starts, ends, responses, usage, request_gap, finished):
 
 class Tool(NamedTuple):
     name: str
+    start: int
     done: int
     status: str
     changed: bool | None
@@ -739,4 +746,4 @@ def _tool(event: dict, start: int, end: int) -> Tool | None:
     meta = event.get("metadata") or {}
     diff = [meta.get("model_" + action + "_chars") for action in ("added", "removed")]
     changed = any(diff) if all(map(accounting.count, diff)) else None
-    return Tool(event["function_name"], when + duration, status, changed)
+    return Tool(event["function_name"], when, when + duration, status, changed)

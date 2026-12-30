@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Distinguish earlier or overlapping writes from later operations during
+  first-edit review. Reconcile partial STOP telemetry after worker cleanup
+  within the existing audit budget.
 - Prioritize owner pauses for resource release. Show known plan totals
   in live headers, remind workers of the completion tool at dispatch and
   recognize explicit QA counts followed by parenthetical detail.

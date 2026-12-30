@@ -121,6 +121,7 @@ The [inactivity safeguard](docs/safeguards.md#liveness-and-evidence) checks
 the worker's private telemetry at 10, 20 and, if still idle, 30 minutes.
 After cleanup, Handoff reconciles [existing Qwen Code 0.32.0 measurements](docs/cli.md#native-measurements)
 including successful compaction metadata from that worker's session file.
+On STOP the runner skips that file and uses only available sidecar measurements.
 Effective throughput needs only output and worker time. Generation
 throughput uses matched client windows. Reports include [request outcomes,
 failed-request time, context peaks and compaction evidence](docs/cli.md#context-evidence). See

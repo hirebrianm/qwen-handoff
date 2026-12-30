@@ -64,7 +64,8 @@ reduced to remaining time. Reserve time for cleanup. Before batch creation inter
 supervisor directly. During a batch, scans check STOP between operations,
 including while waiting for Git and reading large files. After STOP or
 interruption, a final best-effort audit gets up to two seconds of remaining
-time after cleanup. Check `audit_incomplete` and reconcile retained edits.
+time after cleanup. On STOP, [measurements](cli.md#native-measurements)
+share that budget. Check `audit_incomplete` and reconcile retained edits.
 Filesystem calls, process creation and cleanup can delay exit.
 
 Assistant, user and result events reset both turn and activity clocks.

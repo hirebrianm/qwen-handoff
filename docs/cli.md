@@ -254,9 +254,11 @@ inspect environment files or retain raw records.
 Each snapshot is bounded to 8 MiB, 16,384 records and 1 MiB per line.
 At most 128 checkpoint details fit the reserved private pass budget.
 The two cleanup reads share a cooperative half-second or a tenth of the
-remaining batch time, whichever is shorter. No polling or extra workspace
-scan. STOP or missing cleanup can skip extraction. Inaccessible, changing,
-oversized or inconsistent evidence leaves gaps. No retries or new gates.
+remaining batch time, whichever is shorter. STOP takes priority. After
+confirmed cleanup the terminal audit goes first. On STOP only the sidecar
+can use a tenth of the remaining audit grace within the deadline. Skip
+extraction without confirmed cleanup. Inaccessible, changing, oversized
+or inconsistent evidence leaves gaps. No polling, retries or new gates.
 
 - Keep `usage` intact. Optional pass `native` contains summary measurements
   or `unavailable`. Match session, canonical root, version, attempt interval,
@@ -265,7 +267,9 @@ oversized or inconsistent evidence leaves gaps. No retries or new gates.
   children and auxiliary timing. Never equate requests with provider retries.
 - [Accounting](../skill/references/codex-waiting.md#development-batch-accounting)
   joins these summaries at report time. Prefer complete stream fields, fill
-  gaps with native evidence and keep matched pairs together. Generation TPS
+  gaps with native evidence and keep matched pairs together. Overlapping
+  partial counts use the larger observed subtotal per field, never their sum.
+  An interrupted stream remains partial even after reconciliation. Generation TPS
   divides matched output by summed positive `generation_ms` in seconds.
   This measures the first to last visible chunk at the client. Neither
   `duration_ms` nor elapsed time measures that window. Effective TPS divides
@@ -278,8 +282,11 @@ oversized or inconsistent evidence leaves gaps. No retries or new gates.
   and a retained target change in this attempt's audits. Successful cleanup
   and audit can establish a candidate even for interrupted work. Missing
   usage and auxiliary token exclusions do not invalidate an otherwise
-  attributable first request. Gaps in request identity or timing still do. Review
-  assignment relevance, probes and earlier opaque operations before reporting it.
+  attributable first request. Gaps in request identity or timing still do.
+  `edit.order_clear` distinguishes strictly later shell or unresolved actions
+  from possible writes through candidate completion. Ties across targets
+  require review. An absent flag supplies no ordering proof. Independently
+  verify scope and effect before reporting first edit.
 - Accounting keeps native `developer_qa` separate from `reported_qa`.
   The latter sums explicit [worker counts](validation.md#running-an-approved-plan)
   once per linked attempt and gives reporting attempts and partial status.
