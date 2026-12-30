@@ -15,7 +15,7 @@ and a custom launcher.
 
 | Finding | Evidence |
 | --- | --- |
-| Verified | Installer status verified 14 files. All matched the reviewed source. One registration points to the skill. A fresh Codex session discovered version 0.1.0 there. |
+| Verified | Installer status verified 16 files. All matched the reviewed source. One registration points to the skill. A fresh Codex session discovered version 0.1.1 there. |
 | Verified | Git is available. Python 3.13 exposes the required bindings on macOS. The host supports local directory locking. |
 | Verified | Qwen Code 0.32.0 package definitions include the required options. |
 | Warning | The selected launcher is a wrapper. Its argument and stdin handling have not been reviewed. |

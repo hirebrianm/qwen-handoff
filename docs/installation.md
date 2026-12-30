@@ -22,7 +22,7 @@ is available. Use the full commit ID the tag points to, verified against
 trusted release information. Check any published signature with a trusted
 key. Never substitute a branch tip for a release.
 
-For v0.1.0, set `REVIEWED_COMMIT` to that full ID. In a fresh shell,
+For v0.1.1, set `REVIEWED_COMMIT` to that full ID. In a fresh shell,
 fetch just the tag into an empty private directory. Stop on any failure.
 
 ```sh
@@ -33,10 +33,10 @@ source_dir=$(mktemp -d)
 cd "$source_dir"
 git init -q
 git remote add origin https://github.com/hirebrianm/qwen-handoff.git
-git fetch --no-tags origin refs/tags/v0.1.0
+git fetch --no-tags origin refs/tags/v0.1.1
 test "$(git rev-parse 'FETCH_HEAD^{commit}')" = "$REVIEWED_COMMIT"
 git checkout -q --detach "$REVIEWED_COMMIT"
-test "$(cat skill/VERSION)" = 0.1.0
+test "$(cat skill/VERSION)" = 0.1.1
 ```
 
 Alternatively, if the publisher supplies the project tar and you have
@@ -47,12 +47,12 @@ archives can have different names, prefixes and digests.
 ```sh
 set -eu
 umask 077
-archive=qwen-handoff-0.1.0.tar
+archive=qwen-handoff-0.1.1.tar
 printf '%s  %s\n' "${EXPECTED_SHA256:?Set the approved digest}" "$archive" | shasum -a 256 -c -
 target=$(mktemp -d)
 tar -xf "$archive" -C "$target"
-cd "$target/qwen-handoff-0.1.0"
-test "$(cat skill/VERSION)" = 0.1.0
+cd "$target/qwen-handoff-0.1.1"
+test "$(cat skill/VERSION)" = 0.1.1
 ```
 
 Review the source before running it. Keep a verified copy including
@@ -76,9 +76,8 @@ python3 -I -B install.py --version
 python3 -I -B install.py install --dest "$DEST"
 ```
 
-Expect `0.1.0` and the intended new path. Then install and check for
-`installed 0.1.0 verified (14 files)` for the stable release. The
-unreleased development inventory has 16 files including `scripts/accounting.py` and `scripts/native.py`.
+Expect `0.1.1` and the intended new path. Then install and check for
+`installed 0.1.1 verified (16 files)`.
 
 ```sh
 python3 -I -B install.py install --dest "$DEST" --apply
@@ -164,23 +163,30 @@ also fails, preview rollback. The backup can contain either `SKILL.saved`
 or `SKILL.md`. A failed cleanup can leave staging files behind.
 With a verified backup use rollback, including when the live
 tree is missing. An incomplete or unfamiliar tree requires manual review.
-Do not discard unexpected files. The stable installer writes a version 8 manifest.
-The development installer writes version 10 and accepts upgrades from
-versions 8, 9 and 10. Verify `SKILL.md`, `references/codex-waiting.md`,
-`scripts/accounting.py` and `scripts/native.py` together, even when version numbers are unchanged.
-The manifest identifies the file layout independently of the skill version.
-Upgrading from version 7 removes the retired retry module. Rollback
-restores the verified previous layout.
-Keep the root [LICENSE](../LICENSE) next to `install.py`. The installer
-verifies its SHA-256 and includes it in the installed directory. This
-installer also recognizes the exact previous v1 through v7 layouts. Use the new
-installer for maintenance until rollback completes. See the
-[profile migration](configuration.md#native-permissions-and-migration)
-before starting a worker. All layouts reject changed files,
-missing entries and unexpected contents.
+Do not discard unexpected files.
 
 After upgrade or rollback, run `python3 -I -B install.py status --dest "$DEST"`,
 compare against the corresponding trusted source and recheck discovery.
-Restore matching profiles separately if needed. After removal, confirm
-`not installed` and remove only the discovery symlink you verified still
-points to that destination. Private profiles and batch records remain.
+After removal, confirm `not installed` and remove only the discovery
+symlink you verified still points to that destination. Private profiles
+and batch records remain.
+
+### Upgrading from v0.1.0
+
+Use the **v0.1.1 installer** for both upgrade and rollback. It recognizes
+the 14-file v0.1.0 manifest (layout 8) and writes layout 10, adding
+`scripts/accounting.py` and `scripts/native.py`. The old installer cannot
+verify the new layout. Layout numbers are independent of release versions.
+The new installer also recognizes layouts 1–7 and 9. Upgrading from layout 7
+removes the retired retry module. Rollback restores the previous inventory.
+
+Keep the root [LICENSE](../LICENSE) next to `install.py`. The installer
+verifies its SHA-256 and includes it in the installed directory. All
+layouts reject changed files, missing entries and unexpected contents.
+
+Existing version 2 profiles need no changes. Before delegating, check
+[client compatibility](qwen-code.md) including `--append-system-prompt`
+and review [native measurements](cli.md#native-measurements).
+[Adaptive reasoning](configuration.md#optional-reasoning-effort) is optional.
+Older runners reject its profile field. Restore matching profiles separately
+on rollback. For older profiles see [migration](configuration.md#native-permissions-and-migration).

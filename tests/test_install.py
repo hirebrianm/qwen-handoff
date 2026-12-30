@@ -19,7 +19,7 @@ from unittest.mock import patch
 
 REPO = Path(__file__).resolve().parent.parent
 INSTALL_PY = REPO / "install.py"
-EXPECTED_VERSION = "0.1.0"
+EXPECTED_VERSION = "0.1.1"
 BACKUP = ".qwen-handoff.backup"
 STAGING = ".qwen-handoff.staging"
 MANIFEST = ".qwen-handoff.json"
@@ -537,7 +537,9 @@ class InstallTest(unittest.TestCase):
         self.previous_layout(7, [])
 
     def test_version_eight_upgrade_and_rollback(self):
+        self.source.edit("VERSION", "0.1.0\n")
         self.previous_layout(8, [])
+        self.assertEqual(self.manifest()["skill_version"], "0.1.0")
 
     def test_version_nine_upgrade_and_rollback(self):
         self.previous_layout(9, [])
@@ -575,9 +577,11 @@ class InstallTest(unittest.TestCase):
             self.assertEqual(self.run_cli(["upgrade", "--dest", str(self.dest), "--apply"])[0], 1)
             self.assertFalse(self.backup.exists())
         path.write_text(json.dumps(data))
+        self.source.edit("VERSION", EXPECTED_VERSION + "\n")
         self.assertEqual(self.run_cli(["upgrade", "--dest", str(self.dest), "--apply"])[0], 0)
         self.assertEqual(self.manifest(self.backup), data)
         self.assertEqual(self.manifest()["version"], 10)
+        self.assertEqual(self.manifest()["skill_version"], EXPECTED_VERSION)
         self.assertEqual((self.dest / "LICENSE").read_bytes(), (REPO / "LICENSE").read_bytes())
         for name in retired:
             self.assertFalse((self.dest / name).exists())

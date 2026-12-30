@@ -6,9 +6,11 @@ Qwen Handoff is a Codex skill for delegating coding work to Qwen Code.
 Discuss the design with Codex, let Qwen implement a change and run your
 project's checks, then have Codex review the diff and decide whether to
 accept it. You can keep your existing local model or use a compatible
-hosted API. Cost and speed depend on your setup.
+hosted API. With [adaptive reasoning](#adaptive-reasoning) enabled,
+Codex can request deeper reasoning for a difficult design decision
+and less for a straightforward fix.
 
-Version 0.1.0. See the [release notes](docs/release-notes.md).
+Version 0.1.1. See the [release notes](docs/release-notes.md).
 
 ## Install with Codex
 
@@ -98,10 +100,25 @@ deadline. For verbose extra checks, the runner marks incomplete logs
 and preserves the check result. An explicit `--check-timeout` can exceed
 one hour within the batch.
 
-For private development, an operator can [enable optional
-reasoning selection](docs/configuration.md#optional-reasoning-effort).
-Codex can then choose `--reasoning-effort VALUE` per assignment.
-Omitting it preserves native behavior.
+### Adaptive reasoning
+
+For private development, you choose the model and authorize an ordered
+set of effort levels.
+Codex independently selects the lowest approved level likely to succeed,
+weighing the complexity of the assignment, what remains uncertain and
+the evidence already available.
+
+For example, Codex might request `high` to fix a race between two writers.
+If review finds only a misquoted error message in the docs,
+it can request `low` for that correction. Codex can reassess a separate
+correction or recovery when the work changes. QA and review still apply.
+
+This can save inference time on a local model if it honors the request.
+Progress updates and performance reports show the **requested** effort.
+The client or provider can override or ignore it.
+[Optional setup](docs/configuration.md#optional-reasoning-effort)
+requires a private project profile and compatible Qwen Code settings
+in a trusted checkout. Skip it to keep native defaults.
 
 ## Continue an agreed plan
 

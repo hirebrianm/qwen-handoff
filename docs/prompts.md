@@ -108,6 +108,12 @@ Stop after this assignment.
 > Use $qwen-handoff to continue the approved backlog in order. Reuse verified
 > findings, review each change and group routine progress updates. Stop on blockers.
 
+With [adaptive reasoning](configuration.md#optional-reasoning-effort)
+enabled, you can leave effort selection to Codex. It keeps the same
+request across parts and automatic repairs. If a separate follow-up
+changes the nature of the work, Codex can reconsider within your approved
+levels. An explicit selection takes precedence.
+
 ## Overnight scheduling target
 
 > Use $qwen-handoff to continue development until 8 AM tomorrow.

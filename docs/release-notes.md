@@ -1,40 +1,51 @@
-# Qwen Handoff v0.1.0
+# Qwen Handoff v0.1.1
 
-Qwen Handoff brings Qwen Code into a Codex development session. Agree on
-one behavior and its acceptance criteria, delegate implementation and
-project QA, then review the actual changes with Codex.
+Qwen Handoff lets Codex delegate implementation and project checks to
+Qwen Code, then review the changes independently. This release helps
+you choose where to spend inference time and see what happened across
+a complete assignment.
 
-## Getting started
+## What's new
 
-Use the [Codex installation prompt](../README.md#install-with-codex)
-or [manual installation](installation.md) with a verified stable release.
-Start with a [passive assessment](onboarding.md). The [tutorial](tutorial.md)
-walks through a failing test and a correction in a disposable project.
-For an existing installation, stop workers, preserve the installer, profiles
-and backups, then follow [maintenance](installation.md#upgrade-rollback-and-removal).
+- **Adaptive reasoning.** You approve a model and effort levels. Codex
+  selects the lowest suitable level based on complexity, uncertainty and
+  available evidence. A concurrency fix might warrant `high`, followed by
+  `low` for a verified documentation correction. Codex can reassess separate
+  corrections and recoveries as the work changes. This may save local
+  inference time. Updates and reports show the request, which a client or
+  provider can ignore. [Setup for private development](configuration.md#optional-reasoning-effort)
+  requires a project profile and compatible Qwen Code settings.
+- **Continuity and review.** Corrections carry forward verified findings
+  and acceptance criteria. The structured completion rule survives context
+  compaction. Codex checks the diff and QA evidence before accepting work.
+- **Clearer reporting.** See each assignment's outcome, correction time
+  and weighted session totals. Where available, reports include reasoning
+  share, throughput, request coverage, context peaks and compactions.
+- **Long-running work.** Workspace scans stream large files. By default,
+  Handoff checks silent workers at 10 and 20 minutes and again before
+  stopping at 30 minutes (previously 20). Verified completions can reset
+  inactivity. The independent four-hour default batch deadline still applies.
 
-## What to expect
+## Get started or upgrade
 
-- Use your existing [Qwen Code configuration](providers.md). Check the
-  selected model, account, endpoint, permissions and hooks before sharing
-  code. Hosted tool support and costs vary by provider.
-- Describe formatting, lint and full QA in the assignment or a private
-  [verification block](configuration.md#validation-compatibility). Project
-  text can override a user default. Make is optional.
-- Codex sizes assignments around the work and time available. A target
-  ends dispatch. A hard deadline stops work. Each batch has a four-hour
-  default deadline shared across parts, checks and corrections.
-- Codex groups routine progress, relays blockers immediately and reports
-  the outcome when the session ends. The [session report](faq.md#cost-and-speed)
-  shows worker time and share, first-pass acceptance, unfinished work and
-  remaining allowances. Missing measurements are explicit.
+[Install with Codex](../README.md#install-with-codex) or follow the
+[manual guide](installation.md). You can [check readiness](../README.md#check-readiness)
+without a project or profile. Before sharing code, review the model,
+permissions and hooks. Try the [disposable two-file exercise](tutorial.md)
+with a configured, tool-capable client.
 
-## Limits to keep in mind
+Upgrading from v0.1.0? Stop workers and preserve your backup. Use the
+[new installer for upgrade and rollback](installation.md#upgrading-from-v010).
+Existing version 2 profiles still work. Check that [Qwen Code](qwen-code.md)
+supports `--append-system-prompt` and structured output. Missing or
+invalid tool submissions still leave the assignment incomplete.
 
-Native tools can write even during an investigation. Back up valuable
-edits. A stop leaves partial work in place. Handoff cannot certify what
-a worker ran or recover overwritten files. Codex reviews the diff and
-available evidence before acceptance. See [validation](validation.md)
-and [recovery](diagnostics.md#operator-recovery).
+## Evidence and limits
+
+Handoff automatically reads [existing Qwen Code 0.32.0 measurements](cli.md#native-measurements)
+for the launched worker. After cleanup it can transiently decode protected
+session checkpoints for compaction metadata. It discards conversation content.
+Other clients or gaps in usage can leave partial results. Reported reasoning
+counts can include native estimates. A stop leaves partial edits for review.
 
 Copyright 2026 Brian McGowan. Licensed under [Apache-2.0](../LICENSE).

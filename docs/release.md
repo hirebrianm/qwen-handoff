@@ -1,4 +1,4 @@
-# Release review for v0.1.0
+# Release review for v0.1.1
 
 Review the exact source commit, tree and archive digest. Publication
 and operational upgrades require separate owner decisions.
@@ -49,7 +49,7 @@ restart acceptance. Hosted verification and publication remain separate.
    [release notes](release-notes.md). Update the notes before publishing on either host.
    Keep profiles, TLS files, settings, archives and operator
    records outside the source tree.
-2. Verify `0.1.0` in `skill/VERSION`, the [README](../README.md),
+2. Verify `0.1.1` in `skill/VERSION`, the [README](../README.md),
    [CLI](cli.md), `install.py --version` and the independent
    `EXPECTED_VERSION` in the [installer tests](../tests/test_install.py).
    Preserve historical upgrade fixtures.
@@ -57,21 +57,23 @@ restart acceptance. Hosted verification and publication remain separate.
    Git and Python versions and tool lock. Follow [development setup](development.md).
    Run `make test-gates`, then `make qa` and `make build`. Full QA includes
    the fast checks and one covered test run. Run `make build` and
-   `make test` separately on Linux with `PYTHON=python3.10`. Neither
-   hosted workflow exercises this minimum. Require
+   `make test` separately on Linux with `PYTHON=python3.10` and macOS
+   with `PYTHON=python3.13`. Record the interpreter builds used. Require
    clean status, the full regression count and CLI branch coverage.
 4. Rehearse [installation](installation.md), [profile compatibility](configuration.md#native-permissions-and-migration),
    rollback and removal in a private disposable directory. Verify that
    upgrading a version 7 manifest removes the retired module and rollback
-   restores it. Test upgrade and rollback of the stable version 8 inventory.
-   Exercise the same transition from version 9. Verify the development
-   version 10 manifest includes the accounting helper and native adapter
-   and compare the installed skill and supervisor reference byte for byte.
+   restores it. Install the published v0.1.0 tag (layout 8), upgrade to
+   v0.1.1 and roll back to the original bytes. Repeat from layout 9.
+   Verify all 16 files in manifest 10 against the reviewed source, including
+   the accounting helper, native adapter and supervisor reference.
+   Exercise a first installation without a profile and verify discovery.
+   Check optional effort selection, continuity and reassessment against
+   authorized levels. Distinguish requested effort from provider behavior.
    Exercise interrupted measurements, resumed counts and surviving writers.
-   Compare the
-   installer, runtime, prompts and client assumptions with the last live
-   acceptance. Record which evidence carries over and why. If behavior or
-   the client environment changed, obtain separate authorization for
+   Compare the installer, runtime, prompts and client assumptions with
+   the last live acceptance. Record which evidence carries over and why.
+   If behavior or the client environment changed, obtain separate authorization for
    affected live trials. Check [client compatibility](diagnostics.md), native
    edits, Make and non-Make QA, cancellation and cleanup. Verify profile
    edits on relaunch, separate completion turns and accurate attribution
@@ -135,11 +137,11 @@ set -eu
 umask 077
 test -z "$(git status --porcelain)"
 test ! -e "$(git rev-parse --git-path info/attributes)"
-test "$(cat skill/VERSION)" = 0.1.0
+test "$(cat skill/VERSION)" = 0.1.1
 commit=$(git rev-parse --verify HEAD)
 test "$commit" = "$REVIEWED_COMMIT"
 out=$(mktemp -d)
-name=qwen-handoff-0.1.0
+name=qwen-handoff-0.1.1
 GIT_ATTR_NOSYSTEM=1 git -c core.attributesFile=/dev/null -c tar.umask=0022 archive \
   --format=tar --prefix="$name/" "$commit" > "$out/$name.tar"
 (cd "$out" && shasum -a 256 "$name.tar" > "$name.tar.sha256")
@@ -151,5 +153,5 @@ printf '%s\n' "$out"
 
 Set `REVIEWED_COMMIT` to the independently approved full ID first. Compare
 the two files with `cmp` and verify the checksum from each output directory
-with `shasum -a 256 -c qwen-handoff-0.1.0.tar.sha256`. Stop on any
+with `shasum -a 256 -c qwen-handoff-0.1.1.tar.sha256`. Stop on any
 difference. No registry, tag or release service is needed for this check.
