@@ -3,13 +3,6 @@
 ![Qwen Handoff — Codex delegates. Qwen codes. Codex reviews.](docs/assets/qwen-handoff-social.png)
 
 Qwen Handoff is a Codex skill for delegating coding work to Qwen Code.
-Even when QA passes, independent review can catch a missed requirement.
-
-![Codex delegates an assignment to Qwen, spots a defect after QA passes,
-requests a correction and independently accepts the result.](docs/assets/qwen-handoff-in-action.png)
-
-*Styled reconstruction using recorded GoBigO measurements. Unconfirmed edit times are omitted.*
-
 Discuss the design with Codex, let Qwen implement a change and run your
 project's checks, then have Codex review the diff and decide whether to
 accept it. You can keep your existing local model or use a compatible
@@ -89,6 +82,15 @@ or edit [private verification instructions](docs/configuration.md#validation-com
 without reinstalling. See [Python, Go and non-Make examples](examples/README.md).
 A worker report is a claim. Codex checks the evidence before acceptance
 and can run one approved final QA and build for the whole session.
+
+<!-- pyml disable-next-line MD033 -->
+<p align="center">
+  <a href="docs/assets/qwen-handoff-in-action.png">
+    <img src="docs/assets/qwen-handoff-in-action.png" width="800"
+         alt="Codex delegates to Qwen, spots a defect after QA passes, requests a fix and independently accepts it.">
+  </a><br>
+  <em>GoBigO (reconstructed) · Developer QA passed. Independent review caught a missed requirement that Qwen fixed.</em>
+</p>
 
 Workspace scans stream file contents without per-project size tuning.
 [Operational safeguards](docs/safeguards.md) keep scans within the batch
