@@ -138,15 +138,16 @@ No target overrides a hard limit, STOP or cancellation.
 > Stop now. Cancel active work, verify cleanup, preserve partial edits
 > and record the checkpoint. Do not resume.
 
-To finish the current assignment instead, say “Stop at the next validated
-checkpoint.” When ready to resume, give fresh authorization.
+For convenient resource release, request a pause at the earliest safe
+point. This can interrupt active work. To finish the current assignment,
+say “Stop at the next validated checkpoint.” When ready to resume, give fresh authorization.
 
 > Resume $qwen-handoff on the same checkout and branch for the next
 > approved item only. Verify the checkpoint, retained edits and outstanding
 > validation before launching. Stop if the checkout has changed unexpectedly.
 
 A resume keeps the same development batch, item numbers and accepted
-count. Ask for a new batch to start again at `#0 - 0 done`. Preparation,
+count. Ask for a new batch to start again at `#0`. Preparation,
 review and verification alone do not consume item numbers.
 
 ## What Codex reports

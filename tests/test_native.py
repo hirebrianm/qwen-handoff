@@ -617,7 +617,9 @@ path.write_text("".join(json.dumps(row)+"\\n" for row in rows))
             self.assertNotIn("DO-NOT-COPY", json.dumps(row))
             self.assertEqual(accounting.totals([row])["reported_qa"]["passed"], 1)
             self.assertTrue(row["summary"].endswith("[truncated]"))
-            self.assertIn(accounting.QA_COUNTS, (self.home / "assignment-1-1.md").read_text())
+            self.assertIn(
+                "QA: 1 passed, 0 failed, 0 interrupted.", (self.home / "assignment-1-1.md").read_text()
+            )
             self.assertEqual(accounting.totals([row])["usage"]["think_pct"], 25)
             self.assertEqual(read.call_count, 1)
 

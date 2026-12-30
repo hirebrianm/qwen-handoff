@@ -58,7 +58,7 @@ semantic correctness or substitute for backups.
 and separate [assignment outcomes](../skill/SKILL.md#report-assignment-outcomes)
 even for a single item. Here the second item needs recovery.
 
-🟡 `PREPARING  ` `11:54 PM` `#0 - 0 done` `fix/pagination`
+🟡 `PREPARING  ` `11:54 PM` `#0/2` `fix/pagination`
 
 Example Project · Preserve records across pages and reconnects
 
@@ -76,11 +76,11 @@ Example Project · Preserve records across pages and reconnects
 Verify full and partial pages and no gaps or repeats after reconnect.
 Commit both fixes together, then stop.
 
-🟢 `STARTING   ` `11:54 PM` `#1 - 0 done` `low  ` `fix/pagination`
+🟢 `STARTING   ` `11:54 PM` `#1/2` `low  ` `fix/pagination`
 
 Fix pagination on the final page.
 
-✅ `ACCEPTED   ` `11:58 PM` `#1 - 1 done` `low  ` `fix/pagination`
+✅ `ACCEPTED   ` `11:58 PM` `#1/2` `low  ` `fix/pagination`
 
 Confirmed the final page includes its last record.
 
@@ -91,15 +91,15 @@ Peak context 24,000\
 14 tool requests · 300 thought tokens\
 1 confirmed QA pass · First pass · 0 corrections · 0 recoveries
 
-🟢 `STARTING   ` `11:58 PM` `#2 - 1 done` `high ` `fix/pagination`
+🟢 `STARTING   ` `11:58 PM` `#2/2` `high ` `fix/pagination`
 
 Resume at the next unseen record.
 
-🟠 `RECOVERING ` `12:00 AM` `#2 - 1 done` `low  ` `fix/pagination`
+🟠 `RECOVERING ` `12:00 AM` `#2/2` `low  ` `fix/pagination`
 
 The connection dropped before handoff. Only verification remains. Keep the patch unchanged.
 
-✅ `ACCEPTED   ` `12:05 AM` `#2 - 2 done` `low  ` `fix/pagination`
+✅ `ACCEPTED   ` `12:05 AM` `#2/2` `low  ` `fix/pagination`
 
 Verified reconnects without gaps or repeats. Recovery supplied the missing
 handoff with the reviewed patch unchanged. Requested high initially, then
@@ -203,15 +203,15 @@ Never substitute an inference error for a failed compaction.
 - Peak context 84,000 · 1 failed compaction · Reduction N/A
 - Peak context 24,000 · 0 compactions
 
-**What changes on resume?** Only a new batch starts at `#0 - 0 done`.
+**What changes on resume?** Reserve `#0` for new batch preparation.
 For example, a three-item batch might resume like this.
 
-🟢 `RESUMED    ` `09:15 AM` `#3 - 2 done` `fix/pagination`
+🟢 `RESUMED    ` `09:15 AM` `#3/3` `fix/pagination`
 
 Pagination and reconnect fixes accepted. The retained timeout patch
 still needs `make qa` and independent review. Stop after item 3.
 
-On acceptance show `#3 - 3 done` before the summary. The session opening
+On acceptance show `#3/3` before the summary. The session opening
 reports one acceptance and only this session's elapsed and worker time.
 The batch includes all three items and their earlier attempts.
 
@@ -248,7 +248,7 @@ recorded effort, incomplete token coverage and no reliable edit timing.
 
 March 4, 2026 · 9:00 AM – 9:12 AM UTC
 
-⚠️ `INTERRUPTED` `09:12 AM` `#1 - 0 done` `Default` `fix/pagination`
+⚠️ `INTERRUPTED` `09:12 AM` `#1` `Default` `fix/pagination`
 
 The worker stopped before handoff. The patch awaits QA and independent review.
 

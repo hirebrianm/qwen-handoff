@@ -3,11 +3,11 @@
 Use the longest practical interruptible blocking wait on one foreground
 worker. Retain its execution session, batch directory for STOP and requested
 effort. Where supported, let the host absorb routine yields and phase events.
-If the host returns early, continue the same session silently. Never relaunch
+On a routine yield continue the same session silently. Never relaunch
 or inspect status just because a wait yielded. Never use a host timeout,
 a shorter idle threshold or a discretionary stop to pace work.
 
-Return promptly on completion, warnings, decisions, STOP or user questions.
+Return promptly on completion, warnings, decisions, owner pauses, STOP or questions.
 Relay permission issues and blockers immediately. Use the
 [full live header](../SKILL.md#report-useful-progress) with recorded effort.
 Never shorten waits or wake the model for updates or metrics. A runner
@@ -133,7 +133,7 @@ a verified explicit UTC offset. Never guess an offset.
    for completed items. Send the [final engineering report](../SKILL.md#finish-the-session)
    even after an early stop if the host can still report.
 4. Require explicit new authority before resuming. Recheck checkout,
-   branch, HEAD, live processes, scope and evidence. Keep item and done counts,
+   branch, HEAD, live processes, scope and evidence. Preserve item identity and plan,
    invalidate stale QA and use a newly authorized cutoff. The helper's
    `resume` only constructs a fresh budget after host confirmation.
    It cannot grant permission, schedule a job or resume a worker.

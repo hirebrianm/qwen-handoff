@@ -108,7 +108,8 @@ the client's time setting. Preserve any stricter limit.
 See [prompts for time limits, STOP and resume](docs/prompts.md).
 
 Codex briefs you before dispatch, announces assignments and relays blockers
-and refusals immediately. Each independently accepted item, including the
+and refusals immediately. Headers show `#3/5` when planned or `#3` without
+a known total. Each independently accepted item, including the
 last, gets its own update with available metrics. After final verification
 the separate [session summary](docs/faq.md#cost-and-speed)
 groups results by assignment and shows elapsed time, Qwen's share,

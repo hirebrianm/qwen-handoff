@@ -28,7 +28,8 @@ requires duplicating worker commands in supervisor checks.
    locations. A permission refusal takes priority. Stop immediately and
    use the required refusal prefix.
    Only an intact leading count line in a sanitized Qwen summary supplies
-   automatic claims. Other summaries remain reviewable, subject to
+   automatic claims. A space and opening parenthesis after “interrupted”
+   also delimit the counts. Other summaries remain reviewable, subject to
    redaction and truncation. The completion schema is unchanged.
 3. Codex inspects the complete diff and actual evidence and decides
    whether to accept or request a correction.

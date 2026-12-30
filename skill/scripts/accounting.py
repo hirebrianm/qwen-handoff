@@ -444,8 +444,8 @@ def _request_metrics(rows: list[dict], overlap: bool) -> dict:
     return result
 
 
-QA_COUNTS = "QA: N passed, N failed, N interrupted."
-_QA_PREFIX = re.compile(re.escape(QA_COUNTS).replace("N", r"([0-9]{1,15})") + r"(?: |$)")
+QA_COUNTS = "QA: {} passed, {} failed, {} interrupted"
+_QA_PREFIX = re.compile(QA_COUNTS.replace("{}", r"([0-9]{1,15})") + r"(?:\.(?: |$)| \()")
 
 
 def _performance(rows: list[dict]) -> dict:

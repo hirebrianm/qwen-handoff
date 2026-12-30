@@ -138,7 +138,8 @@ time and can repeat side effects.
 Compaction can omit delivery instructions from the summarized assignment.
 Append only the fixed completion contract to the native system prompt,
 scoped to finishing the task because [internal summarization](qwen-code.md#required-for-delegation)
-can share that prompt. Keep assignment content on stdin. Native schema
+can share that prompt. The trailing invocation reminds the worker of the tool
+after the stdin assignment. Neither instruction ensures compliance. Native schema
 validation remains mandatory even for JSON-shaped assistant text.
 
 Shell text and tool requests cannot establish what ran on the final

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Prioritize owner pauses for resource release. Show known plan totals
+  in live headers, remind workers of the completion tool at dispatch and
+  recognize explicit QA counts followed by parenthetical detail.
+
 - Keep the fixed structured completion rule in the native system prompt
   through `--append-system-prompt`. Count full QA command invocations and
   preserve attributable edit timing across gaps in token measurements.

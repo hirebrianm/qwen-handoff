@@ -87,7 +87,7 @@ work or effort as pending. Scale detail to the job. Use existing evidence only.
 Omit credentials, private endpoints and sensitive settings. Never poll,
 wait for approval of the briefing or delay dispatch to fill gaps.
 
-🟡 `PREPARING  ` `06:40 PM` `#0 - 0 done` `fix/pagination`
+🟡 `PREPARING  ` `06:40 PM` `#0/1` `fix/pagination`
 
 Example Project · Restore the missing record · Local model `example-small`\
 `abc1234` · Clean · Weekly 81% remaining · Developer QA `make qa`\
@@ -95,19 +95,19 @@ Item #1 Fix the page boundary · Low for a localized off-by-one error.
 Verify full and partial pages, then stop after release checks.
 
 On authorized resume, send a 🟢 `RESUMED` briefing instead. Carry the
-verified item and done count forward. Summarize prior outcomes, retained
+verified item and plan forward. Summarize prior outcomes, retained
 work, current item, remaining scope, required checks and stop boundary.
 Follow either briefing with `STARTING` for the next new item.
 
-🟢 `STARTING   ` `06:41 PM` `#1 - 0 done` `low  ` `fix/pagination`
+🟢 `STARTING   ` `06:41 PM` `#1/1` `low  ` `fix/pagination`
 
 Include the final record on each page.
 
-🟡 `CORRECTING ` `06:46 PM` `#1 - 0 done` `low  ` `fix/pagination`
+🟡 `CORRECTING ` `06:46 PM` `#1/1` `low  ` `fix/pagination`
 
 The regression fixture skipped the last page.
 
-🟠 `RECOVERING ` `06:50 PM` `#1 - 0 done` `low  ` `fix/pagination`
+🟠 `RECOVERING ` `06:50 PM` `#1/1` `low  ` `fix/pagination`
 
 The corrected test passed, but the structured handoff is missing.
 
@@ -117,9 +117,11 @@ needed, never truncate.
 - Pad the uppercase state to 11 characters. Use zero-padded local
   `HH:MM AM/PM` without a zone unless ambiguous. Identify the zone
   for explicit deadlines and final timestamps.
-- Combine `#item - count done` in one span. Expand for larger numbers.
-  Carry both numbers across sessions of the same development batch.
-  Count each currently accepted deliverable once after independent review.
+- Show `#3/5` for item 3 of five established assignments, `#3` if the total is unknown.
+  Update the total as legitimate scope emerges. In open-ended development
+  use the current milestone's position and total when established. Keep
+  that position on follow-up. Never mix a batch number with a milestone
+  denominator. Keep acceptance counts in the session report.
 - Show the bare requested effort padded to the longest approved identifier
   (five characters here). Use `--reasoning-effort` at launch, then
   `requested_reasoning_effort` or `requested effort` in `progress_line`.
@@ -134,7 +136,7 @@ audio only. Never queue skipped audio or delay alerts, reports or completion.
 Keep preferences in private host instructions. Do not add hooks or reminders.
 
 Use the private [batch index](references/codex-waiting.md#development-batch-accounting)
-for continuity. Start an intentional new batch at `#0 - 0 done`, even
+for continuity. Start an intentional new batch at `#0` (or `#0/5` for five items), even
 on the same branch. Reserve #0 for preparation. Omit the positive CLI
 item for standalone investigation. Show a supporting launch's measurements
 separately. After development starts keep the relevant or last item
@@ -143,8 +145,9 @@ consume no numbers. A requested design or investigation counts only when
 it is itself an independently acceptable deliverable.
 
 Keep `--item` and `--unit` stable across parts, attempts, batches, corrections,
-recoveries and resumptions. Supply `--total` only when known. Reopen the same
-item for unmet original requirements, even after provisional acceptance.
+recoveries and resumptions. Supply `--total` only for a known plan matching
+that numbering. Reopen the same item for unmet original requirements,
+even after provisional acceptance.
 Only new authorized scope starts a new item.
 
 ## Codex allowance reporting
@@ -243,10 +246,10 @@ hard deadline or batch maximum. The four-hour default stops even active work.
 With a binding deadline, use the remaining authorized window less one
 proportionate completion reserve, subject to stricter limits.
 
-At a **scheduling target**, stop dispatching and defer new optional checks.
-Never pass a target as `--limit`. Let productive work finish required QA
-and review within existing limits.
-A **hard deadline**, STOP or cancellation takes precedence even mid-assignment.
+At a **scheduling target**, stop dispatching and defer optional checks.
+Never pass a target as `--limit`. Finish active work and review within
+existing limits. “Finish this assignment” permits only that item's
+authorized work through review. Neither overrides a deadline or stop.
 Apply the same [dispatch and budget rules](references/codex-waiting.md#schedule-the-next-assignment)
 to initial work, corrections, recoveries and authorized resumptions.
 
@@ -305,13 +308,14 @@ preserve, affected docs and verified measurements with expected results.
 Reuse current evidence. Recheck only affected facts. Explain relevant
 failed approaches. Leave open design choices and unresolved investigation
 to Qwen within scope. Prefer direct behavioral tests using existing
-fixtures. Where practical reproduce the failure before fixing it.
+fixtures. Verify negative tests exercise the intended rejection. Where
+practical reproduce the failure before fixing it.
 
-For factual changes, supply the exact claims, verified values, units,
-populations and evidence locations. Identify text to preserve. Separate
-transcription from open interpretation. Limit new measurements or
-discovery to genuine gaps. For verification-only recovery explicitly
-forbid edits and identify the reviewed state and outstanding proof.
+Map factual claims to verified values, units, populations and evidence locations.
+State distinctions such as once per build versus per invocation. Reconcile
+conflicting comments against behavior. Identify text to preserve and open
+interpretation. Limit rediscovery to genuine gaps. For verification-only
+recovery forbid edits and identify the reviewed state and outstanding proof.
 
 Review the effective verification plan in doctor. With a named profile,
 use private `verification` instructions for recurring formatting, lint and
@@ -363,9 +367,13 @@ Qwen Code owns internal retries. Never stop based on inferred retry state.
 - On `quiet`, `inactivity`, `long_turn`, `long_batch` or a concrete concern, assess
   [worker health](references/codex-waiting.md#assess-worker-health).
   Allow productive work to continue. Apply mandatory stops regardless of progress.
-- On an immediate stop request create an empty `STOP` in the active batch
-  directory. Before a batch exists, interrupt the foreground supervisor.
-  Verify exit, cleanup and retained changes. A user stop overrides all budgets.
+- Stop immediately on cancellation or “pause now”. For convenient resource
+  release stop at the earliest safe recoverable point, even mid-item.
+  Break routine waits. Do not wait for inactivity, QA or handoff.
+  Create an empty `STOP` in the active batch directory or interrupt the
+  foreground supervisor before a batch exists. Promptly verify exit and
+  lock release, preserve edits and checkpoint outstanding work. Resume
+  only with fresh authority.
 - Relay a `permission` event to the operator immediately. Include the
   branch, item, tool if known, reported mode, impact on QA and
   any safe target known from the brief. Distinguish confirmation, denial
@@ -383,10 +391,10 @@ Qwen Code owns internal retries. Never stop based on inferred retry state.
 - On `review`, independently assess the whole delivery against the original
   acceptance criteria before requesting corrections. Check behavior, the
   full diff including new files, warnings, scope, maintainability and actual
-  test evidence. Verify tests exercise the intended behavior. For substantial
-  growth in code, test infrastructure or design complexity, check what
-  requires it and whether existing patterns suffice. Never impose line,
-  file or test quotas. Passing QA alone cannot establish correctness.
+  test evidence. At the first review boundary showing substantial code or
+  fixture growth, challenge duplicated decisions and scaffolding before
+  extending the design. Prefer existing patterns. Never impose quotas.
+  Passing QA alone cannot establish correctness.
   Treat the summary as Qwen's claim. In `qa_evidence`, `checks_only` covers
   only supervisor exits and `none` means no supervisor checks. Neither
   verifies what Qwen ran. Check `truncated_logs` for gaps in required evidence.
@@ -408,9 +416,9 @@ Qwen Code owns internal retries. Never stop based on inferred retry state.
   blocks acceptance. Record consequential findings and disposition.
 - Verify supervisor findings against current evidence before dispatch.
   For substantive corrections identify the failed requirement and check
-  whether a shared assumption explains it. Review directly affected sibling
-  cases and controls together. Record the boundary, counterexamples,
-  working behavior and required regressions in the checkpoint. Distinguish
+  whether a shared assumption fails. Check affected sibling cases
+  against controls. Group verified counterexamples in one focused correction.
+  Record the boundary, working behavior and regressions in the checkpoint. Distinguish
   proven causes from uncertainty. Correct deficient instructions. Avoid
   speculative expansion. Investigate only within authority.
 - Compare revised coverage against the cumulative checklist. Require
@@ -424,7 +432,7 @@ Qwen Code owns internal retries. Never stop based on inferred retry state.
   Look for simpler existing mechanisms
   and duplicated state or scaffolding. Improve the approach before another
   launch or surface the decision. Never use an arbitrary retry threshold.
-- Group related fixes and tests under `--kind correction` for unmet requirements.
+- Use `--kind correction` for unmet requirements.
   Use focused `--kind recovery --repairs 0` for interrupted work or missing
   handoff. Preserve item and unit. Apply [effort continuity](#choose-reasoning-effort).
 - For each separate authorized follow-up, give a focused **replacement brief**.
@@ -448,18 +456,16 @@ Qwen Code owns internal retries. Never stop based on inferred retry state.
 **Send a separate visible ✅ `ACCEPTED` update for every independently
 accepted item**, including the only or final item, after correction,
 recovery or resume, and immediately before a requested stop. Record the
-decision first. Show the item with the updated cumulative done count,
-requested effort and branch. Give the engineering result, independent
-verification and applicable commit. Worker claims, readiness, QA or a
-commit alone cannot establish acceptance. Send before continuing or
+decision first. Use the live header with requested effort and branch.
+Give the engineering result, independent verification and applicable commit.
+Worker claims, readiness, QA or a commit alone cannot establish acceptance. Send before continuing or
 giving the [session report](#finish-the-session). Never fold it into
 that report or suppress it for spacing. Alerts, STOP and cleanup take priority.
 
 Announce each transition to accepted once. Reconciliation alone creates no
-transition. After reopening, reflect the reduced count and identify any
-subsequent reacceptance. If interrupted, preserve decisions and any known
-delivery gap in the private handover. On resume reconcile against visible
-context. Give a known missed update once if still accepted, identifying its
+transition. After reopening, identify any reacceptance and count the item once.
+If interrupted, preserve decisions and any known delivery gap in the private handover.
+On resume reconcile against visible context. Give a known missed update once if still accepted, identifying its
 original session. For uncertain delivery explain the status in the briefing
 without replaying an announcement or counting a new acceptance.
 
@@ -481,7 +487,7 @@ Use compact lines for one attempt. For multiple attempts always use the
 four columns below and a weighted Totals row. Keep one row per attempt, numbering repeated
 corrections or recoveries. If requested effort varies, note the change and reason by row.
 
-✅ `ACCEPTED   ` `06:51 PM` `#1 - 1 done` `low  ` `fix/pagination`
+✅ `ACCEPTED   ` `06:51 PM` `#1/1` `low  ` `fix/pagination`
 
 Verified the last-page fix and recovered the handoff. Release checks remain.
 

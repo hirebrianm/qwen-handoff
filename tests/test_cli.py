@@ -1434,6 +1434,8 @@ class RunnerTest(unittest.TestCase):
                     self.assertEqual(contract.count("structured_output"), 1)
                     self.assertIn("separate turn", contract)
                     self.assertNotIn("--system-prompt", args)
+                    self.assertEqual(args[-2], "-p")
+                    self.assertEqual(args[-1], "Perform the stdin assignment. Finish via structured_output.")
                     self.assertEqual(json.loads(args[args.index("--json-schema") + 1]), run.SCHEMA)
                     prompt = (self.repo / "prompt").read_text()
                     self.assertNotIn("structured_output", prompt)
@@ -1455,7 +1457,7 @@ class RunnerTest(unittest.TestCase):
                         "foreground",
                         "checkout root",
                         "make qa",
-                        accounting.QA_COUNTS,
+                        "QA: 1 passed, 0 failed, 0 interrupted.",
                         "invocation",
                     ):
                         self.assertEqual(prompt.count(section), int(not flags))
@@ -1876,6 +1878,12 @@ class ProgressLineTest(unittest.TestCase):
         line = run.progress_line(state, self.BASELINE, datetime(2026, 12, 22, 9, 5, tzinfo=timezone.utc))
         self.assertEqual(line, "9:05 AM UTC | main | #3 | starting")
         self.assertEqual(state, {"item": 3})
+
+    def test_plan_growth_keeps_item_identity(self):
+        for total, label in ((None, "#3"), (5, "#3/5"), (6, "#3/6")):
+            state = dict(item=3, total=total)
+            line = run.progress_line(state, self.BASELINE, datetime(2026, 1, 1))
+            self.assertEqual(line.split(" | ")[2], label)
 
     def test_detached_head_names_the_commit(self):
         state = {"item": 1, "total": 4, "phase": "qwen"}

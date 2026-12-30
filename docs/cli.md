@@ -57,7 +57,8 @@ the worker's permissions or the time budget. Avoid sensitive text.
 Qwen Code chooses its approval mode for every task. The runner does
 not set tool grants, exclusions, approval mode or plan mode.
 It supplies a fixed completion rule via Qwen Code's `--append-system-prompt`.
-The brief, guidance and verification plan stay on stdin.
+A fixed trailing `-p` reminder names `structured_output`. The brief, guidance
+and verification plan stay on stdin.
 Keep `--item` and `--unit` stable across corrections and recovery. For a
 separately launched follow-up supply a [replacement brief](../skill/SKILL.md#review-or-correct)
 as the positional assignment. `--kind` classifies the attempt and

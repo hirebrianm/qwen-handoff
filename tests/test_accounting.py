@@ -91,19 +91,21 @@ class UsageTest(StreamFixture):
 
 class ReportingExamplesTest(unittest.TestCase):
     def test_completed_examples_show_every_acceptance_before_session_totals(self):
-        # Check the published counters, independent of timestamps, prose and Markdown styling.
+        # The plan denominator stays independent of acceptance counts.
         root = Path(__file__).resolve().parents[1]
         for path, minimum in (("skill/SKILL.md", 1), ("docs/faq.md", 2)):
             with self.subTest(path=path):
                 text = (root / path).read_text(encoding="utf-8")
                 updates, _ = re.split(r"\bElapsed\b.*?\bQwen\b", text, maxsplit=1)
-                headers = re.findall(r"(PREPARING|STARTING|ACCEPTED).*?#(\d+)\s*-\s*(\d+)\s+done", updates)
-                self.assertTrue(headers)
-                self.assertEqual(headers[0], ("PREPARING", "0", "0"))
-                started = [item for state, item, _ in headers if state == "STARTING"]
-                self.assertGreaterEqual(len(started), minimum)
-                accepted = [(item, int(done)) for state, item, done in headers if state == "ACCEPTED"]
-                self.assertEqual(accepted, [(item, n) for n, item in enumerate(started, 1)])
+                headers = re.findall(r"`([A-Z]+\xa0*)` `\d\d:\d\d [AP]M` `#(\d+)/(\d+)`", updates)
+                self.assertEqual(headers[0][1:], ("0", str(minimum)))
+                for state, item, total in headers:
+                    self.assertEqual(len(state), 11)
+                    self.assertLessEqual(int(item), int(total))
+                    self.assertEqual(int(total), minimum)
+                started = [item for state, item, _ in headers if state.strip() == "STARTING"]
+                self.assertEqual(len(started), minimum)
+                self.assertEqual([item for state, item, _ in headers if state.strip() == "ACCEPTED"], started)
 
     def test_compact_throughput_and_required_multi_item_table(self):
         root = Path(__file__).resolve().parents[1]
@@ -346,7 +348,13 @@ class AccountingTest(unittest.TestCase):
         totals = accounting.totals([row])
         self.assertNotIn("developer_qa", totals)
         self.assertEqual(totals["reported_qa"]["interrupted"], 1)
+        claim = row["summary"].removesuffix(".")
+        reported = accounting.totals([row | dict(summary=claim + " (cancelled by user)")])
+        self.assertEqual(reported, totals)
         for change in (
+            dict(summary=claim),
+            dict(summary=claim + " tests"),
+            dict(summary=claim + ", maybe more"),
             dict(summary_source="check"),
             dict(worker_status=None),
             dict(investigate=True),
