@@ -1,7 +1,9 @@
 # Installation and maintenance
 
-For guided setup, [ask Codex to install](../README.md#install-with-codex).
-For manual setup, use a trusted shell, a Codex host with skill support,
+[Choose your coding assistant](supervisors.md) first. For Codex, use
+[guided installation](#guided-installation-with-codex) or [manual setup](#verify-the-source).
+Experimental evaluations use the same installer in isolation.
+In a terminal, use a trusted shell, an assistant with local skill and command access,
 Git supporting absolute rev-parse paths and a filesystem with POSIX directory locking.
 Use CPython 3.10+ on Linux or 3.13+ on macOS. Python added
 [macOS waitid support](https://docs.python.org/3.13/library/os.html#os.waitid)
@@ -12,6 +14,33 @@ Use the same interpreter for installation, [doctor](diagnostics.md)
 and launch. The installer does not fetch anything. Named time zones
 require system IANA time zone data. The commands below use `python3`
 for the chosen interpreter.
+
+## Guided installation with Codex
+
+Copy this into Codex for the latest stable release.
+
+```text
+Install the latest published stable Qwen Handoff from
+https://github.com/hirebrianm/qwen-handoff/releases/latest
+for my Codex user.
+Verify the repository and stable tag. Fetch the tagged source, confirm
+its commit and VERSION, and check available integrity evidence for it.
+If no stable release exists or verification fails, stop and explain.
+
+Check prerequisites, existing installs, registrations and active workers.
+Stop if workers are active. Preserve settings, profiles, permissions and
+backups. Ask before upgrading or resolving conflicts.
+Use the release's installation guide. Preview the supported installer,
+apply it to a private destination and verify status and installed files
+against the source. Keep one supported Codex registration.
+Verify fresh discovery and version, or explain any restart still needed.
+Give me the verified source and installation locations, executable
+paths and version to retain privately for the next conversation.
+Retain the verified source for maintenance. Do not inspect personal
+configuration or consumer projects, change Qwen Code or start inference.
+```
+
+After installation, [save the setup details](#keep-for-your-next-conversation).
 
 ## Verify the source
 
@@ -24,8 +53,9 @@ Record the tag and commit you reviewed for future maintenance.
 
 In a fresh terminal, paste this block and enter the two reviewed values
 when prompted. It fetches just that tag into a new private directory.
-Stop on any failure. Use the installation guide from that source for
-the remaining steps.
+Stop on any failure. Follow the selected release for installer commands.
+For experimental discovery, review [version limits](supervisors.md#prepare-a-disposable-evaluation)
+and skip Codex registration.
 
 ```sh
 set -eu
@@ -72,7 +102,7 @@ temporary directories. The installer does not install itself. See [archive repro
 
 ## Install privately
 
-Check Codex for existing registrations and locate any physical installation
+Check the assistant for existing registrations and locate any physical installation
 and backups first. For an existing managed copy use [maintenance](#upgrade-rollback-and-removal).
 Do not overwrite an unmanaged skill. Use a fresh private parent owned by
 you, outside discovery and disjoint from the source. The destination must
@@ -101,9 +131,14 @@ cmp LICENSE "$DEST/LICENSE"
 ## Private installation and discovery
 
 Keep one physical installation and one effective registration per authorized
-supervisor. Prefer a host-specific registration where supported. Check all
-Codex skill locations, including existing `~/.codex/skills` entries. Skip
-linking if already discoverable.
+supervisor. For [experimental assistants](supervisors.md#prepare-a-disposable-evaluation),
+return to the selected assistant's registration steps now. The installer
+never changes registrations or client settings.
+
+### Codex registration
+
+Check all Codex skill locations, including existing `~/.codex/skills`
+entries. Skip linking if already discoverable.
 
 The [Codex user skills directory](https://developers.openai.com/codex/skills/)
 below is shared. [Qwen Code](https://qwenlm.github.io/qwen-code-docs/en/users/features/skills/)
@@ -124,22 +159,22 @@ cmp "$LINK/SKILL.md" "$DEST/SKILL.md"
 ```
 
 Restart the host if needed and open a fresh Codex conversation to
-[verify discovery](../README.md#check-readiness). Confirm one enabled
+[verify discovery](prompts.md#read-only-readiness). Confirm one enabled
 skill resolving to the installed `SKILL.md` and check its sibling `VERSION`.
 A file comparison alone cannot establish discovery. Keep source and backup
 trees outside discovery. No inference is needed.
 
-For a future [Antigravity discovery trial](https://antigravity.google/docs/customization-discovery/),
-its personal `~/.gemini/config/skills.json` supports an `entries` path to the
-individual skill directory. Use the absolute managed leaf, never its parent.
-Manifests add to standard discovery. Check for shadowing and duplicates.
-This route is [unverified](architecture.md#supervisor-compatibility).
-The installer never edits registrations or client settings.
+## Keep for your next conversation
 
-Try the [optional readiness prompt](../README.md#check-readiness) before
-choosing a checkout. The installer leaves Qwen Code and personal guidance
-alone. The setup guide, examples and installer remain in the verified
-source copy.
+Keep a private note of the verified source directory, installed directory,
+release, registration, absolute Python and Qwen Code launcher paths, provider
+and exact model ID if known. Include unresolved checks. Never include keys
+or settings contents. Share only approved details with the next session.
+A new conversation may have no previous context or authority.
+
+Request a [read-only readiness check](prompts.md#read-only-readiness)
+before the [disposable trial](tutorial.md#short-compatibility-trial).
+The examples and installer remain in the source copy.
 
 ## What the installer verifies
 
@@ -192,8 +227,8 @@ Do not discard unexpected files.
 
 After upgrade or rollback, run `python3 -I -B install.py status --dest "$DEST"`,
 compare against the corresponding trusted source and recheck discovery.
-After removal, confirm `not installed` and remove only the discovery
-symlink you verified still points to that destination. Private profiles
+After removal, confirm `not installed` and remove only the registration
+verified to point to that destination. Private profiles
 and batch records remain.
 
 ### Upgrading from v0.1.0

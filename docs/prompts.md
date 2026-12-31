@@ -1,23 +1,81 @@
-# Prompts for Codex
+# Prompts for your coding assistant
 
-For step-by-step help, use [guided setup](getting-started.md#guided-setup).
-Otherwise start with the [installation prompt](../README.md#install-with-codex)
-and optional [readiness check](../README.md#check-readiness). You can
-try a disposable project first or go directly to your own checkout.
+<!-- pyml disable-next-line MD033 -->
+<a id="prompts-for-codex"></a>
+
+Before installation, use [guided setup](getting-started.md#guided-setup)
+or [evaluate an unfamiliar assistant](supervisors.md#before-installing).
+These prompts go in your assistant's conversation.
+
+## Activate the skill
+
+After installation, select the skill with the task in the same message.
+In Codex, type `$qwen-handoff` before the prompt. Here is a short request.
+
+```text
+$qwen-handoff Assess readiness without a project. Use only authorized
+nonsecret information. No writes, client launches, private file access or worker inference.
+```
+
+For experimental hosts check the documented invocation for
+[Antigravity](supervisors.md#antigravity), [Claude Code](supervisors.md#claude-code)
+or [Copilot CLI](supervisors.md#github-copilot-cli). Confirm actual
+activation. A name in prose may do nothing. Complete the [experimental controls](supervisors.md#prove-supervision)
+before any live trial on a new host. Always agree on access, provider,
+data, budget and scope before delegating.
+
+## Read-only readiness
+
+Open a fresh conversation with the [setup details](installation.md#keep-for-your-next-conversation).
+[Activate the skill](#activate-the-skill). This assessment can precede project selection.
+
+```text
+Perform a read-only readiness assessment without a project.
+Check installation integrity, correspondence with trusted source if
+available, registration, fresh discovery, version and host prerequisites.
+Identify the intended Qwen Code launcher. Check trusted package metadata
+and option definitions for version and required headless interfaces.
+Distinguish model and provider settings from observed behavior.
+
+Use only authorized nonsecret information. Ask before inspecting personal
+configuration or wrappers. Do not read credentials, environment files,
+memories, session history or consumer projects. Do not run the client, change
+settings, write files or start inference.
+
+Report Verified, Warning, Blocker and Unverified findings with evidence
+and the smallest useful next step.
+```
+
+Compare with the [sample report](diagnostics.md#readiness-before-choosing-a-project).
+
+## Find my model ID
+
+```text
+Help me identify the model ID for Qwen Code. Ask which service
+I use and guide me to its model list and the selected entry.
+Explain which value to give Handoff. Use only nonsecret details I
+provide. Do not access settings, run commands or contact a provider.
+```
 
 ## Disposable compatibility trial
 
-Start a separate conversation with access to the verified Handoff source.
-Give Codex its location if needed. This [short trial](tutorial.md#short-compatibility-trial)
-uses your existing installations and requires no additional Python packages
-or build tools.
+Review the [expected results](tutorial.md#short-compatibility-trial).
+Start a separate conversation with the [setup details](installation.md#keep-for-your-next-conversation)
+and [activate the skill](#activate-the-skill). First prepare without launching a worker.
 
 ```text
-Use $qwen-handoff for the short trial in docs/tutorial.md from the
-verified Handoff source. Agree on the launcher, model, provider,
-permitted data, absolute Python path and one overall deadline first.
+Review the short trial in docs/tutorial.md from my verified source.
+Confirm the launcher, absolute Python path, provider, model ID,
+permitted data, expected costs and one overall deadline with me.
+Explain what you will create and remove. No writes or worker
+inference yet. Stop for my approval.
+```
 
-I authorize inference and a private disposable checkout. Copy only
+Only after agreement, send the following authorization.
+
+```text
+I authorize inference within the agreed budget and deadline and
+a private disposable checkout. Copy only
 greeting.py and test_greeting.py from examples/python to its root.
 Initialize Git, stage both files and make one local baseline commit
 there only. I approve the tutorial's temporary evidence capture,
@@ -47,13 +105,13 @@ No installs, configuration changes, consumer projects or publication.
 
 ## Assess an existing project
 
-Name the profile if you have one. Otherwise Codex can propose standalone
-options or a profile for review.
+[Activate Handoff](#activate-the-skill). Name the profile if you have one. Otherwise
+the supervisor can propose standalone options or a profile for review.
 
 ```text
-Use $qwen-handoff to assess this checkout passively. Verify identity,
-branch, HEAD and existing work. Review project instructions, the
-formatter, lint, full QA and their side effects. Flag untrusted inputs.
+Assess this checkout passively. Verify identity, branch, HEAD and
+existing work. Review project instructions, the formatter, lint,
+full QA and their side effects. Flag untrusted inputs.
 Review only the named Handoff profile and its inherited defaults if
 specified. Run Doctor with the intended options when available.
 
@@ -66,34 +124,52 @@ No project execution, edits, Git changes or inference. Stop for review.
 
 ## Configure Qwen-owned verification
 
-> Use $qwen-handoff to review the formatter, lint and full QA commands for
-> this project. Propose a private verification block and the files to protect.
-> After approval, save it in this project's profile and run doctor.
-> Confirm Qwen owns the checks and flag duplicates. Do not start inference.
+```text
+Review this project's formatter, lint and full QA commands.
+Propose a private verification block and the files to protect.
+After approval, save it in this project's profile and run doctor.
+Confirm Qwen owns the checks and flag duplicates. Do not start inference.
+```
 
 Use [user guidance](configuration.md#where-to-put-recurring-decisions) for
 shared habits and project guidance for local conventions. Put required
 checks in `verification` so they stay out of investigations and inspection.
 [Examples](../examples/README.md) cover Make and direct commands.
 
+## Plan and review a milestone
+
+Follow the export example to [compare designs](workflow.md#investigate-before-choosing-a-design),
+[record a milestone](workflow.md#record-the-decision), [request a correction](workflow.md#authorize-and-supervise)
+or [prepare publication](workflow.md#deliver-under-owner-control).
+
+```text
+Review the completed milestone against its original acceptance cases.
+Inspect the full diff, new files and authorized QA evidence. Identify
+untested boundaries, regressions and outstanding work. Report what
+you can independently confirm. No edits, new checks, worker inference
+or Git changes. Stop for my decision.
+```
+
 ## First investigation
 
-> Use $qwen-handoff for one investigation of the agreed behavior.
-> I authorize worker inference within our agreed scope and budget.
-> Request findings with file references. No edits or validation commands.
-> Review the answer and check the working tree.
+```text
+Run one investigation of the agreed behavior.
+I authorize worker inference within our agreed scope and budget.
+Request findings with file references. No edits or validation commands.
+Review the answer and check the working tree.
+```
 
 Investigation leaves native tools and permissions intact. Arrange any
 required access restrictions in the client or operating system first.
 
 ## First implementation
 
-Agree on the checkout, profile or standalone options, model, provider,
+[Activate Handoff](#activate-the-skill). Agree on the checkout, profile or standalone options, model, provider,
 scope, verification and budget first. A disposable trial cannot establish
 trust or native permissions here.
 
 ```text
-Use $qwen-handoff for the one approved change in this checkout.
+Delegate the one approved change in this checkout.
 I authorize inference and supervised development within the agreed
 scope and budget. Preserve existing work. Have Qwen add the agreed
 regression, implement the fix and run the approved verification plan,
@@ -107,27 +183,34 @@ Stop after this assignment.
 
 ## Small bug fix
 
-> Use $qwen-handoff for the agreed final-page bug only. I authorize
-> inference under our agreed limits. Reproduce the missing record, add
-> a regression and preserve ordering. Run the approved QA plan. Review
-> the full diff and evidence. Stop before committing.
+```text
+Delegate the agreed final-page bug only. I authorize
+inference under our agreed limits. Reproduce the missing record, add
+a regression and preserve ordering. Run the approved QA plan. Review
+the full diff and evidence. Stop before committing.
+```
 
 ## Continue supervised work
 
-> Use $qwen-handoff to continue the approved backlog in order. Reuse verified
-> findings, review each change and group routine progress updates. Stop on blockers.
+```text
+I authorize continued worker inference within our agreed limits.
+Work through the approved backlog in order. Reuse verified findings,
+review each change and group routine updates. Stop on blockers.
+```
 
 With [adaptive reasoning](configuration.md#optional-reasoning-effort)
-enabled, you can leave effort selection to Codex. It keeps the same
+enabled, you can leave effort selection to the supervisor. It keeps the same
 request across parts and automatic repairs. If a separate follow-up
-changes the nature of the work, Codex can reconsider within your approved
+changes the nature of the work, it can reconsider within your approved
 levels. An explicit selection takes precedence.
 
 ## Overnight scheduling target
 
-> Use $qwen-handoff to continue development until 8 AM tomorrow.
+```text
+Continue approved development until 8 AM tomorrow, Chicago time.
+```
 
-Before an unattended session, Codex [checks the reachable backlog](../skill/SKILL.md#schedule-assignments)
+Before an unattended session, the supervisor [checks the reachable backlog](../skill/SKILL.md#schedule-assignments)
 and flags foreseeable gates while you can still resolve them.
 
 With an agreed scope and time zone, “continue development until” sets a
@@ -139,10 +222,12 @@ Clarify ambiguous dates or limits before relying on extra time.
 
 ### Finish an underway milestone
 
-> At 8 AM tomorrow Chicago time, start no new milestone. If the current
-> milestone is underway, I authorize its remaining approved assignments
-> and corrections through review. Hard stop by 9 AM Chicago time even if
-> incomplete. Respect all existing limits and stop on blockers.
+```text
+At 8 AM tomorrow Chicago time, start no new milestone. If the current
+milestone is underway, I authorize its remaining approved assignments
+and corrections through review. Hard stop by 9 AM Chicago time even if
+incomplete. Respect all existing limits and stop on blockers.
+```
 
 Here 8 AM limits **starting milestones**. This explicitly permits new
 batches for the active milestone after 8 AM. It does not extend any
@@ -150,10 +235,12 @@ batch or hard deadline. Without that permission defer fresh batches.
 
 ## Explicit hard deadline
 
-> Use $qwen-handoff to continue the agreed work. Hard stop by 8 AM tomorrow
-> in my local time zone, even mid-assignment. Allow time for cleanup.
+```text
+Continue the agreed work. Hard stop by 8 AM tomorrow
+in my local time zone, even mid-assignment. Allow time for cleanup.
+```
 
-Codex resolves the date and zone. Each launch normally gets the
+The supervisor resolves the date and zone. Each launch normally gets the
 [remaining window](../skill/references/codex-waiting.md#resolve-and-preserve-the-deadline)
 less a completion reserve, subject to stricter limits. A short estimate
 does not shorten that window. Deadlines are [cooperative](safeguards.md).
@@ -161,27 +248,35 @@ No target overrides a hard limit, STOP or cancellation.
 
 ## Stop and resume
 
-> Stop now. Cancel active work, verify cleanup, preserve partial edits
-> and record the checkpoint. Do not resume.
+```text
+Stop now. Cancel active work, verify cleanup, preserve partial edits
+and record the checkpoint. Do not resume.
+```
 
 For convenient resource release, request a pause at the earliest safe
 point. This can interrupt active work. To finish the current assignment,
 say “Stop at the next validated checkpoint.” When ready to resume, give fresh authorization.
 
-> Resume $qwen-handoff on the same checkout and branch for the next
-> approved item only. Verify the checkpoint, retained edits and outstanding
-> validation before launching. Stop if the checkout has changed unexpectedly.
+```text
+I authorize resuming supervised development and worker inference
+within our agreed limits on the same checkout and branch. Continue
+the interrupted item only. Verify the checkpoint, retained edits and outstanding
+validation before launching. Stop if the checkout has changed unexpectedly.
+```
 
 A resume keeps the same development batch, item numbers and accepted
 count. Ask for a new batch to start again at `#0`. Preparation,
 review and verification alone do not consume item numbers.
 
-## What Codex reports
+<!-- pyml disable-next-line MD033 -->
+<a id="what-codex-reports"></a>
 
-Codex briefs you on the plan or retained progress, announces items and
+## What the supervisor reports
+
+The supervisor briefs you on the plan or retained progress, announces items and
 relays blockers and refusals immediately. Each independent acceptance gets
 its own [update with metrics](../skill/SKILL.md#report-assignment-outcomes),
 including the last one. After final verification, the separate
 [session summary](faq.md#cost-and-speed) groups attempts by item and
-preserves significant gaps. Codex sends it even after a stop if the host
-can still respond. Ask separately for diagnostics or recommendations.
+preserves significant gaps. Expect a summary even after a stop if
+the supervisor can still respond. Ask separately for diagnostics or recommendations.

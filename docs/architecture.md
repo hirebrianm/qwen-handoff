@@ -1,6 +1,6 @@
 # How one assignment runs
 
-The supervisor is the coding agent applying the [skill](../skill/SKILL.md).
+The supervisor is the AI coding assistant applying the [skill](../skill/SKILL.md).
 Codex is the only operationally verified supervisor. Qwen Code remains the
 sole development and QA client.
 
@@ -50,6 +50,7 @@ timeouts see [safeguards](safeguards.md).
 
 ## Supervisor compatibility
 
+For setup and a first capability check, [choose your assistant](supervisors.md).
 One managed installation supplies the instructions and Python runtime.
 The supervisor makes decisions and communicates with the operator. The
 runtime has no host selector. Check [discovery](installation.md#private-installation-and-discovery)

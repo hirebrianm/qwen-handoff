@@ -13,7 +13,7 @@ For missing models, failed login or desktop differences start with
 For local inference check the model's memory, context and hardware needs.
 
 **Can another AI supervise?** Only Codex has been operationally verified.
-Skill discovery alone is insufficient. See the [evaluation procedure](architecture.md#evaluate-a-supervisor).
+Skill discovery alone is insufficient. [Choose an assistant](supervisors.md) and start with the capability check.
 
 **Can different projects use different models?** Yes. Each profile can
 override the model and trusted launcher. Qwen owns provider selection. Check the effective model,
@@ -21,7 +21,7 @@ tool support and permissions for each route.
 
 **What leaves my machine?** A remote inference provider can receive
 instructions, supplied context, code, tool results and diagnostics.
-Local routing for Qwen does not control Codex, client telemetry or network
+Local routing for Qwen does not control the supervisor, client telemetry or network
 access by trusted project programs. Review each separately.
 
 **Do I need a particular language, Make or new tooling?** No consumer
@@ -81,7 +81,7 @@ Check the installed release before relying on unreleased diagnostics.
 
 **When do I get a report?** Expect a [briefing](../skill/SKILL.md#report-useful-progress)
 and separate [assignment outcomes](../skill/SKILL.md#report-assignment-outcomes)
-even for a single item. Here the second item needs recovery.
+even for a single item. In this Codex example the second item needs recovery.
 
 🟡 `PREPARING  ` `11:54 PM` `#0/2` `fix/pagination`
 
@@ -265,7 +265,7 @@ time as a share of total Qwen time. For example, 20 minutes of corrections
 in 60 minutes of worker execution gives `00:20:00 (33.3% of Qwen)`.
 This covers the whole correction launch, including Qwen's verification.
 Time outside Qwen can include planning, review and waiting. It cannot
-measure Codex inference.
+measure supervisor inference.
 
 **What if the session stops early?** Missing structured completion leaves
 the item unresolved. Existing [attempt records](cli.md) and authorized

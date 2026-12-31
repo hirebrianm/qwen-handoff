@@ -1,8 +1,30 @@
-# Portable preflight
+# Troubleshooting and preflight
+
+## Start with the symptom
+
+| Problem | First check |
+| --- | --- |
+| Installed Qwen Code but have no model | [Choose a provider](providers.md#choose-one-route), then use `/auth` in Qwen Code. |
+| Unsure which ID to enter | Match [the provider entry](providers.md) to the exact ID, including any prefix. |
+| Empty list or model missing | Check the selected account, available models and [provider group](#model-and-login-problems). |
+| Authentication fails | Verify the endpoint and key variable privately in the [launch environment](#model-and-login-problems). |
+| Local connection refused | Check that the server is running and the port matches [its settings](providers.md#local-endpoint). |
+| Server runs elsewhere | Use the [approved remote address](providers.md#private-endpoint). Localhost reaches your own computer. |
+| Works only in a terminal | Compare launcher, native home and [desktop credentials](#model-and-login-problems). |
+| Skill missing | Check the [registration for your assistant](supervisors.md) in a fresh session. |
+| Reference unreadable | Verify the target, file access and [complete reads](supervisors.md#prove-supervision). Stop if incomplete. |
+| Chat works but delegation fails | Check [tools and structured completion](#model-and-login-problems). |
+| No checks suggested | Review existing CI or [define one check](onboarding.md#start-with-one-repeatable-check). |
+| Cannot edit or run tests | Stop. Review the [specific refusal](#permission-reports) with the owner. |
+| Tests pass but behavior is wrong | Compare [actual and expected output](workflow.md#authorize-and-supervise) before requesting a fix. |
+| Interrupted worker | [Confirm cleanup](#operator-recovery) and inspect retained changes before resuming. |
+| Assistant lacks a safeguard | Stop the affected work and [record the gap](supervisors.md#prove-supervision). |
+
+For runner outcomes and less common failures see [detailed symptoms](#diagnosis-by-symptom).
 
 ## Readiness before choosing a project
 
-Use the [readiness prompt](../README.md#check-readiness) on request.
+Use the [readiness prompt](prompts.md#read-only-readiness) on request.
 Check [installation and discovery](installation.md#private-installation-and-discovery)
 and [native client requirements](qwen-code.md#required-for-delegation)
 separately. Check trusted local package metadata and option definitions
@@ -191,9 +213,8 @@ unattended work.
 
 | Symptom | Action |
 | --- | --- |
-| No QA suggestions | Assessment only suggests plausible Make targets. Review the project guide and CI. Supply [direct commands](../examples/README.md#without-make) in the brief. |
 | Checkout mismatch | Verify the absolute path, branch and profile identity. Reassess the intended checkout. Never create a temporary worktree to bypass a configuration issue. |
-| Existing ancestor environment | Verify which provider and settings Qwen itself loads with a harmless probe. Keep shared files intact. |
+| Existing ancestor environment | Verify which provider and settings Qwen itself loads using authorized nonsecret evidence. Get explicit approval before a live probe. Keep shared files intact. |
 | Private routing retired | Stop and review [migration](configuration.md#native-permissions-and-migration) before selecting a native configuration. |
 | Combined completion and action | Qwen can skip the action. Inspect retained edits before an authorized recovery. Require the report in its own turn. |
 | Unexpected verification plan | Check doctor, remove redundant legacy entries when migrating and review instructions in both guidance fields. |

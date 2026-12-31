@@ -2,7 +2,7 @@
 
 New here? [Install the applications](getting-started.md#3-install-the-applications)
 and [connect a model](providers.md). Already set up? Keep your configuration
-and request a [read-only readiness assessment](../README.md#check-readiness).
+and request a [read-only readiness assessment](prompts.md#read-only-readiness).
 Use this reference to check a client version, review native access or
 investigate a specific limitation. Start with default tuning.
 

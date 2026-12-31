@@ -1,19 +1,24 @@
 # Getting Started
 
-Your first goal is a small, observable change in a disposable Git project.
-You can skip anything already working. Stuck at **model ID**?
-[Find the exact value](providers.md) before you continue.
+Use your AI coding assistant to supervise one small change in a disposable
+project. You choose what it may do. Qwen Code makes the edits and runs
+the tests. Your assistant reviews both.
+
+Already set up? [Choose an assistant](supervisors.md) · [Connect a model](#4-connect-one-model) ·
+[Install Handoff](#5-install-and-check-handoff) · [Try it](#6-try-one-change)
 
 ## Guided setup
 
-Paste this into **Codex** if you'd like help. You can start before installing
-the skill. If you prefer to do it yourself, start at [step 1](#1-understand-the-workflow).
+Paste this into **your coding assistant** if you'd like help. You can start before installing
+the skill. To follow the steps yourself, start at [step 1](#1-understand-the-workflow).
 
 ```text
 Guide me through https://github.com/hirebrianm/qwen-handoff
 using docs/getting-started.md. Explain one step at a time.
 
-Start with a read-only inventory of trusted programs and versions.
+Check docs/supervisors.md first. If my assistant is unverified,
+start with the capability assessment and stop before installation.
+Otherwise use an authorized read-only inventory of trusted tools.
 Tell me what's missing and what's optional. Ask whether I already
 have model access. Help me choose a local or hosted provider,
 understand costs and identify the exact model ID for Qwen Code
@@ -33,19 +38,17 @@ approval of model, destination, data, scope and budget. No publishing.
 
 ## 1. Understand the workflow
 
-You decide what to build, where code may go and when to stop. Your AI
-supervisor turns that decision into an assignment and reviews the result.
-Qwen Handoff is the skill and local Python tooling that deliver the assignment,
-monitor the worker and keep private records.
+Your coding assistant acts as the **supervisor**. A skill gives it
+instructions for a particular job. Qwen Handoff adds local Python tools
+that deliver assignments, monitor the worker and keep private records.
 
 ```mermaid
 flowchart TD
-  O[Project owner] <-->|Scope and decisions| S[AI supervisor]
+  O[You] <-->|Decisions| S["Assistant as supervisor"]
   S <-->|Brief and evidence| H[Qwen Handoff]
-  H <-->|Launch and events| Q[Qwen Code]
-  Q <-->|Prompts and replies| M["Model via local or hosted provider"]
-  Q <-->|Edits and checks| P["Project and tests"]
-  P -->|Changes for review| S
+  H <-->|Launch and progress| Q[Qwen Code]
+  Q <-->|Prompts and replies| M["Local or hosted model"]
+  Q <-->|Edits and checks| P[Your project]
 ```
 
 Qwen Code is the development **client**. It asks a language **model** what
@@ -54,12 +57,20 @@ assurance (QA) checks. The **provider** runs the model and returns its
 answers. Generating those answers is called **inference**. Installing
 the client is only the first step. You also need access to a model.
 
+### Choose your assistant
+
+**Codex** is the only operationally verified supervisor. For Antigravity,
+Claude Code, GitHub Copilot CLI or another assistant, start with the
+[disposable evaluation](supervisors.md#before-installing) instead of
+installing Codex. Continue to live work only after proving the required
+capabilities. [Model support](providers.md) is a separate question.
+
 ## 2. Check what you need
 
 | When | What you need |
 | --- | --- |
 | Required on the host | Linux with CPython 3.10+ or macOS with CPython 3.13+, Git and local directory locking |
-| Required for supervision | Codex with skills and local command access, plus Qwen Handoff |
+| Required for supervision | An assistant with skills and reliable local command control, plus Handoff |
 | Required for delegation | Qwen Code, one compatible model and provider, approved access and a Git checkout with a commit |
 | Recommended for real work | Backups, shared project instructions, repeatable checks and a plan |
 | Optional | Make, a private profile, a formal roadmap, local model hardware and reasoning settings |
@@ -80,17 +91,16 @@ In a **terminal** outside any project, check existing tools first.
 ```sh
 git --version
 python3 --version
-command -v codex
 command -v qwen
 ```
 
 - Missing or old tools? Install [Git](https://git-scm.com/downloads/)
   and [Python](https://www.python.org/downloads/). Verify the
   [required operating system features](installation.md) with the same Python.
-- Use [Codex CLI](https://developers.openai.com/codex/cli/) or a local
-  Codex app with [skills](https://developers.openai.com/codex/skills/).
-  Start `codex` or open the app and sign in. Expect a conversation where
-  you can authorize local commands. App users can skip the `codex` path check.
+- **Codex users** can [install and sign in](https://developers.openai.com/codex/cli/)
+  using the command-line interface (CLI) or an app with local skills.
+  For the CLI, check `command -v codex` and run `codex` in a trusted
+  directory. Expect a conversation with local command approvals.
 - For a fresh Qwen Code installation, one [official option](https://qwenlm.github.io/qwen-code-docs/en/users/quickstart/)
   uses [Node.js 22+](https://nodejs.org/en/download) and npm in your user account.
 
@@ -106,52 +116,46 @@ The latest client may differ from the [versions exercised here](qwen-code.md#req
 
 ## 4. Connect one model
 
-In a terminal, start in a private, empty directory to keep project
-files out of this first check. For example, in a fresh shell run the
-following commands. If you already have settings, keep them.
+Installing Qwen Code gives you the application. Before sending a task,
+choose [where the model runs](providers.md#choose-one-route) and review
+cost and privacy. If your model is already configured, keep that setup.
 
-```sh
-scratch=$(mktemp -d) && cd "$scratch" && qwen
-```
-
-Use the [provider guide](providers.md) to choose **one** route, confirm the account
-and destination, and record the exact model ID. If the model is missing or
-authentication fails, [check the active settings](diagnostics.md#model-and-login-problems)
-before continuing. A chat reply alone leaves tool access untested.
+1. **Terminal.** If Qwen Code is closed, run `qwen` once in a private,
+   empty directory. Otherwise use the open session.
+2. **Inside Qwen Code.** Use `/auth` for a new login or provider, then
+   `/model` to select a model. Already signed in? Go straight to `/model`.
+   If you need manual settings, use the [provider examples](providers.md).
+3. **Confirm the selection.** Record the exact [model ID](providers.md),
+   such as `local-code` for the example server. Check the account and
+   [destination](providers.md#check-the-effective-route) privately.
+   [Empty list or failed login?](diagnostics.md#model-and-login-problems)
 
 ## 5. Install and check Handoff
 
-Use the [installation prompt in Codex](../README.md#install-with-codex)
-or [install manually](installation.md). Keep the verified release source
-for the examples and maintenance. Follow that version's instructions for
-commands and features. The default branch may be ahead of the release.
+Use the [Codex installation prompt](installation.md#guided-installation-with-codex)
+or [manual installer](installation.md#verify-the-source). In a disposable
+evaluation, follow [your assistant's route](supervisors.md) and reuse the
+verified installation. Follow the selected version's instructions.
+The default branch may be ahead of the release.
 
-Open a **fresh Codex conversation** and paste the
-[read-only readiness prompt](../README.md#check-readiness). Expect one
-discovered skill, the matching version and verified files. If missing,
-check [registration and duplicates](installation.md#private-installation-and-discovery)
-and restart the host. Resolve blockers before launching. Project access
-and provider behavior can still be [unverified](diagnostics.md#readiness-before-choosing-a-project).
+Keep the [setup details](installation.md#keep-for-your-next-conversation)
+for a fresh conversation. Activate the skill and paste the
+[read-only readiness prompt](prompts.md#read-only-readiness).
+Expect one discovered skill, the matching version and verified files.
+[Resolve blockers](diagnostics.md) before launching. This check cannot
+establish live access.
 
 ## 6. Try one change
 
-In a **separate Codex conversation**, review and paste the
-[disposable trial prompt](prompts.md#disposable-compatibility-trial)
-when ready to authorize inference. Give the verified source location,
-launcher and model ID. Agree on a deadline. The trial creates its own
-two-file checkout, runs passive assessment and uses Doctor to check local
-prerequisites. It needs no extra packages or profile.
-
-Expect **one pass → one deliberate failure → one pass**. Qwen changes the
-test to expect `Welcome, Sam!`, reports the mismatch, then corrects the
-code. Codex verifies both outcomes and the exact diff. The first blocked
-report is intentional only for that mismatch. A denial, missing evidence
-or a different failure stops the trial. Preserve the work and
-[diagnose the cause](diagnostics.md#diagnosis-by-symptom) before any retry.
+[Preview the greeting trial](tutorial.md#short-compatibility-trial).
+In a separate assistant conversation, supply your setup details and use
+the [preparation prompt](prompts.md#disposable-compatibility-trial).
+Approve inference separately. Expect one pass, an independently confirmed
+failure and a corrected pass. No profile or extra packages are required.
 
 ## 7. Start your project
 
-Switch to the intended checkout in Codex. [Prepare the project](onboarding.md)
+Open your project in the assistant. [Prepare the project](onboarding.md)
 and use the [passive assessment prompt](prompts.md#assess-an-existing-project).
 Agree on the baseline, checks and one testable change. No suggested checks?
 [Supply your existing commands](../examples/README.md#without-make).

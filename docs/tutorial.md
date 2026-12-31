@@ -2,20 +2,42 @@
 
 ## Short compatibility trial
 
-With Handoff and Qwen Code already installed, give Codex the
-[trial request](prompts.md#disposable-compatibility-trial) in a fresh
-conversation. Codex can carry out the steps below. You need the usual
-[host prerequisites](installation.md), a configured client, an approved
-model and the two Python files from the verified source. No additional
-Python packages, build tools, virtual environment, PATH changes or
-persistent profile are needed.
+See the whole review cycle with two files. No Make, extra packages or
+private profile required. A test that fails for the intended reason shows
+it can detect the old behavior. A permission denial, missing test or
+unrelated error cannot establish that.
 
-The goal is to see Qwen read and edit existing files, demonstrate a
-regression and correct it. This leaves native new-file creation and access
-in any other checkout unverified. For a project with formatting, lint,
-build and test requirements, keep its full QA plan. The optional
-[engineering walkthrough](#comprehensive-engineering-walkthrough) shows
-how to use a profile and Make for that case.
+1. **Baseline.** The original test passes for `Hello, Sam!`.
+2. **Change the test.** Qwen Code changes only the expectation to `Welcome, Sam!`.
+3. **See it fail.** One assertion fails. The worker reports blocked as planned.
+4. **Check independently.** The supervisor verifies the test-only diff and reproduces that failure.
+5. **Fix the greeting.** Qwen Code changes only the implementation.
+6. **Verify.** The same test passes after the final edit.
+7. **Review.** The supervisor confirms the pass, checks the evidence and reviews both changes.
+
+**Expected Python output**, excerpted from separate runs in a disposable copy.
+
+```text
+test_greeting (test_greeting.GreetingTests.test_greeting) ... ok
+
+AssertionError: 'Hello, Sam!' != 'Welcome, Sam!'
+FAILED (failures=1)
+
+test_greeting (test_greeting.GreetingTests.test_greeting) ... ok
+```
+
+**Try it in your coding assistant.** First [connect Qwen Code](providers.md)
+and [install and check Handoff](getting-started.md#5-install-and-check-handoff).
+Use a fresh conversation with the [nonsecret setup details](installation.md#keep-for-your-next-conversation)
+and the two Python files from your verified source. Send the
+[preparation prompt](prompts.md#disposable-compatibility-trial), then the
+separate authorization only when ready for inference. The supervisor
+handles the terminal procedure below. Do not run it a second time.
+
+After acceptance, [prepare your project](onboarding.md). This trial covers
+edits to existing files only. It leaves creation and other checkouts untested.
+The optional [engineering walkthrough](#comprehensive-engineering-walkthrough)
+adds Make, lint and a profile.
 
 ### Authorization and timing for both paths
 
@@ -92,7 +114,7 @@ mkdir -m 700 ../greeting-evidence || exit 1
 cat > "$CFG/output.md" <<END || exit 1
 After the final edit, run the full approved verification below once in
 the foreground from the checkout root. Read the result. Preserve the
-temporary output for Codex. Report blocked on any capture failure.
+temporary output for the supervisor. Report blocked on any capture failure.
 (
   umask 077
   log=\$(mktemp ../greeting-evidence/qa.XXXXXXXX) || exit 125
@@ -186,7 +208,7 @@ no supervisor checks. [Review this launch](#review-each-launch) using
 fresh worker evidence after the last edit. Require one passing test and
 exit zero for both worker and independent verification. Check for exactly
 two literal substitutions overall, no duplicate statements and no unrelated
-changes. Codex decides acceptance. No further commit is required.
+changes. The supervisor decides assignment acceptance. No further commit is required.
 
 ### Finish the trial
 
@@ -208,7 +230,7 @@ directory containing `install.py`. Run each assignment once.
 ### 1. Check prerequisites
 
 Use Python 3.11+ on Linux or 3.13+ on macOS for this exercise.
-You also need Git, GNU Make, Codex and a compatible Qwen Code installation.
+You also need Git, GNU Make, a verified supervisor and compatible Qwen Code.
 Check the [platform requirements](installation.md). From the source root
 start with new paths. Keep tool directories outside the project.
 
@@ -278,7 +300,7 @@ PY
 
 Follow [private installation and discovery](installation.md#private-installation-and-discovery)
 using the same `DEST`. Confirm one enabled skill with the expected version.
-Start Codex with the same trusted tools on PATH and access to private
+Start the supervisor with the same trusted tools on PATH and access to private
 state and the intended endpoint.
 
 ### 5. Prepare and assess the example
@@ -345,7 +367,8 @@ including ignored dependencies. See [validation integrity](validation.md).
 
 ### 7. Discuss first
 
-Open this project in Codex. Ask “Use $qwen-handoff with profile lab.
+Open this project in your coding assistant and [activate Handoff](prompts.md#activate-the-skill).
+Ask “Use profile lab.
 Discuss changing Hello to Welcome while keeping names and punctuation.
 Propose a test first. No writes yet.” Decide how to verify the change.
 
