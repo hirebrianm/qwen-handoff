@@ -157,7 +157,14 @@ class ReportingExamplesTest(unittest.TestCase):
         self.assertIn("500 / Unavailable", routine)
         self.assertIn("900 thoughts / 1,500 matched tokens", routine)
         self.assertIn("Partial generation 1,500 tokens / 150 s", routine)
-        table = routine.split("| Measure | Result |", 1)[1]
+        updates, table = routine.split("| Measure | Result |", 1)
+        launches = re.findall(r"`(?:STARTING|CORRECTING|RECOVERING)\xa0*`", updates)
+        self.assertIn(f"| Launches | {len(launches)} |", table)
+        for block in (updates, table):
+            event = next(line for line in block.splitlines() if "automatic compaction" in line.lower())
+            self.assertIn("1 confirmed", event)
+            self.assertIn("partial", event.lower())
+            self.assertRegex(block, r"Estimated .*80,000 → 20,000.*60,000 \(75\.0%\)")
         self.assertRegex(table, r"\d\d:\d\d†")
         self.assertEqual(table.count("\n† "), 1)
         for metric in ("Generation TPS", "Effective TPS", "Inference requests", "Outside Qwen"):

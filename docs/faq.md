@@ -114,7 +114,7 @@ low for verification alone. The initial result omitted reasoning.
 | **Totals** | **06:40** | **2,000 / 60.0%‡** | |
 
 10.0 generation TPS · 5.0 effective TPS · Partial generation 1,500 tokens / 150 s\
-Peak context ≥80,000 · 1 automatic compaction\
+Peak context ≥80,000 · 1 confirmed automatic compaction · Partial coverage\
 Estimated 80,000 → 20,000 · Saved 60,000 (75.0%)\
 20 observed inference requests · 19 succeeded · 1 failed (5.0%)\
 17 measured · 2 successes missing usage · 00:24 combined\
@@ -155,7 +155,7 @@ verification.
 | Failed requests | 00:30 / 10:00 Qwen (5.0%) · Partial |
 | Mean time to first content | 1.2 s · 29 responses, partial |
 | Peak context | ≥80,000 |
-| Automatic compactions | 1 confirmed, partial |
+| Automatic compactions | 1 confirmed · Partial coverage |
 | Estimated reduction | 80,000 → 20,000 · 60,000 (75.0%) |
 | Launches | 3 |
 | Corrections | 0 · 00:00 (0.0%) |
@@ -168,7 +168,8 @@ verification.
 † Recorded edit candidate with unconfirmed ordering.
 
 Native-reported thoughts may include estimates. The interruption limits
-request coverage. Checkpoint counts are estimates. The supervisor
+request coverage. The checkpoint confirms the event. Its before and after
+token counts and the resulting reduction are estimates. The supervisor
 verified both reported QA passes against the plan. Each pass counts once.
 
 `fix/pagination` at `abc1234` · No outstanding work.
