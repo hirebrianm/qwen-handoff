@@ -63,7 +63,7 @@ if Path("scenario").read_text() in ("analysis","late","overlap","cancel","duplic
         Path("stray").touch()
     print(event_line(dict(type="result",subtype="success",is_error=False,terminal_reason="completed",structured_result=dict(status="ready",summary="reviewed"))))
     sys.exit(0)
-if Path("scenario").read_text() != "native":
+if Path("scenario").read_text() not in ("native", "boundary"):
     Path("worker.json").write_text(json.dumps(args))
     Path("worker-env.json").write_text(json.dumps(
         {key: os.environ.get(key) for key in ("QWEN_WORK_DIR", "TMPDIR", "TMP", "TEMP",
@@ -109,6 +109,7 @@ def run_qa(target="qa", expected_failure=None):
     print(event_line(dict(type="user",message=dict(content=[result]))),flush=True)
     if status in ("late-result","no-handoff"):
         sys.exit(0)
+    return p
 
 if status == "missing-inventory":
     print(event_line(dict(type="system",subtype="init")))
@@ -150,6 +151,16 @@ if status.startswith("combined"):
         denial=dict(type="tool_result",tool_use_id="a",is_error=True,
                     content='This "edit" invocation was denied by permission rules')
         print(event_line(dict(type="user",message=dict(content=[denial]))))
+if status == "boundary":
+    comparison = ">=" if "Include zero" in sys.stdin.read() else ">"
+    Path("example.py").write_text(f"def accepts(n): return n {comparison} 0" + chr(10))
+    run_qa().check_returncode()
+    report = dict(status="ready",summary="QA: 1 passed, 0 failed, 0 interrupted.")
+    call = dict(type="tool_use",name="structured_output",id="finish",input=report)
+    print(event_line(dict(type="assistant",message=dict(content=[call]))))
+    print(event_line(dict(type="result",subtype="success",is_error=False,terminal_reason="completed",
+                          structured_result=report,usage=dict(output_tokens=100))))
+    sys.exit(0)
 if status == "native":
     def event(name):
         import uuid
@@ -399,6 +410,68 @@ class RunnerTest(unittest.TestCase):
                 (data["requested_reasoning_effort"], data["reasoning_delivery"]), ("a", "environment")
             )
         self.assertEqual(self.repo.with_name(self.repo.name + ".efforts").read_text().splitlines(), ["a"] * 3)
+
+    def test_installed_worker_needs_independent_acceptance_after_passing_qa(self):
+        source = self.home / "source"
+        source.mkdir()
+        self.skill.rename(source / "skill")
+        for name in ("install.py", "LICENSE"):
+            shutil.copyfile(Path(run.__file__).resolve().parents[2] / name, source / name)
+        self.skill = self.home / "qwen-handoff"
+        install = [sys.executable, "-I", "-B", source / "install.py"]
+        subprocess.run(
+            [*install, "install", "--dest", self.skill, "--apply"],
+            env=self.env,
+            cwd=source,
+            stdout=subprocess.PIPE,
+            check=True,
+        )
+        (self.repo / "Makefile").write_text(
+            f"qa:\n\t@{shlex.quote(sys.executable)} -B -E -s -c "
+            "'from example import accepts; assert accepts(1) and not accepts(-1)'\n"
+            "\t@echo passed >> ../checks\n"
+        )
+        session = dict(runs={}, decisions=[])
+        record = dict(items=["boundary"], sessions=[session])
+        for kind, brief in (
+            ("initial", "Accept all nonnegative integers."),
+            ("correction", "Include zero. Preserve positive and negative cases."),
+        ):
+            self.brief.write_text(brief)
+            event = self.invoke(
+                *self.model,
+                "--item",
+                "1",
+                "--unit",
+                "boundary",
+                "--kind",
+                kind,
+                "--final-check",
+                "make qa",
+                legacy=False,
+                scenario="boundary",
+            )
+            self.assertEqual(event["event"], "review")
+            folder = Path(event["dir"])
+            work = folder.parent.parent
+            session["runs"][folder.name] = 1
+            self.assertEqual(accounting.report(work, record)["done"], 0)
+            zero = subprocess.check_output(
+                [sys.executable, "-B", "-E", "-s", "-c", "from example import accepts; print(accepts(0))"],
+                env=self.env,
+                cwd=self.repo,
+                text=True,
+            ).strip()
+            self.assertEqual(zero, "True" if kind == "correction" else "False")
+            session["decisions"].append([1, "accepted", "defect"] if zero == "True" else [1, "unfinished"])
+        self.assertEqual((self.repo.parent / "checks").read_text().splitlines(), ["passed", "passed"])
+        report = accounting.report(work, record)
+        self.assertEqual((report["done"], report["first_pct"]), (1, 0))
+        batch = report["batch"]
+        self.assertEqual((batch["launches"], batch["corrections"], batch["recoveries"]), (2, 1, 0))
+        self.assertEqual((batch["reported_qa"]["passed"], batch["usage"]["output"]), (2, 200))
+        self.assertNotIn("developer_qa", batch)
+        self.assertIsNone(batch["generation_tps"])
 
     def test_separate_followups_can_change_requested_effort_without_changing_item(self):
         self.reasoning(verification="Run the approved QA command.")
@@ -1450,6 +1523,7 @@ class RunnerTest(unittest.TestCase):
                     ):
                         self.assertEqual(prompt.count(marker), 1)
                     self.assertNotIn("Run approved tests", prompt)
+                    self.assertNotIn("Codex", prompt)
                     for section in (
                         run.EDITS,
                         run.VERIFY,

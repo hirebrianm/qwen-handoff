@@ -169,7 +169,7 @@ The host sends the briefing and [individual acceptance updates](../skill/SKILL.m
 A finished worker still requires independent acceptance. A stopped worker
 needs review of its reason and retained edits.
 
-Codex automatically sends a [session report](../skill/SKILL.md#finish-the-session)
+The supervisor automatically sends a [session report](../skill/SKILL.md#finish-the-session)
 when supervision ends, including on interruption when possible. A batch
 can be just part of a session. Batch `elapsed_s` starts after preflight.
 Session time includes preparation, final verification and repository review.
@@ -183,14 +183,14 @@ missing handoff. `launched` records successful worker creation.
 `pid` names the runner and `child_pid` identifies the supervised group
 leader at the last observation before cleanup. Neither proves liveness
 or ownership after interruption. Completion `tokens` records `usage.total_tokens`, which
-includes input. See [optional attempt evidence](../skill/SKILL.md#optional-attempt-evidence)
+includes input. See [optional attempt evidence](../skill/references/codex-waiting.md#optional-attempt-evidence)
 for generated output, thought counts and edit timing.
 
 The first attempt of each part uses `--kind` (default `initial`). Automatic
 repairs use `correction`. A fresh batch can therefore say `initial` for
 an existing item. The host reconciles attempts with the brief and review
-history, decides acceptance and obtains Codex usage.
-See [session performance](../skill/SKILL.md#session-performance).
+history, decides acceptance and records available supervisor usage.
+See [session performance](../skill/references/codex-waiting.md#session-performance).
 
 Live punctuation repetition reports `repetitive_generation`. Qwen Code
 manages retries. See [safeguards](safeguards.md) for thresholds and
@@ -286,7 +286,7 @@ or inconsistent evidence leaves gaps. No polling, retries or new gates.
   `edit.order_clear` distinguishes strictly later shell or unresolved actions
   from possible writes through candidate completion. Ties across targets
   require review. An absent flag supplies no ordering proof. Independently
-  verify scope and effect. [Mark unresolved candidates with †](../skill/SKILL.md#optional-attempt-evidence).
+  verify scope and effect. [Mark unresolved candidates with †](../skill/references/codex-waiting.md#optional-attempt-evidence).
 - Accounting keeps native `developer_qa` separate from `reported_qa`.
   The latter sums explicit [worker counts](validation.md#running-an-approved-plan)
   once per linked attempt and gives reporting attempts and partial status.

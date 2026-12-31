@@ -35,7 +35,7 @@ diff and inspect new files even after passing QA.
 **Who verifies the work?** Qwen runs the approved verification plan and fixes
 in-scope failures. Handoff delivers the worker's report and runs only
 explicit supervisor checks. Review actual project evidence independently.
-Codex reviews the diff and may run a
+The supervisor reviews the diff and may run a
 single final QA and build for the session. See [validation](validation.md).
 
 **Will an investigation prevent writes?** No. It asks Qwen for findings
@@ -222,7 +222,7 @@ reports one acceptance and only this session's elapsed and worker time.
 The batch includes all three items and their earlier attempts.
 
 **What counts as first-pass acceptance?** If Qwen fixes a failing test
-within the initial attempt and Codex accepts that work, it counts.
+within the initial attempt and the supervisor accepts that work, it counts.
 Verified unchanged recovery retains credit. Corrective implementation
 or substantive supervisor repair loses it. Unknown history leaves the
 rate unavailable. Older reports excluded every recovery. If final review finds a missed requirement,
@@ -234,7 +234,7 @@ one corrected acceptance and one blocked item, those results are `0/1`
 first-pass and `1/2` accepted overall.
 
 **How much worker time went to corrections?** The
-[session summary](../skill/SKILL.md#session-performance) shows correction
+[session summary](../skill/references/codex-waiting.md#session-performance) shows correction
 time as a share of total Qwen time. For example, 20 minutes of corrections
 in 60 minutes of worker execution gives `00:20:00 (33.3% of Qwen)`.
 This covers the whole correction launch, including Qwen's verification.
@@ -268,7 +268,7 @@ are unavailable. Tool requests cover only the stream before truncation.
 The host offers no allowance readings.
 ```
 
-**How do I read the Codex allowance report?** The [skill](../skill/SKILL.md#codex-allowance-reporting)
+**How do I read the Codex allowance report?** The [skill](../skill/references/codex-waiting.md#supervisor-usage)
 shows remaining allowance. In the first example the host reported 79% used
 then 80% used. Readings retain their precision, so 79.25% used becomes
 20.75% remaining. “No visible change” can hide small changes. Complex

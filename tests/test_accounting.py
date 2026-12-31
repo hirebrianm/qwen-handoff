@@ -90,10 +90,40 @@ class UsageTest(StreamFixture):
 
 
 class ReportingExamplesTest(unittest.TestCase):
+    def test_primary_skill_links_to_retrievable_procedures(self):
+        skill = Path(__file__).resolve().parents[1] / "skill"
+        primary = (skill / "SKILL.md").read_bytes()
+        _, metadata, body = primary.split(b"---\n", 2)
+        self.assertIn(b"name: qwen-handoff", metadata)
+        self.assertLess(len(body), 24000)
+        instructions = body.decode()
+        self.assertLess(len(primary.splitlines()), 500)
+        reference = "references/codex-waiting.md"
+        procedures = (skill / reference).read_bytes()
+        self.assertLess(len(procedures), 46080)
+        self.assertLess(len(procedures.splitlines()), 800)
+        # Link checks validate targets. Check that the operating skill actually routes to them.
+        for section in (
+            "supervisor-usage",
+            "resolve-and-preserve-the-deadline",
+            "assignment-checkpoint",
+            "development-batch-accounting",
+            "wait-for-the-runner",
+            "assess-worker-health",
+            "assignment-results",
+            "session-report",
+            "session-performance",
+            "optional-attempt-evidence",
+        ):
+            self.assertIn(f"({reference}#{section})", instructions)
+        for marker in ("STOP", "--kind correction", "--kind recovery", "structured_output"):
+            self.assertIn(marker, instructions)
+        self.assertIn(b"Codex usage unavailable", procedures)
+
     def test_completed_examples_show_every_acceptance_before_session_totals(self):
         # The plan denominator stays independent of acceptance counts.
         root = Path(__file__).resolve().parents[1]
-        for path, minimum in (("skill/SKILL.md", 1), ("docs/faq.md", 2)):
+        for path, minimum in (("skill/references/codex-waiting.md", 1), ("docs/faq.md", 2)):
             with self.subTest(path=path):
                 text = (root / path).read_text(encoding="utf-8")
                 updates, _ = re.split(r"\bElapsed\b.*?\bQwen\b", text, maxsplit=1)

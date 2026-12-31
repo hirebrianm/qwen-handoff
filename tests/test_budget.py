@@ -19,6 +19,8 @@ class BudgetTest(unittest.TestCase):
             self.assertEqual(plan.limit(reserve=60, minimum=30, cap=90), 90)
             clock.time.return_value -= 600
             clock.monotonic.return_value += 180
+            # Another interpreter on the same clock must retain the original cutoff.
+            plan = budget.Budget(plan.deadline)
             self.assertEqual(plan.limit(reserve=60, minimum=30), 60)
             clock.monotonic.return_value += 31
             with self.assertRaises(TimeoutError):
