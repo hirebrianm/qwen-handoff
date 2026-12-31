@@ -10,22 +10,16 @@ You can ask before installing anything. Leave out keys, private addresses,
 project code and personal paths.
 
 ```text
-Help me with Qwen Handoff, even
-if it isn't installed. Use
-docs/diagnostics.md in
-hirebrianm/qwen-handoff on
-GitHub. Check my version.
+Help me troubleshoot Qwen Handoff, even if setup failed.
+https://github.com/hirebrianm/qwen-handoff/blob/main/docs/diagnostics.md
 
-Ask what I tried and what went
-wrong. Help me redact errors.
-Explain one check at a time.
-Ask before local access or
-commands. Never read secrets,
-settings, history or logs.
+Ask what I tried and help me redact any errors.
+Check which advice applies to my version.
+Explain one check at a time. Ask before local access or
+commands. Never read secrets, settings, history or logs.
 
-No changes, network probes or
-worker requests. Suggest the
-smallest fix and wait for me.
+No changes, network probes or worker requests.
+Suggest the smallest fix and wait for me.
 ```
 
 For example, **“I installed Qwen Code, but the model list is empty.”**
@@ -35,16 +29,11 @@ suggesting a fix. [Choose a provider together](providers.md#connect-in-chat).
 **Once you understand the fix**, you can keep going in the same chat.
 
 ```text
-Show me exactly what the fix
-would change and how to undo
-it. Wait for my approval. Apply
-only what we agree to, then
-verify the result without
-starting a worker. If a private
-sign-in or key is needed, guide
-me through it outside chat.
-Stop if the fix requires wider
-access.
+Show me exactly what the fix would change and how to undo
+it. Wait for my approval. Apply only what we agree to, then
+verify the result without starting a worker. If a private
+sign-in or key is needed, guide me through it outside chat.
+Stop if the fix requires wider access.
 ```
 
 For installation problems, use the [repair prompt](prompts.md#repair-an-installation) instead.
@@ -83,23 +72,16 @@ requires GitHub access and can record the result. To diagnose without
 contacting GitHub, paste this instead.
 
 ```text
-Why haven't I seen a Qwen
-Handoff release notice? Check
-with me before local
-inspection. Verify whether the
-installed copy has
-scripts/updates.py. Explain how
-my update preference, session
-type, last attempt, previous
-notices, network policy or a
-proxy could affect it. Use only
-approved nonsecret information.
-Don't read credentials, dump
-settings, contact GitHub,
-change anything or start a
-worker. Tell me what you
-verified and suggest one next
-step.
+Why haven't I seen a Qwen Handoff release notice?
+Ask before inspecting my installation or private state.
+Use only verified local files and approved nonsecret details.
+
+Check for scripts/updates.py. Explain how my preference,
+session type, last attempt, previous notices, network policy
+or a proxy could affect it. Suggest one next step.
+
+No network access, credentials, settings dumps, changes
+or worker requests.
 ```
 
 A failed automatic attempt also starts the seven-day wait.
@@ -168,16 +150,11 @@ After [assessing the checkout](prompts.md#assess-an-existing-project),
 [activate Handoff](prompts.md#activate-the-skill) with this request.
 
 ```text
-Help me run Doctor in the
-agreed checkout. Ask before
-local access or commands. Use
-my chosen profile or confirm
-the model ID and launcher with
-me. Explain warnings, blockers
-and which checks will run. No
-secrets, writes, project
-execution, client launches or
-inference.
+Help me run Qwen Handoff Doctor in the agreed checkout. Ask
+before local access or commands. Use my chosen profile or
+confirm the model ID and launcher with me. Explain warnings,
+blockers and which checks will run. No secrets, writes,
+project execution, client launches or inference.
 ```
 
 Resolve blockers before [authorizing one change](prompts.md#first-implementation).
@@ -336,7 +313,9 @@ unattended work.
 ## Operator recovery
 
 **Lost the conversation?** Before [resuming](prompts.md#stop-and-resume),
-ask “Help me recover my interrupted assignment. Ask before local access.
+[activate the skill](prompts.md#activate-the-skill) and ask
+“Help me recover an interrupted Qwen Handoff assignment.
+Confirm my checkout and ask before accessing it or private records.
 Check for active work, retained edits and unfinished checks. Report what
 you can verify. Don’t stop processes, change files or restart work.”
 

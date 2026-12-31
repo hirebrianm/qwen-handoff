@@ -27,7 +27,9 @@ For an unfamiliar assistant, paste this into its conversation. The assistant
 itself may consume allowance. This check needs no Qwen Code model.
 
 ```text
-Could you supervise https://github.com/hirebrianm/qwen-handoff?
+Could you supervise Qwen Code using the Qwen Handoff skill?
+https://github.com/hirebrianm/qwen-handoff/blob/main/docs/supervisors.md#before-installing
+
 Assess capabilities only.
 Use public documentation and information already available to you.
 No local inspection, commands, installs, project access, settings

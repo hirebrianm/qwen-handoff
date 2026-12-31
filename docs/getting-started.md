@@ -14,37 +14,34 @@ Open a conversation in your **AI coding assistant**. No skill is needed yet.
 README prompt, continue that chat. Otherwise paste this message.
 
 ```text
-Guide me through Qwen Handoff
-using docs/getting-started.md
-in hirebrianm/qwen-handoff on
-GitHub. Check my assistant
-first. If unverified, assess
-its capabilities and stop.
+Guide me through setting up the Qwen Handoff skill.
+https://github.com/hirebrianm/qwen-handoff/blob/main/docs/getting-started.md
 
-Go one step at a time. Tell me
-how to check each result.
-Ask what I have. Help me set up
-Qwen Code, choose a model and
-find its ID. Explain costs and
-guide me through private
-sign-in. Never read secrets.
+Check my assistant's compatibility first.
+If unverified, guide me through the capability check
+and stop before installation.
 
-Ask before local access,
-commands or changes. Preview
-the stable install and wait for
-approval. Explain update checks
-and how to opt out.
+Ask what I have. Help me install Qwen Code if needed,
+connect one model and find its ID. Explain costs.
+Guide me through private sign-in. Never read secrets.
 
-Give me a readiness check to
-paste in a fresh chat. No model
-requests through Qwen Code.
+Ask before local access, commands or changes.
+Use the latest stable release and its own instructions.
+https://github.com/hirebrianm/qwen-handoff/releases/latest
+
+Explain any update checks and how to opt out.
+Preview the install. Wait for approval.
+
+Check each step with me. Give me a read-only readiness
+request for a fresh chat.
+No Qwen Code model requests.
 ```
 
 Your assistant can run approved commands if it has local access. If it
 cannot open the guide, share the relevant instructions. **Sign in privately**
 in the provider's app or browser. Never paste a key or settings file in chat.
 
-**Already partway through?** Skip any steps you’ve completed in chat.
+**Already partway through?** Skip any steps you’ve completed.
 
 - **Set up** · [Qwen Code](#3-install-the-applications) · [Model](providers.md#connect-in-chat) ·
   [Handoff in Codex](installation.md#guided-installation-with-codex)
@@ -109,22 +106,15 @@ Open a local conversation and [start guided setup](#guided-setup).
 **Already in chat?** Ask your assistant to check your tools.
 
 ```text
-Help me install Qwen Code. Ask
-about my system first. Use the
-official guide linked from
-docs/getting-started.md in
-hirebrianm/qwen-handoff on
-GitHub.
+Help me install Qwen Code for use with Qwen Handoff.
+Ask about my system first. Use the official quickstart.
+https://qwenlm.github.io/qwen-code-docs/en/users/quickstart/
 
-Ask before local access or
-commands. Check prerequisites
-outside projects. Explain
-what's missing. Wait for
-approval before installing it.
-Verify the launcher path. Leave
-existing tools and settings
-alone. No login or model
-requests.
+Ask before local access or commands.
+Check prerequisites outside projects.
+Explain what's missing. Wait for approval to install.
+Verify the launcher path. Keep existing tools and settings.
+No login or model requests.
 ```
 
 Next, [connect a model in chat](providers.md#connect-in-chat).

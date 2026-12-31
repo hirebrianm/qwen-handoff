@@ -181,8 +181,8 @@ within the same authorization. The runner records the request and sets
 one child environment variable.
 Offline Qwen Code 0.32.0 trials confirmed transmission on a compatible route.
 Native resolution can still change the value. Handoff cannot certify it.
-Limit this temporary mechanism to operator-approved private development
-pending [Qwen Code issue #22667](https://github.com/QwenLM/qwen-code/issues/22667).
+Use this temporary mechanism only for private work with an operator-approved
+project profile pending [Qwen Code issue #22667](https://github.com/QwenLM/qwen-code/issues/22667).
 Once strict native forwarding is verified, retain the flag, selection guidance
 and request evidence. Replace environment injection with the native argument,
 retire the project binding checks and migrate approvals explicitly. Never

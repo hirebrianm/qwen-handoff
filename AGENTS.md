@@ -55,6 +55,9 @@ and upstream limits in the architecture guide.
 - Document defaults, trust boundaries and limitations. Label proposals.
   For option, default or command changes update README, Unreleased changelog
   and [CLI reference](docs/cli.md) together. Match `skill/VERSION`.
+- Write standalone prompts for a fresh chat. Include complete HTTPS URLs
+  for needed resources, keep each URL intact when copied and state what
+  requires approval. Only clear follow-ups may assume earlier context.
 
 ## Git and branch management
 

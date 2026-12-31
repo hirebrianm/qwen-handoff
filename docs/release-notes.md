@@ -13,8 +13,8 @@ a complete assignment.
   `low` for a verified documentation correction. Codex can reassess separate
   corrections and recoveries as the work changes. This may save local
   inference time. Updates and reports show the request, which a client or
-  provider can ignore. [Setup for private development](configuration.md#optional-reasoning-effort)
-  requires a project profile and compatible Qwen Code settings.
+  provider can ignore. [Optional setup](configuration.md#optional-reasoning-effort)
+  requires a private project profile and compatible Qwen Code settings.
 - **Continuity and review.** Corrections carry forward verified findings
   and acceptance criteria. The structured completion rule survives context
   compaction. Codex checks the diff and QA evidence before accepting work.

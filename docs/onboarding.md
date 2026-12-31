@@ -5,33 +5,28 @@
 Start with an idea in ordinary chat. If you already have a Git project,
 [assess it first](prompts.md#assess-an-existing-project).
 For an existing folder without Git, agree on what to preserve before setup.
+You can start without `AGENTS.md`, Make, a profile or a roadmap.
 
 ```text
-Help me plan my first project
-for Qwen Handoff. Ask about my
-idea. Reuse any assessment and
-existing conventions. Suggest a
-small first goal, an example
-and a test. Draft the minimum
-instructions and checks.
-Explain each file. No commands,
-edits, Git changes or workers.
+Help me plan a project for Qwen Handoff.
+https://github.com/hirebrianm/qwen-handoff/blob/main/docs/onboarding.md
+
+Ask about my idea and any existing conventions.
+Discuss design choices, then propose a small first goal,
+an example and a test. Draft only the instructions and
+checks we need. Explain each file.
+No local access, commands, edits, Git changes or workers.
 ```
 
 **Review the plan.** Ask for revisions until the checks make sense.
-For setup files, send a separate request in ordinary chat.
+For setup files, follow up in the same chat.
 
 ```text
-Ask before folder access. Show
-me the setup files and wait for
-approval. Make only those edits
-and show me the result. Keep
-existing work.
-Ask separately before tests,
-Git setup or a baseline commit.
-Review what Git would track.
-Exclude secrets. No feature
-work, workers or publication.
+Ask before folder access. Show me the setup files and wait
+for approval. Make only those edits and show me the result.
+Keep existing work. Ask separately before tests, Git setup
+or a baseline commit. Review what Git would track. Exclude
+secrets. No feature work, workers or publication.
 ```
 
 Once you have a Git checkout with a first commit, [agree on one task](#begin-supervised-work).
@@ -53,8 +48,7 @@ sample into a new directory. Review the files and
 baseline commit before delegation.
 
 **Already have repeatable checks?** [Agree on one change](#begin-supervised-work)
-and use them. Otherwise start below. No special instruction file, Makefile,
-formal roadmap or private profile is required.
+and use them. Otherwise start below.
 
 ## What belongs in the project
 

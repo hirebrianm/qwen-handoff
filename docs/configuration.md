@@ -8,10 +8,18 @@ limited to 64 KiB. Use version 1 for users and 2 for projects. Unknown
 fields, duplicate keys and unsupported versions fail closed. Migrate by
 reviewing a new version explicitly. The reader never rewrites files.
 
-[Set up a profile in chat](prompts.md#configure-qwen-owned-verification) or ask
-“Preview private Handoff setup outside my project. Ask before local access.
-Explain what’s missing and wait for approval before creating anything.
-Preserve existing settings. No worker requests.”
+[Set up a profile in chat](prompts.md#configure-qwen-owned-verification) or ask for the initial settings only.
+
+```text
+Help me prepare private Qwen Handoff settings.
+https://github.com/hirebrianm/qwen-handoff/blob/main/docs/configuration.md
+
+Ask before local access or commands. Use the guide and
+config.py from my verified version. Preview setup outside
+my project. Explain what is missing. Wait for approval
+before creating anything. Keep existing settings intact.
+No worker requests.
+```
 
 To prepare the tree yourself, run `python3 -I -B /path/to/skill/scripts/config.py --init`
 outside any checkout and add `--apply` to write. Preview is the default and
@@ -106,8 +114,9 @@ automatic checks in your supervisor instructions before switching.
 
 ## Optional reasoning effort
 
-Private development only. After reviewing the client, launcher, model and
-provider, the operator must set `model` explicitly in the same private
+Adaptive reasoning is available in v0.1.1 with a private project profile
+and compatible Qwen Code settings. After reviewing the client, launcher,
+model and provider, the operator must set `model` explicitly in the same
 version 2 project profile as `reasoning_effort_env`. Neither `user.json`
 nor `--model` can supply a missing project model. This profile fragment
 lists distinct approved identifiers from least to most effort,

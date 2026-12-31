@@ -16,18 +16,32 @@ or GitHub Copilot CLI? [Check compatibility first](docs/supervisors.md#before-in
 **[Start in chat](docs/getting-started.md#guided-setup)** · [Find my model ID](docs/prompts.md#find-my-model-id) ·
 [I'm stuck](docs/diagnostics.md#ask-for-help-in-chat) · [All prompts](docs/prompts.md)
 
-Paste this into your coding assistant. You can start before installing Handoff.
+Copy this into your AI coding assistant. No skill required yet.
 
 ```text
 Help me set up Qwen Handoff.
-Use docs/getting-started.md in
-hirebrianm/qwen-handoff on
-GitHub. Guide me step by step.
-Check my assistant first.
-Stop if unverified. Ask before
-local access or changes. Keep
-sign-in private. No model
-requests through Qwen Code.
+
+Repository
+https://github.com/hirebrianm/qwen-handoff
+
+Getting Started
+https://github.com/hirebrianm/qwen-handoff/blob/main/docs/getting-started.md
+
+Guide me one step at a time.
+If the guide is missing, use the README.
+Check my assistant's compatibility first.
+If unverified, stop before installing
+and guide me through the capability check.
+
+Ask what I've installed and configured.
+Help me connect a model if needed.
+Use the latest stable release and
+follow its installation instructions.
+
+Ask before local access or changes.
+Keep credentials private.
+Only send model requests via Qwen Code
+with my explicit approval.
 ```
 
 ## Why Qwen Handoff?
@@ -111,8 +125,8 @@ or browse the [copyable prompts](docs/prompts.md).
 
 ### Adaptive reasoning
 
-By default, Qwen Code chooses its own settings. For private development,
-you can [approve reasoning levels](docs/configuration.md#optional-reasoning-effort)
+By default, Qwen Code uses its own settings. With a private project profile
+and compatible Qwen Code settings, you can [approve reasoning levels](docs/configuration.md#optional-reasoning-effort)
 for a specific model. The supervisor requests the lowest level likely to
 succeed and can reassess a separate correction. The client or provider
 can override or ignore the request.

@@ -19,38 +19,28 @@ you through the [latest stable release](https://github.com/hirebrianm/qwen-hando
 Qwen Code or a model, [start with guided setup](getting-started.md#guided-setup).
 
 ```text
-Help me install Qwen Handoff
-for Codex. Find the latest
-stable release on GitHub in
-hirebrianm/qwen-handoff.
+Help me install the latest stable Qwen Handoff for Codex.
+https://github.com/hirebrianm/qwen-handoff/releases/latest
 
-Ask before local access,
-commands or staging files.
-Check prerequisites, existing
-installs, registrations and
-workers. Stop if busy, unsure
-or already installed.
+Ask before local access, commands or staging files.
+Check prerequisites, existing installs, registrations and
+workers. Stop if busy, unsure or already installed.
 
-Verify publisher, stable tag,
-commit, VERSION and available
-integrity evidence. Stop on any
-mismatch. Preview the verified
-installer. Explain the path,
-registration, who can see it
-and how to opt out of update
-checks. Wait for my approval.
+Verify publisher, stable tag, commit, VERSION and available
+integrity evidence. Stop on any mismatch. Use that release's
+installation guide and installer. Never install from main.
 
-Recheck idle status. Install
-privately. Verify status and
-files against source. Create
-and check only the approved
-registration. Keep the source.
-Give me the paths, version and
-next steps for a fresh chat.
-Keep Qwen Code, permissions,
-profiles, settings, projects
-and backups intact. No workers,
-upgrades or publication.
+Preview the install. Explain the path, registration, who
+can see it and how to opt out of any update checks.
+Wait for my approval.
+
+Recheck idle status. Install privately. Verify status and
+files against source. Create and check only the approved
+registration. Keep the source. Give me the paths, version
+and next steps for a fresh chat.
+
+Keep Qwen Code, permissions, profiles, settings, projects
+and backups intact. No workers, upgrades or publication.
 ```
 
 **What success looks like.** The installed files match the reviewed source.

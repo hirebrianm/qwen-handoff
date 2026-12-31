@@ -17,23 +17,17 @@ Already connected? [Confirm your selection](#check-the-effective-route).
 Otherwise paste this into your coding assistant, even if Handoff is missing.
 
 ```text
-Help me connect Qwen Code to a
-model. Use docs/providers.md in
-hirebrianm/qwen-handoff on
-GitHub. Ask if I have API
-access, a server or neither.
+Help me connect Qwen Code to a model for Qwen Handoff.
+https://github.com/hirebrianm/qwen-handoff/blob/main/docs/providers.md
 
-Compare costs and privacy.
-Guide me through private
-sign-in, /auth and /model in
-Qwen Code. Help me confirm the
-destination and exact ID.
+Ask if I have hosted API access, a local server or neither.
+Explain costs and privacy. Guide me through private sign-in
+if needed and show me how to select a model in Qwen Code.
+Help me confirm the destination and exact model ID.
 
-Never read keys or ask for
-settings files. Ask before
-local access, contacting a
-provider or making changes.
-Stop before model requests.
+Never read keys or ask for settings files.
+Ask before local access, provider contact or changes.
+Stop before sending a model request.
 ```
 
 Use your own private terminal or provider sign-in page for credentials.
@@ -384,8 +378,8 @@ consistent across launches.
    [native provider selection](https://qwenlm.github.io/qwen-code-docs/en/users/configuration/model-providers/).
    Handoff passes `--model`. A [profile](cli.md#selection-rules) can supply
    that ID but cannot configure the connection.
-2. **Optional live check.** Ask your assistant “Guide me through one
-   connection test. Wait for my approval of the destination, data and
+2. **Optional live check.** In the same chat ask “Guide me through one
+   Qwen Code connection test. Wait for my approval of the destination, data and
    cost.” If approved, in an empty trusted directory ask Qwen Code to
    `Reply with OK without using tools.` Expect a reply. Verify the actual
    destination and model with approved provider or server evidence.
