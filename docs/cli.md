@@ -292,6 +292,27 @@ or inconsistent evidence leaves gaps. No polling, retries or new gates.
   once per linked attempt and gives reporting attempts and partial status.
   Missing claims remain unknown. Never sum the two sources.
 
+### Expenditure diagnostics
+
+The existing report exposes optional detail without rereading telemetry.
+
+- `concentration.largest` lists up to five largest measured ordinary
+  generations in tokens. `pct` is their share of `tokens` across `requests`
+  in the same population, undefined for zero output. Pool the ranks across
+  attempts, never average percentages. A generation window is unnecessary.
+  Explicit auxiliary output is excluded. Gaps or missing ranks in older
+  attempts limit coverage (`partial`). Without any ranks the field is absent.
+- `equal_thoughts` counts ordinary responses where native thoughts equal
+  output among `positive_pairs` with matched positive output. Native estimates
+  can saturate at output. Equality proves neither provider behavior nor
+  budget exhaustion.
+- For mixed launches, `by_kind` (initial, correction, recovery) and
+  `by_effort` (requested level or Default) each group the same launches.
+  Each breakdown appears only when its groups differ. Use `output` and
+  `qwen_s` with their respective `output_partial` and `time_partial` flags.
+  These are reconciled worker totals, which can cover more than ranked
+  responses. Never add the two breakdowns or treat execution as elapsed time.
+
 ### Context evidence
 
 The same [report](../skill/references/codex-waiting.md#development-batch-accounting)

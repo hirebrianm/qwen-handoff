@@ -1,5 +1,6 @@
 """Qwen Code 0.32 worker telemetry. Bounded per-worker metadata only."""
 
+import heapq
 import math
 import os
 import re
@@ -634,6 +635,7 @@ def _requests(starts, ends, responses, usage, request_gap, finished):
     failures = []
     missing = []
     measured = auxiliary = auxiliary_tokens = 0
+    pairs = equal = 0
     rows = []
     peaks = []
     waits = []
@@ -666,6 +668,9 @@ def _requests(starts, ends, responses, usage, request_gap, finished):
         if excluded is not False:
             continue
         rows.append(counts)
+        if counts.get("matched_output"):
+            pairs += 1
+            equal += counts["matched_reasoning"] == counts["matched_output"]
         if peak:
             peaks.append(peak)
         if wait is not None and wait <= done - when:
@@ -704,6 +709,14 @@ def _requests(starts, ends, responses, usage, request_gap, finished):
             missing_ms=_union_ms(missing),
             coverage_partial=outcomes_partial or resolved != len(starts) or successes != measured,
             outcomes_partial=outcomes_partial or resolved != len(starts),
+        )
+    # Keep only ranks, after duplicate, auxiliary and aggregate checks. A
+    # missing generation window does not invalidate a measured output count.
+    if rows and pairs:
+        result.update(positive_pairs=pairs, equal_thoughts=equal)
+    if measured > auxiliary and sum("output" in r for r in rows) == measured - auxiliary:
+        result["largest_outputs"] = heapq.nlargest(
+            accounting.LARGEST, (r["output"] for r in rows if "output" in r)
         )
     if peaks:
         result.update(peak_context=max(peaks), context_partial=partial or len(peaks) != len(rows))

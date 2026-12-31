@@ -162,6 +162,29 @@ and request evidence. Replace environment injection with the native argument,
 retire the project binding checks and migrate approvals explicitly. Never
 retry a rejected selection through a different mechanism.
 
+### Numerical reasoning budgets (proposal)
+
+Handoff selects requested effort only. A numerical thinking budget is a
+separate control. Keep today's behavior as the default through these stages.
+
+1. **Observe.** Use [expenditure diagnostics](cli.md#expenditure-diagnostics)
+   to compare similar accepted assignments, including corrections and recoveries.
+   A cluster of large responses cannot establish a budget limit.
+2. **Verify native support.** Before delivery, independently check a supported
+   per-invocation integer override, precedence, concurrent isolation, tool turns
+   and compaction. Verify the provider and model honor it independently of
+   effort. Never substitute maximum output or swap shared settings.
+3. **Evaluate.** With authorization, repeat comparable work under controlled
+   conditions. Compare total cost and time to independent acceptance while
+   preserving correctness, QA and structured completion. Slower hardware
+   alone does not justify reducing reasoning.
+4. **Offer optional profiles.** Keep model-specific effort names and authorized
+   numerical choices independent. Allow recommendation-only review without
+   changing requests.
+5. **Consider bounded adaptation.** Require operational evidence of benefit
+   and separate opt-in before automatic selection. Stay within the operator's
+   approved choices for that model. Retain recommendation-only evaluation.
+
 ### Deliver the approved plan once
 
 The runner owns recurring safety, scope, completion and direct QA rules.

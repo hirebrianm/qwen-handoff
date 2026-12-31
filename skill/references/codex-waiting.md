@@ -485,6 +485,11 @@ standards.
 - Label native-reported thoughts once. Qwen Code can supply fallback estimates.
   Distinguish known estimates and independently confirmed provider counts.
   Neither requested effort nor native reporting establishes provider accuracy.
+- Only on request or for material expenditure, use `by_kind` or `by_effort`
+  for launch costs and `concentration` for the largest generations and their
+  share of measured ordinary output. Give matched counts and flag partial
+  coverage. Native estimates can reach output (`equal_thoughts` of
+  `positive_pairs`). Neither equality nor clustering proves budget exhaustion.
 - Show TPS to one decimal. For each level divide summed matched tokens
   by summed positive seconds. Never average rates. Generation uses the
   client window from first to last visible chunk (`generation_ms`).

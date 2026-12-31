@@ -858,6 +858,47 @@ path.write_text("".join(json.dumps(row)+"\\n" for row in rows))
         self.assertIsNone(totals["generation_tps"])
         self.assertIsNotNone(totals["effective_tps"])
 
+    def test_concentration_ranks_ordinary_successes_independently_of_thoughts_and_timing(self):
+        for output in (7, 1, 7, 0, 2, 5, 3):
+            event = self.response(
+                output_token_count=output,
+                total_token_count=30 + output,
+                thoughts_token_count=output if output == 7 else 0,
+                generation_ms=None,
+            )
+            self.events.append(event.copy())
+        self.response(output_token_count=10, total_token_count=40, thoughts_token_count=None)
+        self.response(output_token_count=90, total_token_count=120, timing_excluded=True)
+        self.write()
+        observed = self.measure()
+        self.assertEqual(observed["largest_outputs"], [10, 7, 7, 5, 3])
+        result = accounting.totals([dict(self.state, native=observed)])
+        self.assertEqual((result["equal_thoughts"], result["positive_pairs"]), (2, 6))
+        self.assertEqual(result["usage"]["reasoning_source"], "native-reported")
+        self.assertEqual(result["usage"]["matched_output"], 25)
+        self.assertEqual(result["generation_coverage"]["tokens"], 10)
+        ranks = result["concentration"]
+        self.assertEqual((ranks["requests"], ranks["tokens"], ranks["partial"]), (8, 35, False))
+        self.assertAlmostEqual(ranks["pct"], 100 * 32 / 35)
+
+        # A smaller complete stream contradicts this response population.
+        self.state["usage"] = dict(output=1, partial=[])
+        disputed = self.measure()
+        self.assertNotIn("largest_outputs", disputed)
+        self.assertNotIn("equal_thoughts", disputed)
+
+    def test_concentration_preserves_measured_zero_and_omits_auxiliary_only(self):
+        self.response(timing_excluded=True)
+        self.write()
+        self.assertNotIn("concentration", accounting.totals([dict(self.state, native=self.measure())]))
+        self.response(output_token_count=0, total_token_count=30, thoughts_token_count=0)
+        self.write()
+        result = accounting.totals([dict(self.state, native=self.measure(False))])
+        self.assertEqual(
+            result["concentration"], dict(largest=[0], requests=1, tokens=0, pct=None, partial=True)
+        )
+        self.assertNotIn("positive_pairs", result)
+
     def test_usage_coverage_and_union_do_not_change_generation(self):
         self.response()
         self.response(timing_excluded=True)
@@ -884,6 +925,8 @@ path.write_text("".join(json.dumps(row)+"\\n" for row in rows))
         self.assertEqual(summary["measured_requests"], 6)
         self.assertEqual(summary["auxiliary_measurements"], 2)
         self.assertEqual(summary["auxiliary_tokens"], 40)
+        self.assertEqual(summary["concentration"]["largest"], [20, 20, 0, 0])
+        self.assertTrue(summary["concentration"]["partial"])
         self.assertTrue(summary["coverage_partial"])
         self.assertNotIn("missing_usage_s", accounting.totals([row, row]))
         legacy = dict(row, native=dict(result), qwen_started=110)

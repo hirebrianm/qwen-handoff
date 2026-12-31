@@ -1,5 +1,6 @@
 """Numeric worker observations and host-side summaries of explicitly linked attempts."""
 
+import heapq
 import json
 import math
 import os
@@ -11,6 +12,9 @@ from typing import Any, TypeGuard
 import config
 import runtime
 import validation
+
+LARGEST = 5  # Rank samples retained per pass, independent of model and output size.
+KINDS = ("initial", "correction", "recovery")
 
 
 def count(value: Any) -> TypeGuard[int]:
@@ -396,6 +400,7 @@ def _request_metrics(rows: list[dict], overlap: bool) -> dict:
                 or any(n.get("coverage_partial") for n in coverage)
                 or result["measured_requests"] != result["request_successes"]
             )
+            result.update(_distribution(coverage, result["coverage_partial"]))
         decided = result["request_successes"] + result["request_failures"]
         if decided:
             result["failure_pct"] = 100 * result["request_failures"] / decided
@@ -444,13 +449,75 @@ def _request_metrics(rows: list[dict], overlap: bool) -> dict:
     return result
 
 
+def _distribution(coverage, partial):
+    """Merge bounded ranks only with the native populations that supplied them."""
+    ranked = []
+    requests = tokens = pairs = equal = 0
+    for native in coverage:
+        size = native["measured_requests"] - native["auxiliary_measurements"]
+        if not size:
+            continue
+        matched, same = native.get("positive_pairs"), native.get("equal_thoughts")
+        if count(matched) and count(same) and same <= matched <= size:
+            pairs += matched
+            equal += same
+        largest = native.get("largest_outputs")
+        usage = native.get("usage")
+        total = usage.get("output") if isinstance(usage, dict) else None
+        # Every omitted response must fit below or tie the smallest retained rank.
+        if not (
+            isinstance(largest, list)
+            and len(largest) == min(size, LARGEST)
+            and all(count(n) for n in largest)
+            and count(total)
+            and 0 <= total - sum(largest) <= (size - len(largest)) * min(largest)
+        ):
+            partial = True
+            continue
+        ranked.extend(largest)
+        partial |= bool(native.get("inference_partial"))
+        requests += size
+        tokens += total
+    result: dict = {}
+    if pairs:
+        result.update(positive_pairs=pairs, equal_thoughts=equal)
+    if ranked:
+        top = heapq.nlargest(LARGEST, ranked)
+        result["concentration"] = dict(
+            largest=top,
+            requests=requests,
+            tokens=tokens,
+            partial=partial,
+            pct=100 * sum(top) / tokens if tokens else None,
+        )
+    return result
+
+
 QA_COUNTS = "QA: {} passed, {} failed, {} interrupted"
 _QA_PREFIX = re.compile(QA_COUNTS.replace("{}", r"([0-9]{1,15})") + r"(?:\.(?: |$)| \()")
+
+
+def _expenditure(groups):
+    """Partition confirmed launches, using the same reconciled output as the report."""
+    result = {}
+    for label, group in groups.items():
+        outputs = [v for _, v, _ in group if count(v)]
+        timed = [r["qwen_s"] for r, _, _ in group if _seconds(r.get("qwen_s"))]
+        result[label] = dict(
+            launches=len(group),
+            output=sum(outputs) if outputs else None,
+            qwen_s=math.fsum(timed) if timed else None,
+            time_partial=len(timed) != len(group) or any(r.get("snapshot") for r, _, _ in group),
+            output_partial=len(outputs) != len(group) or any(partial for _, _, partial in group),
+        )
+    return result
 
 
 def _performance(rows: list[dict]) -> dict:
     """Retain the populations behind each independent ratio, including partial results."""
     usage = []
+    by_kind: dict[str, list] = {}
+    by_effort: dict[str, list] = {}
     requests = []
     incomplete = False
     qa = []
@@ -462,6 +529,17 @@ def _performance(rows: list[dict]) -> dict:
         native = row["native"] if isinstance(row.get("native"), dict) else {}
         counts = reconcile(row["usage"] if isinstance(row.get("usage"), dict) else {}, native)
         usage.append(counts)
+        if len(rows) > 1 and (row.get("launched") is True or row.get("session")):
+            kind = row.get("kind")
+            limited = (
+                "output" in counts.get("partial", [])
+                or native.get("coverage_partial")
+                or row.get("snapshot")
+                or row.get("outcome") == "interrupted"
+            )
+            entry = row, counts.get("output"), limited
+            by_kind.setdefault(kind if kind in KINDS else "Unknown", []).append(entry)
+            by_effort.setdefault(row.get("requested_reasoning_effort", "Default"), []).append(entry)
         if count(native.get("inference_requests")):
             requests.append(native["inference_requests"])
         incomplete |= bool(native.get("inference_partial"))
@@ -493,6 +571,9 @@ def _performance(rows: list[dict]) -> dict:
         inference_requests=sum(requests) if requests else None,
         inference_partial=incomplete or len(requests) != len(rows),
     )
+    for key, groups in (("by_kind", by_kind), ("by_effort", by_effort)):
+        if len(groups) > 1:
+            result[key] = _expenditure(groups)
     for metric, pairs, scale in (("generation", generation, 1000), ("effective", effective, 1)):
         seconds = math.fsum(p[1] for p in pairs) / scale
         output = sum(p[0] for p in pairs)
@@ -537,7 +618,7 @@ def totals(rows: list[dict], *, start=None, end=None) -> dict:
         outside, share = elapsed - seconds, 100 * seconds / elapsed
     applicable = [r for r in rows if r.get("launched") is not False or r.get("snapshot")]
     efforts = {r.get("requested_reasoning_effort", "Default") for r in launches}
-    classified = all(r.get("kind") in ("initial", "correction", "recovery") for r in launches) and (
+    classified = all(r.get("kind") in KINDS for r in launches) and (
         len(launches) + sum(r.get("launched") is False and not r.get("snapshot") for r in rows) == len(rows)
     )
     requests = [r["tool_requests"] for r in launches if isinstance(r.get("tool_requests"), dict)]
@@ -577,6 +658,7 @@ def report(work: Path, record: dict) -> dict:
     all_rows: list[dict] = []
     per_run: dict[str, list[dict]] = {}
     sessions: dict[str, dict] = {}
+    seen = set()
     for session in record["sessions"]:
         rows: list[dict] = []
         for name, number in session.get("runs", {}).items():
@@ -590,15 +672,18 @@ def report(work: Path, record: dict) -> dict:
                 raise ValueError("conflicting runner identity")
             for i, row in enumerate(attempts):
                 sid = row.get("session")
-                if isinstance(sid, str) and sid and "native" in row:
+                if isinstance(sid, str) and sid:
+                    start = row.get("qwen_started")
+                    key = (sid, start if _seconds(start) else None)
+                    if key in seen:
+                        attempts[i] = {}  # Replays can also lack a native summary.
+                        continue
+                    seen.add(key)
                     previous = sessions.setdefault(sid, row)
                     if previous is not row:
-                        if previous.get("qwen_started") == row.get("qwen_started"):
-                            attempts[i] = {}  # Replayed pass, never count its duration twice.
-                        else:
-                            # Different private launches, ambiguous native owner.
-                            previous.pop("native", None)
-                            row.pop("native", None)
+                        # Distinct launches, ambiguous native owner.
+                        previous.pop("native", None)
+                        row.pop("native", None)
             per_run[name] = attempts
             grouped[number].extend(attempts)
             rows.extend(attempts)

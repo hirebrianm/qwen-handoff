@@ -341,6 +341,103 @@ class AccountingTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "already linked"):
             self.report()
 
+    def test_expenditure_partitions_reconciled_launches_across_resume(self):
+        self.record["items"] = ["one"]
+        self.write("a", 1, 11, requested_reasoning_effort="deep", usage=dict(output=100), qwen_s=4)
+        for run in ("b", "copy"):
+            self.write(
+                run,
+                1,
+                16,
+                "correction",
+                requested_reasoning_effort="deep",
+                session="same",
+                usage=dict(output=10),
+                qwen_s=2,
+            )
+        self.record["sessions"].append(dict(start=30, end=50, decisions=[[1, "accepted", "defect"]]))
+        self.write(
+            "c",
+            1,
+            31,
+            "correction",
+            requested_reasoning_effort="light",
+            outcome="interrupted",
+            qwen_s=7,
+            usage=dict(output=4, partial=["output"]),
+            native=dict(usage=dict(output=12, partial=[]), partial=True),
+        )
+        self.write("d", 1, 40, "recovery", requested_reasoning_effort="light", qwen_s=1, usage=dict(output=0))
+        result = self.report()
+        for total in (result["items"][1], result["batch"]):
+            self.assertEqual(total["usage"]["output"], 122)
+            self.assertEqual(
+                total["by_kind"]["correction"],
+                dict(launches=2, output=22, qwen_s=9, time_partial=False, output_partial=True),
+            )
+            self.assertEqual(total["by_kind"]["recovery"]["output"], 0)
+            self.assertEqual(total["by_effort"]["deep"]["output"], 110)
+            self.assertEqual(total["by_effort"]["light"]["qwen_s"], 8)
+            self.assertTrue(total["partial_activity"])
+        current = result["session"]
+        self.assertNotIn("by_effort", current)
+        self.assertEqual(current["by_kind"]["correction"]["output"], 12)
+        self.assertNotIn("initial", current["by_kind"])
+        self.assertNotIn("concentration", current)
+        self.write("late", 1, 42, "recovery", qwen_s=None)
+        unknown = self.report()["session"]["by_effort"]["Default"]
+        self.assertIsNone(unknown["qwen_s"])
+        self.assertIsNone(unknown["output"])
+        self.assertTrue(unknown["time_partial"] and unknown["output_partial"])
+
+    def test_pooled_concentration_uses_only_attempts_with_valid_ranks(self):
+        def row(outputs, total):
+            return dict(
+                native=dict(
+                    inference_requests=6,
+                    request_successes=6,
+                    request_failures=0,
+                    request_interruptions=0,
+                    measured_requests=6,
+                    missing_usage=0,
+                    auxiliary_measurements=0,
+                    largest_outputs=outputs,
+                    usage=dict(output=total, partial=[]),
+                )
+            )
+
+        one = row([9, 8, 7, 6, 5], 36)
+        two = row([12, 8, 4, 2, 1], 28)
+        shared = accounting.totals([one, two])["concentration"]
+        self.assertEqual(shared["largest"], [12, 9, 8, 8, 7])
+        self.assertEqual((shared["requests"], shared["tokens"]), (12, 64))
+        self.assertEqual(shared["pct"], 100 * 44 / 64)
+        self.assertFalse(shared["partial"])
+        missing = dict(
+            two,
+            native=dict(
+                two["native"],
+                inference_requests=7,
+                request_successes=7,
+                missing_usage=1,
+                coverage_partial=True,
+            ),
+        )
+        mixed = accounting.totals(
+            [
+                dict(one, launched=True, kind="initial"),
+                dict(missing, launched=True, kind="correction"),
+            ]
+        )
+        self.assertTrue(mixed["by_kind"]["correction"]["output_partial"])
+        self.assertFalse(mixed["by_kind"]["initial"]["output_partial"])
+        self.assertTrue(mixed["concentration"]["partial"])
+        for invalid in (None, [], [False] * 5, [9] * 5, [1] * 5, [1] * 6):
+            mixed = accounting.totals([one, row(invalid, 30)])
+            self.assertEqual(mixed["usage"]["output"], 66)
+            self.assertEqual(mixed["concentration"]["tokens"], 36)
+            self.assertTrue(mixed["concentration"]["partial"])
+
     def test_qa_populations_and_effort_across_followups(self):
         self.record["items"].append("behavior")
         ready = dict(summary_source="qwen", worker_status="ready")
@@ -701,3 +798,9 @@ class AccountingTest(unittest.TestCase):
         self.assertEqual(totals["usage"]["reasoning"], 4)
         self.assertEqual(totals["request_failures"], 1)
         self.assertEqual(totals["failure_time"]["seconds"], 0.55)
+        for run in ("later", "repeated"):
+            self.write(run, 1, 15, session="same", native=observed, usage=stream)
+        disputed = self.report()["batch"]
+        self.assertEqual(disputed["launches"], 2)
+        self.assertEqual(disputed["usage"]["output"], 24)
+        self.assertIsNone(disputed["inference_requests"])

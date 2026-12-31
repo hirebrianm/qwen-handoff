@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Add optional diagnostics for the largest measured generations, their
+  share of output and expenditure by requested effort and launch type.
+  Exclude replayed launches even when native measurements are unavailable.
+
 ## v0.1.1
 
 - Add optional adaptive reasoning for an explicitly approved model and
