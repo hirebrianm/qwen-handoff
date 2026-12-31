@@ -41,6 +41,20 @@ ruff --version
 
 ## Same checks for everyone
 
+Keep your existing build system. For the two sample projects, the
+Makefiles provide the following interface. Inspect recipes first.
+Any target can execute code and even checks can write caches.
+
+| Command | Purpose |
+| --- | --- |
+| `make` or `make build` | Import the Python module or build Go packages. Builds can produce artifacts. |
+| `make fmt` | Rewrite source deliberately, then review the diff |
+| `make fmt-check` | Reject formatting differences without repairing them |
+| `make lint` | Run Ruff or Go vet for static analysis |
+| `make test` | Run the project tests, including regression cases |
+| `make qa` | Build, check formatting and lint, run all tests and any additional project gates |
+| `make clean` | Optional in other projects. Remove only known generated outputs. These examples need no cleanup target. |
+
 Use GNU Make for these examples. Run `make help` and `make qa`. Both QA
 targets include the default build, formatting check, lint and tests.
 Repeat full QA in CI and check `git status --short`.
@@ -95,6 +109,37 @@ Leave the optional final session check to the supervisor. Extra commands in `fin
 follow the last part per invocation. A repair repeats them and an earlier failure can skip them.
 
 ## Without Make
+
+Run each approved command separately at the project root. For the
+[Go sample](go/Makefile) use `go build ./...`, `gofmt -l *.go` (require
+empty output as well as success), `go vet ./...` and
+`go test -count=1 -cover ./...`. Keep the sample's toolchain and network
+restrictions. Use the Makefile's explicit failure check for formatting
+when automating this sequence.
+
+For JavaScript with a supported Node.js and npm, reuse existing package
+scripts. For example, a project already using Prettier, ESLint and the
+Node test runner with discovered tests could merge these entries into
+its existing `package.json` scripts. Keep its locked tool versions and
+configuration. No JavaScript tools are required by Handoff.
+
+```json
+{
+  "scripts": {
+    "fmt": "prettier --write .",
+    "fmt:check": "prettier --check .",
+    "lint": "eslint .",
+    "test": "node --test",
+    "qa": "npm run fmt:check && npm run lint && npm test"
+  }
+}
+```
+
+Review lifecycle hooks and dependencies before setup. With tools installed,
+run `npm run qa`. Require the expected tests to run. Change an expected
+value in a disposable copy and confirm that QA fails on that assertion.
+Use `npm run fmt` only for approved development writes. Include the team's
+build or type check in QA where applicable. Use the same plan in CI.
 
 For a profile with Ruff and direct tests, copy just the two Python files
 before the initial commit. Assess again. To have Qwen run the checks, add

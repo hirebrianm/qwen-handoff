@@ -3,6 +3,66 @@
 No checkout selected yet? Start with [readiness](../README.md#check-readiness).
 Once you have selected a project, use the [onboarding prompt](prompts.md#assess-an-existing-project).
 
+Choose a small, testable change first. For an existing repository, keep
+its conventions, inspect uncommitted and untracked work and back up anything
+valuable. For a new project, start with a working example and a test.
+Review the files, initialize Git and make a baseline commit before delegation.
+The [example projects](../examples/README.md) are ready to copy into a new
+directory. Keep one writer in the chosen checkout.
+
+## What belongs in the project
+
+Use the team's existing layout. A small Python project might look like this.
+
+```text
+README.md             How to install, build, run and verify
+AGENTS.md             Durable engineering and ownership rules
+docs/architecture.md  Decisions, alternatives and constraints
+docs/roadmap.md       Milestones, acceptance criteria and status
+Makefile              Repeatable commands used locally and in CI
+greeting.py           Implementation
+test_greeting.py      Behavior and regression tests
+```
+
+An instruction file, roadmap and Makefile are helpful conventions.
+Handoff requires none of them. Keep the current change and its acceptance
+cases in the assignment. Put development checks in that brief or a
+private profile. Qwen Code owns permissions, trust, hooks and provider
+settings. Keep credentials, local paths and private profiles outside Git.
+
+### Starter AGENTS.md
+
+Create this Markdown file at the project root with team approval, or
+merge useful rules into the existing guide. Tailor the examples to your
+actual architecture. Avoid unconditional development commands that would
+turn an investigation into implementation work.
+
+```markdown
+# Working in this project
+
+- Follow the existing module boundaries and naming conventions.
+  Reuse helpers before adding abstractions. Discuss new dependencies first.
+- Keep changes within the agreed behavior. Preserve unrelated work.
+  Ask before changing public interfaces, architecture or scope.
+- For development, add a regression for each fix, cover boundary cases
+  and update affected documentation. Keep existing checks meaningful.
+- For investigations, report findings and gaps. Leave files unchanged.
+- Obtain owner approval before changing settings, Git state or publishing.
+```
+
+Confirm both clients receive the rules. In a fresh
+[Codex session](https://developers.openai.com/codex/guides/agents-md/),
+ask which project instructions apply and have it summarize a distinctive
+rule. For Qwen Code check [native discovery](qwen-code.md#keep-instructions-focused),
+including trusted folders and custom filenames. During an authorized
+small assignment ask the worker to identify that rule and check the
+result against it. A correct answer can also come from reading the file
+later. For stronger evidence check authorized, nonsecret loaded-file
+indicators where available. Resolve conflicting or missing instructions
+before depending on them.
+
+## Assess before running commands
+
 Onboarding starts with a passive, read-only assessment. Use trusted Python and Git executables on an
 absolute PATH. Run the assessment from outside the checkout.
 
@@ -55,6 +115,10 @@ dependency yourself before authorizing anything.
 
 ## From report to trusted profile
 
+For a first assignment, use the standalone model, launcher and checks.
+A private profile saves recurring choices and binds them to one checkout.
+It is optional.
+
 1. Run the assessment and record the printed identity.
 2. Independently verify the identity matches the canonical checkout you
    intend to onboard. Linked worktrees need separate profiles and moving or
@@ -84,17 +148,13 @@ developer ownership and take priority over the text. Keep secrets out.
 
 ### Consumer Make workflow
 
-Use repeatable targets for setup, build, quick checks and complete QA.
-Make the default build useful and list the targets in help. Humans and
-agents can then repeat the same build during onboarding, development,
-QA builds, CI and independent review. Keep setup explicit and separate.
-Use ignored or external paths for build output and caches. Give each failed
-check a nonzero exit and a short diagnostic naming the failing input.
-The [Python and Go examples](../examples/README.md) include formatting,
-lint, tests and optional [GNU Make safeguards](validation.md#optional-project-safeguards).
-Use the example profile fields with your assessed identity and approved
-tool paths. Explicitly protect Makefiles, includes and scripts that determine
-acceptance. Text alone does not discover these dependencies.
+Review [build and verification examples](../examples/README.md#same-checks-for-everyone)
+for Go, Python and JavaScript. Match your continuous integration (CI)
+environment, make setup explicit and check that failures return nonzero.
+With approval, establish a passing baseline and demonstrate a meaningful
+failure in a disposable copy before relying on a new check. Protect
+Makefiles, includes and scripts that determine acceptance. Text alone
+does not discover these dependencies.
 
 ### Project guidance and commands
 
@@ -133,3 +193,10 @@ identity fields are the device and inode integers from the assessment
 report. If the report flagged workspace configuration, symlinked paths or
 transitive make dependencies, resolve those risks before authorizing any
 check.
+
+## Begin supervised work
+
+Use the [first assignment prompt](prompts.md#first-implementation) with
+the agreed plan. Confirm actual edit and QA access here before unattended
+work. Follow the [worked milestone](workflow.md) for planning, review,
+local commits and owner-controlled delivery.

@@ -77,7 +77,8 @@ checks in `verification` so they stay out of investigations and inspection.
 
 ## First investigation
 
-> Use $qwen-handoff to have Qwen investigate how the agreed behavior works.
+> Use $qwen-handoff for one investigation of the agreed behavior.
+> I authorize worker inference within our agreed scope and budget.
 > Request findings with file references. No edits or validation commands.
 > Review the answer and check the working tree.
 
@@ -103,6 +104,13 @@ unverified. No Git mutations, publication or configuration changes.
 Stop after this assignment.
 ```
 
+## Small bug fix
+
+> Use $qwen-handoff for the agreed final-page bug only. I authorize
+> inference under our agreed limits. Reproduce the missing record, add
+> a regression and preserve ordering. Run the approved QA plan. Review
+> the full diff and evidence. Stop before committing.
+
 ## Continue supervised work
 
 > Use $qwen-handoff to continue the approved backlog in order. Reuse verified
@@ -127,6 +135,17 @@ Finish early if the agreed work is complete or blocked. At the target,
 stop dispatching and let productive work finish required QA and review
 within existing limits. Record and defer any fresh correction batch.
 Clarify ambiguous dates or limits before relying on extra time.
+
+### Finish an underway milestone
+
+> At 8 AM tomorrow Chicago time, start no new milestone. If the current
+> milestone is underway, I authorize its remaining approved assignments
+> and corrections through review. Hard stop by 9 AM Chicago time even if
+> incomplete. Respect all existing limits and stop on blockers.
+
+Here 8 AM limits **starting milestones**. This explicitly permits new
+batches for the active milestone after 8 AM. It does not extend any
+batch or hard deadline. Without that permission defer fresh batches.
 
 ## Explicit hard deadline
 
