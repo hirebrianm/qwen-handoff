@@ -1,12 +1,10 @@
 # Preparing Qwen Code for supervised development
 
-Already using Qwen Code? Keep your setup and ask Codex for a
-[read-only readiness assessment](../README.md#check-readiness).
-You can do this before choosing a project. If you are new to Qwen Code,
-choose a trusted installation method from the
-[official quickstart](https://qwenlm.github.io/qwen-code-docs/en/users/quickstart/).
-Set up an approved model and provider in Qwen Code when you want to delegate.
-[Provider examples](providers.md) are optional.
+New here? [Install the applications](getting-started.md#3-install-the-applications)
+and [connect a model](providers.md). Already set up? Keep your configuration
+and request a [read-only readiness assessment](../README.md#check-readiness).
+Use this reference to check a client version, review native access or
+investigate a specific limitation. Start with default tuning.
 
 ## Required for delegation
 

@@ -2,13 +2,18 @@
 
 ## Choosing a workflow
 
-**Do I need a server or GPU?** A separate server is optional. A capable
-workstation may run a model locally. GPU acceleration, memory needs and
-practical speed depend on the model, context and runtime. The supervisor
-requires neither a GPU nor a dedicated inference host.
+**I installed Qwen Code. Why do I need a model?** The client runs tools.
+A language model decides which actions to request. You can use a compatible
+local or hosted provider, including a non-Qwen model. Give Handoff the
+[selected model ID](providers.md), even if the client already has a default.
+For missing models, failed login or desktop differences start with
+[model troubleshooting](diagnostics.md#model-and-login-problems).
 
-**Can I use hosted Qwen?** See [providers](providers.md) for an unverified
-hosted recipe and a local option. Verify compatibility and data policies.
+**Do I need a GPU?** No dedicated GPU is needed to use a hosted provider.
+For local inference check the model's memory, context and hardware needs.
+
+**Can another AI supervise?** Only Codex has been operationally verified.
+Skill discovery alone is insufficient. See the [evaluation procedure](architecture.md#evaluate-a-supervisor).
 
 **Can different projects use different models?** Yes. Each profile can
 override the model and trusted launcher. Qwen owns provider selection. Check the effective model,
@@ -52,7 +57,27 @@ providers, native permissions and acceptance criteria. This is a cooperative wor
 with process and evidence checks. It cannot sandbox hostile code, guarantee
 semantic correctness or substitute for backups.
 
+**Why request corrections after passing QA?** Tests may omit a requirement,
+run against earlier files or miss a boundary case. Compare the full change
+and actual evidence with the [milestone](workflow.md#record-the-decision).
+
+**How do I interrupt or resume?** [Stop now or request a checkpoint](prompts.md#stop-and-resume).
+Partial edits remain. Reconcile the checkout and give fresh authorization.
+
+**Who handles Git?** The owner approves local changes to Git state.
+The supervisor can make explicitly authorized local commits. Keep pushes,
+merges and cleanup under [owner control](workflow.md#deliver-under-owner-control).
+
 ## Cost and speed
+
+**How do I control expenditure?** Set provider limits, agree on scope and
+a hard deadline, and compare total effort through acceptance. The supervisor's
+allowance and worker API charges are separate. A time limit cannot cap
+a bill. [Adaptive reasoning](../README.md#adaptive-reasoning) requests an
+approved effort level. It cannot enforce a token budget. Where available,
+[expenditure diagnostics](cli.md#expenditure-diagnostics) help identify
+large generations and compare correction costs in tokens and time.
+Check the installed release before relying on unreleased diagnostics.
 
 **When do I get a report?** Expect a [briefing](../skill/SKILL.md#report-useful-progress)
 and separate [assignment outcomes](../skill/SKILL.md#report-assignment-outcomes)

@@ -25,9 +25,41 @@ and a custom launcher.
 **Next step.** Choose an approved model and provider and review the
 wrapper's relevant behavior before authorizing a [trial](prompts.md#disposable-compatibility-trial).
 
+## Model and login problems
+
+**The model is missing.** In Qwen Code check `/auth`, then `/model`.
+Match the selected provider group to the array in
+[settings](providers.md#configure-the-client). Check the exact ID, protocol
+and base URL. Confirm the model is available to your account or served
+locally. Restart after edits. A picker label can differ from the ID.
+
+**Authentication fails.** Verify the domain, account, region and API
+entitlement. Check that the named credential variable is available to the
+intended process. For example, in a trusted shell with the OpenAI example,
+`test -n "${OPENAI_API_KEY:-}" && echo present` prints only a presence
+marker. Silence means unset or empty there. Presence cannot establish
+validity. Never dump the environment or share the key.
+
+**It works in my terminal only.** A desktop app may start without shell
+exports or use another executable. Compare the approved launcher, PATH,
+native home, credential availability and workspace trust from the actual
+launch environment. Check for overrides in the checkout with the owner.
+Restart the app with its approved credential source. Handoff starts the
+client at the [checkout root](configuration.md#client-environment).
+An interactive approval may be unavailable there.
+
+**Chat works but the assignment stalls or fails.** Confirm streaming,
+[tool and completion support](qwen-code.md#required-for-delegation) and,
+for local models, the tool chat template. Check the actual outcome for a
+[refusal](#permission-reports) or missing completion. Stop on a refusal.
+Preserve partial edits. Resolve the specific issue before authorizing
+a new [trial](prompts.md#disposable-compatibility-trial).
+
 ## Project preflight
 
-Run the doctor in a trusted Git checkout. Use the trusted skill location.
+In the trusted Git checkout choose **one** command. Substitute your
+installed scripts path and either a profile name or the exact model ID
+and launcher path.
 
 ```sh
 python3 -I -B /path/to/skill/scripts/doctor.py --profile example
@@ -159,6 +191,7 @@ unattended work.
 
 | Symptom | Action |
 | --- | --- |
+| No QA suggestions | Assessment only suggests plausible Make targets. Review the project guide and CI. Supply [direct commands](../examples/README.md#without-make) in the brief. |
 | Checkout mismatch | Verify the absolute path, branch and profile identity. Reassess the intended checkout. Never create a temporary worktree to bypass a configuration issue. |
 | Existing ancestor environment | Verify which provider and settings Qwen itself loads with a harmless probe. Keep shared files intact. |
 | Private routing retired | Stop and review [migration](configuration.md#native-permissions-and-migration) before selecting a native configuration. |

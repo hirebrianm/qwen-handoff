@@ -1,6 +1,7 @@
 # Prompts for Codex
 
-Start with the [installation prompt](../README.md#install-with-codex)
+For step-by-step help, use [guided setup](getting-started.md#guided-setup).
+Otherwise start with the [installation prompt](../README.md#install-with-codex)
 and optional [readiness check](../README.md#check-readiness). You can
 try a disposable project first or go directly to your own checkout.
 

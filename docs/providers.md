@@ -1,32 +1,210 @@
 # Choose a Qwen Code backend
 
-Qwen Code runs on your machine. The model runs wherever its configured
-provider runs. Already set up? [Check the effective route](#check-the-effective-route)
-and keep your working configuration. Otherwise start with
-[Qwen Code setup and client requirements](qwen-code.md). These examples
-illustrate individual configurations. Use the approved selection for
-each assignment.
+**What do I enter when Qwen Handoff asks for my model ID?** Give it
+the exact identifier your provider accepts for the model selected in
+Qwen Code. For example, if your entry says `"id": "gpt-5.4-mini"` and
+`"name": "My coding model"`, enter **`gpt-5.4-mini`**. Keep the spelling,
+punctuation and any namespace. Never enter a key, display label or URL.
+
+Qwen Code is the client. You still need a provider to run a model.
+The model needn't be a Qwen model. Already connected?
+[Check your route](#check-the-effective-route) and keep your settings.
+
+## Choose one route
+
+- **Have an API account?** Use [OpenAI](#hosted-endpoint),
+  [QwenCloud](#qwencloud) or [Anthropic](#anthropic), subject to account access.
+- **Have a local model?** Use [LM Studio or llama.cpp](#local-endpoint).
+- **Have a company gateway?** For OpenAI-compatible Chat Completions,
+  adapt the OpenAI example using the gateway's approved base URL, key
+  variable and exact deployment ID. Confirm protocol and data policy first.
+
+A provider's application programming interface (API) accepts requests at
+an **endpoint**. The **base URL** is the common address the client builds
+on. For example, the OpenAI client appends `/chat/completions` to a base
+ending in `/v1`. An **API key** is a secret that authorizes use of an account.
+
+**Before connecting**, approve the destination, pricing and data handling.
+Hosted models can receive instructions, source, tool results and diagnostic
+output. A chat plan may exclude API use. Input, output, retries and corrections
+can all cost money. Use provider-side spending controls. Local servers use
+your machine's memory and compute. Neither route controls supervisor traffic,
+hooks, telemetry or network access from project commands.
+
+## Configure the client
+
+In a terminal outside projects, start `qwen`. In Qwen Code, use
+[`/auth`](https://qwenlm.github.io/qwen-code-docs/en/users/configuration/auth/)
+for the supported account or provider, then
+[`/model`](https://qwenlm.github.io/qwen-code-docs/en/users/features/commands/)
+to select the model. Options vary by version. A custom provider may contact
+the server to list models during setup. Check the destination and how
+credentials will be stored before proceeding. If the menu shows only a
+friendly label, match it to the ID in the provider catalog or native entry.
+
+**Manual alternative for Qwen Code 0.32.0.** Each JSON block below is
+a complete example for a fresh private `~/.qwen/settings.json`. Use a
+private editor. Keep the directory accessible only to you (0700) and the
+file at 0600. Restart Qwen Code after editing.
+
+- **Existing file or login?** Back it up privately. Keep working settings.
+  To add a model, merge just its entry into the matching provider array.
+  Preserve other entries, version, auth choice, permissions and hooks.
+  Select deliberately with `/model`. Review the version's
+  [settings](https://qwenlm.github.io/qwen-code-docs/en/users/configuration/settings/)
+  before migrating older files.
+- **Real keys** belong in an approved secret manager or protected launch
+  environment. Supply the named variable to the process starting Qwen Code,
+  including launches from your supervisor. Its tools may inherit the key.
+  Keep it out of chat, shell history, JSON, Git and Handoff profiles.
+  Never reuse a hosted key for a local service.
+
+For a one-session example, open a **private Bash terminal** with tracing
+off. After verifying the destination, run the following line and type the
+key only at the hidden prompt. Substitute the appropriate variable name
+in both places for another provider. Skip this for a local server
+that requires no key.
+
+```bash
+read -r -s -p 'OpenAI API key: ' OPENAI_API_KEY && export OPENAI_API_KEY
+```
+
+Start `qwen` from that shell after configuring the provider. A desktop app
+started separately may lack the export. For supervised work use an approved credential source available
+to the worker. Only launch a supervisor from that shell if it and
+its child processes may access the key. Close the shell when finished.
+
+## Hosted endpoint
+
+For OpenAI, obtain project API access and supply a scoped
+[API key](https://platform.openai.com/docs/api-reference/authentication)
+as `OPENAI_API_KEY`. Check [available IDs](https://developers.openai.com/api/reference/resources/models/methods/list)
+and [model capabilities](https://developers.openai.com/api/docs/models/gpt-5.4-mini).
+If available, give Handoff **`gpt-5.4-mini`**. Otherwise replace both ID
+values below with one your account supports.
+
+```json
+{
+  "$version": 4,
+  "security": {"auth": {"selectedType": "openai"}},
+  "model": {"name": "gpt-5.4-mini", "baseUrl": "https://api.openai.com/v1"},
+  "modelProviders": {
+    "openai": [{
+      "id": "gpt-5.4-mini",
+      "name": "My coding model",
+      "envKey": "OPENAI_API_KEY",
+      "baseUrl": "https://api.openai.com/v1",
+      "wireApi": "chat-completions"
+    }]
+  }
+}
+```
+
+| Field | Meaning in this example |
+| --- | --- |
+| `security.auth.selectedType` | Selects the `openai` provider group |
+| `modelProviders.openai[].id` | **Copy this value to Handoff** |
+| Entry `name` | Friendly label in the picker |
+| `model.name` | Selected model ID, matching `id` |
+| Both `baseUrl` values | Same approved destination |
+| `envKey` | Name of the credential variable |
+| `wireApi` | Chat Completions protocol |
+
+### QwenCloud
+
+For a QwenCloud **international standard API key**, use the
+[Qwen Code authentication guide](https://qwenlm.github.io/qwen-code-docs/en/users/configuration/auth/)
+to confirm the service, key type and available models. Supply `QWENCLOUD_API_KEY`.
+Give Handoff **`qwen3.8-max`** if enabled, or replace both IDs and use
+that selection. A token plan or a regional Alibaba Cloud Model Studio
+workspace can require a different key and address. For the latter, use
+the [workspace-specific compatible base](https://www.alibabacloud.com/help/en/model-studio/compatibility-of-openai-with-dashscope)
+in both places with the matching key variable and model.
+
+```json
+{
+  "$version": 4,
+  "security": {"auth": {"selectedType": "openai"}},
+  "model": {
+    "name": "qwen3.8-max",
+    "baseUrl": "https://maas.qwencloudapi.com/compatible-mode/v1"
+  },
+  "modelProviders": {
+    "openai": [{
+      "id": "qwen3.8-max", "name": "QwenCloud coding",
+      "envKey": "QWENCLOUD_API_KEY",
+      "baseUrl": "https://maas.qwencloudapi.com/compatible-mode/v1",
+      "wireApi": "chat-completions"
+    }]
+  }
+}
+```
+
+### Anthropic
+
+With a [Claude API account](https://platform.claude.com/docs/en/api/overview)
+and developer key in `ANTHROPIC_API_KEY`, select the native Anthropic
+Messages protocol. Use the service root without `/v1/messages`. Check the
+[Claude API ID](https://platform.claude.com/docs/en/models/overview) against
+your account. Give Handoff **`claude-sonnet-5-6`** or replace both IDs
+with your enabled selection. Qwen Code remains the worker.
+
+```json
+{
+  "$version": 4,
+  "security": {"auth": {"selectedType": "anthropic"}},
+  "model": {"name": "claude-sonnet-5-6", "baseUrl": "https://api.anthropic.com"},
+  "modelProviders": {
+    "anthropic": [{
+      "id": "claude-sonnet-5-6", "name": "Hosted Sonnet",
+      "envKey": "ANTHROPIC_API_KEY",
+      "baseUrl": "https://api.anthropic.com"
+    }]
+  }
+}
+```
 
 ## Local endpoint
 
-Use an existing OpenAI-compatible service that supports streaming tool
-calls. Alternatively, with a compatible GGUF model, chat template and
-[llama.cpp server](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md),
-try this loopback-only example in a separate terminal. Set `MODEL_FILE`
-to the reviewed local file first. Check your build's help and template
-support. Close the server when finished.
+Choose one server. Keep it on loopback (`127.0.0.1`), accessible from the
+client machine. Other local processes may still reach it. Check model
+licensing, memory requirements and tool support before loading weights.
+
+**[LM Studio](https://lmstudio.ai/download)** — download and load a
+[tool-capable model](https://lmstudio.ai/docs/developer/openai-compat/tools).
+In the [Developer tab](https://lmstudio.ai/docs/developer/core/server),
+start the server and confirm the displayed address. If using the default
+port without authentication, run this in a terminal.
+
+```sh
+curl -fsS http://127.0.0.1:1234/v1/models
+```
+
+Copy the desired [result's `id`](https://lmstudio.ai/docs/developer/openai-compat/models).
+Use it for **both** `local-code` values below and for Handoff. Change both
+ports to `1234` or your actual port. If authentication is enabled, use the
+[authorized listing procedure](https://lmstudio.ai/docs/developer/core/authentication)
+and supply the token privately as `LOCAL_MODEL_KEY`. For that authenticated
+setup, omit the `env` block.
+
+**[llama.cpp](https://github.com/ggml-org/llama.cpp)** — with
+[llama-server](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md)
+installed, choose a reviewed GGUF model file and compatible tool chat
+[template](https://github.com/ggml-org/llama.cpp/blob/master/docs/function-calling.md).
+Set `MODEL_FILE` to the absolute path of the GGUF file. Check your build's options.
+In one terminal run the server, then in another check the alias.
 
 ```sh
 llama-server -m "$MODEL_FILE" --alias local-code --jinja --host 127.0.0.1 --port 8080
 ```
 
-Check `curl -fsS http://127.0.0.1:8080/v1/models` from the client machine.
-For this example use the exact served model identifier. Do not expose an
-unauthenticated listener to other machines. The following illustrates
-a Qwen Code settings object for a server ignoring the dummy key.
-Use a disposable native configuration first. Never overwrite an existing
-login or copy a complete policy into another home without review.
-See [native permissions](configuration.md#native-permissions-and-migration).
+```sh
+curl -fsS http://127.0.0.1:8080/v1/models
+```
+
+Expect **`local-code`**. Give that alias to Handoff. Stop the server
+when finished. The placeholder below is for a local service ignoring
+the key. Ensure the variable has no inherited secret.
 
 ```json
 {
@@ -36,61 +214,46 @@ See [native permissions](configuration.md#native-permissions-and-migration).
   "modelProviders": {
     "openai": [{
       "id": "local-code", "name": "Local code",
-      "envKey": "OPENAI_API_KEY", "baseUrl": "http://127.0.0.1:8080/v1"
+      "envKey": "LOCAL_MODEL_KEY", "baseUrl": "http://127.0.0.1:8080/v1",
+      "wireApi": "chat-completions"
     }]
   },
-  "env": {"OPENAI_API_KEY": "unused-local-placeholder"},
+  "env": {"LOCAL_MODEL_KEY": "unused-local-placeholder"},
   "privacy": {"usageStatisticsEnabled": false}
 }
 ```
 
-Scripted loopback responses exercise the client and tool protocol.
-The illustrated server, template and model combination needs your own
-trial. A models listing alone does not establish tool compatibility.
-
-## Hosted endpoint
-
-For Alibaba Cloud Model Studio, consult the official
-[OpenAI compatibility guide](https://www.alibabacloud.com/help/en/model-studio/compatibility-of-openai-with-dashscope)
-and [endpoint list](https://www.alibabacloud.com/help/en/model-studio/base-url).
-Use the HTTPS compatible-mode base for your workspace and region, including
-the documented version suffix. Obtain an authorized model ID and matching
-regional key. Check streaming and tools for that model. In a separate reviewed native configuration adapt the example.
-
-1. Replace **both** URLs with the verified provider base URL. Check the
-   domain before entering a key. Replace both model identifiers and the
-   display name. Select that same ID in your trusted profile.
-2. Remove the dummy `env` block. Supply `OPENAI_API_KEY` privately through
-   the approved client environment. Use a scoped revocable credential. Never send a real key to the sample
-   local endpoint, put it on the command line or commit it.
-3. Confirm pricing, data-use and residency terms and permission to send
-   source, prompts, validation output and other tool results externally.
-   Input, generated output and retries can all affect charges. Use
-   provider-side controls. Obtain explicit approval before any trial.
-
-This is a documented provider option. No hosted inference was tested.
-See Qwen Code [authentication](https://qwenlm.github.io/qwen-code-docs/en/users/configuration/auth/)
-and [model providers](https://qwenlm.github.io/qwen-code-docs/en/users/configuration/model-providers/).
-
 ## Check the effective route
 
-If Qwen Code already works in the intended checkout, start with your normal
-client configuration. Check the effective provider and model before sending
-source. Ambient settings and project hooks can change client behavior.
+If you use a custom `QWEN_HOME`, check the `settings.json` in that
+directory. Use an absolute path. A different home can change accounts,
+trust and hooks. Keep the intended [client environment](configuration.md#client-environment)
+consistent across launches.
 
-If you need a distinct setup, select it in Qwen Code itself. For example,
-from a disposable account create a private directory outside the project,
-set `QWEN_HOME` to its absolute path and use a private editor to place
-the approved native `settings.json` there. Keep directories at 0700 and
-settings at 0600. Set the same environment for the process launching
-Handoff. Relative paths are evaluated from the launch root. Selecting a
-different home can change trust, hooks and instructions. Check them first.
-Do not pass a routing file to Handoff.
+1. **Confirm selection.** Reopen `qwen`, check `/model` and verify the
+   account, provider, protocol and URL privately. Duplicate IDs can point
+   to different services. See
+   [native provider selection](https://qwenlm.github.io/qwen-code-docs/en/users/configuration/model-providers/).
+   Handoff passes `--model`. A [profile](cli.md#selection-rules) can supply
+   that ID but cannot configure the connection.
+2. **Optional live check.** Only with permission for inference and data
+   transfer, in an empty trusted directory ask Qwen Code to
+   `Reply with OK without using tools.` Expect a reply. Verify the actual
+   destination and model with approved provider or server evidence.
+   Resolve [environment differences](diagnostics.md#model-and-login-problems)
+   before sharing project code. Stop if the route is uncertain.
+3. **Prove delegation separately.** Streaming delivers partial responses.
+   Native tool calls let the model request real actions from the client.
+   Structured completion requires a separate final tool call reporting
+   status and summary after the last action. Parsing settings, listing a
+   model and chatting leave these abilities unproven. Return to
+   [install and check Handoff](getting-started.md#5-install-and-check-handoff),
+   then authorize the [disposable trial](prompts.md#disposable-compatibility-trial).
 
-Confirm the actual account and destination privately using authorized
-account information or an explicitly approved harmless request. Report only whether
-they match. Stop if you cannot verify them. Doctor never contacts a provider.
-Even local inference leaves other paths for data to leave the machine,
-including Codex, hooks, client telemetry and project commands.
-
-Follow the [tutorial](tutorial.md) to exercise a full native edit and QA cycle.
+**Evidence.** In disposable Qwen Code 0.32.0 tests, all four JSON examples
+sent the expected model, synthetic credential and streaming request to
+a scripted loopback server. Tests replaced the server address, kept the
+API path, disabled updates and usage statistics, and confirmed a separate
+structured result. They exercised no real models, hosted accounts, LM Studio
+or llama.cpp. The [operational session](../README.md#one-overnight-session)
+used a local model. Test your own combination before relying on it.

@@ -15,44 +15,55 @@ for the chosen interpreter.
 
 ## Verify the source
 
-Find the latest published stable version in the
-[official public repository](https://github.com/hirebrianm/qwen-handoff).
-Check the release and its tag. Skip prereleases and stop if no stable version
-is available. Use the full commit ID the tag points to, verified against
-trusted release information. Check any published signature with a trusted
-key. Never substitute a branch tip for a release.
+Open the [latest published release](https://github.com/hirebrianm/qwen-handoff/releases/latest).
+Check the publisher, stable tag and release notes. Follow the tag's commit
+link and copy the full commit ID. Compare with trusted release information
+and verify any published signature with a trusted key. Stop on a mismatch,
+a prerelease or a missing stable release. The latest link moves over time.
+Record the tag and commit you reviewed for future maintenance.
 
-For v0.1.1, set `REVIEWED_COMMIT` to that full ID. In a fresh shell,
-fetch just the tag into an empty private directory. Stop on any failure.
+In a fresh terminal, paste this block and enter the two reviewed values
+when prompted. It fetches just that tag into a new private directory.
+Stop on any failure. Use the installation guide from that source for
+the remaining steps.
 
 ```sh
 set -eu
 umask 077
-: "${REVIEWED_COMMIT:?Supply the verified full release commit}"
-source_dir=$(mktemp -d)
-cd "$source_dir"
-git init -q
-git remote add origin https://github.com/hirebrianm/qwen-handoff.git
-git fetch --no-tags origin refs/tags/v0.1.1
-test "$(git rev-parse 'FETCH_HEAD^{commit}')" = "$REVIEWED_COMMIT"
-git checkout -q --detach "$REVIEWED_COMMIT"
-test "$(cat skill/VERSION)" = 0.1.1
+{
+  printf 'Stable tag (vX.Y.Z): '
+  read -r TAG
+  printf 'Full release commit ID: '
+  read -r REVIEWED_COMMIT
+  printf '%s\n' "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$' || exit 1
+  source_dir=$(mktemp -d "$HOME/handoff-source.XXXXXXXX")
+  cd "$source_dir"
+  git init -q
+  git remote add origin https://github.com/hirebrianm/qwen-handoff.git
+  git fetch --no-tags origin "refs/tags/$TAG"
+  test "$(git rev-parse 'FETCH_HEAD^{commit}')" = "$REVIEWED_COMMIT"
+  git checkout -q --detach "$REVIEWED_COMMIT"
+  test "v$(cat skill/VERSION)" = "$TAG"
+  pwd -P
+}
 ```
 
 Alternatively, if the publisher supplies the project tar and you have
 a trusted digest for those exact bytes, set `EXPECTED_SHA256` and use
-this block **instead** from the download directory. Automatically generated
+this block **instead** from the download directory. Set `TAG` to the
+reviewed stable tag including its leading `v`. Automatically generated
 archives can have different names, prefixes and digests.
 
 ```sh
 set -eu
 umask 077
-archive=qwen-handoff-0.1.1.tar
+version="${TAG#v}"
+archive="qwen-handoff-$version.tar"
 printf '%s  %s\n' "${EXPECTED_SHA256:?Set the approved digest}" "$archive" | shasum -a 256 -c -
 target=$(mktemp -d)
 tar -xf "$archive" -C "$target"
-cd "$target/qwen-handoff-0.1.1"
-test "$(cat skill/VERSION)" = 0.1.1
+cd "$target/qwen-handoff-$version"
+test "$(cat skill/VERSION)" = "$version"
 ```
 
 Review the source before running it. Keep a verified copy including
@@ -76,8 +87,9 @@ python3 -I -B install.py --version
 python3 -I -B install.py install --dest "$DEST"
 ```
 
-Expect `0.1.1` and the intended new path. Then install and check for
-`installed 0.1.1 verified (16 files)`.
+Expect the reviewed version and the intended new path. Then install,
+check for `installed` and `verified` with that version, and expect no
+differences from the clean source.
 
 ```sh
 python3 -I -B install.py install --dest "$DEST" --apply
