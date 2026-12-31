@@ -41,9 +41,10 @@ ruff --version
 
 ## Same checks for everyone
 
-Keep your existing build system. For the two sample projects, the
-Makefiles provide the following interface. Inspect recipes first.
-Any target can execute code and even checks can write caches.
+Keep your existing build system. If you need a common interface,
+start with the targets that help your project. Both sample Makefiles
+support the core commands below. Inspect recipes before giving approval.
+Even checks can write caches.
 
 | Command | Purpose |
 | --- | --- |
@@ -52,15 +53,19 @@ Any target can execute code and even checks can write caches.
 | `make fmt-check` | Reject formatting differences without repairing them |
 | `make lint` | Run Ruff or Go vet for static analysis |
 | `make test` | Run the project tests, including regression cases |
+| `make qa-fast` | Optional quick feedback from formatting checks and lint |
 | `make qa` | Build, check formatting and lint, run all tests and any additional project gates |
-| `make clean` | Optional in other projects. Remove only known generated outputs. These examples need no cleanup target. |
+
+Two optional extensions **not defined in these samples** are
+`make test-cover` for separate coverage measurement and `make clean`
+to remove only known generated artifacts. The Go sample already reports
+coverage during `make test`.
 
 Use GNU Make for these examples. Run `make help` and `make qa`. Both QA
 targets include the default build, formatting check, lint and tests.
 Repeat full QA in CI and check `git status --short`.
-`make qa-fast` checks style and lint. `make fmt` deliberately rewrites
-source and belongs to the developer. Never grant it as a general check.
-Python includes Ruff security checks. Go uses vet and reports test coverage.
+`make fmt` belongs to the developer. Never grant it as a general check.
+Python QA includes Ruff security checks. Go uses vet.
 Both guard an explicit GNU Make `qa` goal at parse time.
 Check that `MAKEFLAGS=-n make qa` fails before any recipes and that
 normal `make qa` runs the tests. Finish formatting before the final QA

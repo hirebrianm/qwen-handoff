@@ -2,8 +2,13 @@
 
 Suppose an export returns only the first page of records. You want every
 record exactly once. Adapt this workflow for a feature that needs design
-and review. For a [small bug fix](prompts.md#small-bug-fix), the issue,
-regression and acceptance criteria may be enough.
+and review. Your assistant helps compare options and checks the result.
+You choose the design, authorize work and control delivery.
+
+For a [small bug fix](prompts.md#small-bug-fix), agree on how to reproduce it
+and what should happen. Authorize Qwen Code to fix it, add a regression
+test and run the full project checks. Review the diff and evidence together.
+Skip a separate design record or roadmap unless the team requires one.
 
 ```mermaid
 flowchart TD
@@ -19,9 +24,10 @@ flowchart TD
   H --> I[Verify main and sync]
 ```
 
-At any stage, stop on a refusal, blocker, cancellation or hard limit.
-These prompts follow one example in the same conversation. Agree on
-project access first. [Activate the skill](prompts.md#activate-the-skill) for delegated work.
+Start with [project onboarding](onboarding.md#onboard-an-existing-project).
+These prompts continue in the same conversation after agreeing on access.
+[Activate the skill](prompts.md#activate-the-skill) for delegated work.
+Stop on a refusal, blocker, cancellation or hard limit.
 
 ## Investigate before choosing a design
 
@@ -89,9 +95,10 @@ A checked box records a decision. Neither document authorizes a launch.
 
 ## Authorize and supervise
 
-[Assess the checkout](prompts.md#assess-an-existing-project) and agree on provider, model, data,
-checks, budgets and Git authority. Replace the sample branch and QA plan
-with your own. Resolve any existing branch or pending work first.
+Confirm the [baseline and first assignment](onboarding.md#begin-supervised-work),
+including provider, model, data, checks, budgets and Git authority.
+Replace the sample branch and QA plan with your own. Resolve any existing
+branch or pending work first.
 
 ```text
 Delegate M1 only. I authorize creating feat/export-pages
@@ -131,12 +138,20 @@ QA. Review against every original criterion before
 accepting.
 ```
 
-Recheck affected behavior and evidence. [One combined QA and build](validation.md#one-final-session-check)
+Recheck affected behavior and evidence. Compare each milestone with
+its acceptance cases. Preview the milestone update with verified results and
+remaining gaps. Once approved, record it in the team tracker. If project
+documentation needs changes, include them in the authorized development
+scope and repeat required checks after the last edit.
+
+[One combined QA and build](validation.md#one-final-session-check)
 can address integration risks after several accepted items when approved.
 Avoid duplicating the same build. See [scheduling and recovery](prompts.md#continue-supervised-work)
 for backlog work, deadlines and interruptions.
 
 ## Deliver under owner control
+
+Review the proposed files and commit message. Send this only if you approve.
 
 ```text
 After independent acceptance, stage only the reviewed M1
