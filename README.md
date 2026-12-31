@@ -1,37 +1,39 @@
 # Qwen Handoff
 
-![Qwen Handoff — Codex delegates. Qwen codes. Codex reviews.](docs/assets/qwen-handoff-social.png)
+![Qwen Handoff — Supervised AI-Assisted Development](docs/assets/qwen-handoff-social.png)
 
 **Spend more time building software and less time juggling AI tools and usage limits.**
 
-Plan a change, follow its progress and review the result in one Codex
-conversation. Qwen Handoff is a lightweight, open-source Codex skill
-that delegates implementation and testing to Qwen Code.
+Plan a change, follow the work and review the result in one conversation.
+With this open-source skill, your AI supervisor delegates implementation
+and testing to **Qwen Code**, then independently reviews the changes
+against your requirements. Keep your existing tools and use a compatible
+local or hosted model. Delegating repeated edits and tests can stretch
+your supervisor allowance. Hosted inference may cost extra.
 
-**Qwen Code is the required client.** You can use models outside the
-Qwen family with your [existing local or hosted provider](docs/providers.md).
-Check that the combination supports streaming, native tool calls and
-[structured completion](docs/qwen-code.md#choose-a-suitable-model-and-provider).
+**[Getting Started](docs/getting-started.md)** ·
+[Guide me in chat](docs/getting-started.md#guided-setup) ·
+[Model ID](docs/providers.md) ·
+[Install](#install-with-codex) · [Manual setup](docs/installation.md) ·
+[Trial](docs/prompts.md#disposable-compatibility-trial)
 
-[Install with Codex](#install-with-codex) · [Manual installation](docs/installation.md) ·
-[Try a disposable example](docs/prompts.md#disposable-compatibility-trial)
+**Codex is the only operationally verified supervisor.** Qwen Code is
+required and can use models outside the Qwen family.
+[Evaluating another supervisor?](docs/architecture.md#evaluate-a-supervisor)
 
 ## Why Qwen Handoff?
 
-- **Stretch your Codex allowance.** Let Qwen Code handle repeated edits
-  and test runs. That can leave more room for design and review before
-  you reach your subscription limits.
-- **Spend less time switching tools.** Codex turns your decisions into
+- **Spend less time switching tools.** Your supervisor turns your decisions into
   assignments, passing along relevant code patterns, constraints and checks
   so you don't have to repeat the brief or relay test results.
-- **Keep an approved plan moving.** Codex sequences assignments, flags
+- **Keep an approved plan moving.** The supervisor sequences assignments, flags
   blockers and carries verified findings into corrections. After an
   interruption, it can review retained changes and resume from a checkpoint.
-- **Get an independent review.** Codex checks the diff and test evidence
+- **Get an independent review.** The supervisor checks the diff and test evidence
   against your requirements and architecture before accepting each change,
   even when every test passes.
 - **Manage inference costs.** Optional [adaptive reasoning](#adaptive-reasoning)
-  lets Codex match effort to complexity and uncertainty. Reports show
+  lets the supervisor match effort to complexity and uncertainty. Reports show
   available token counts, throughput and time spent on corrections.
 
 ### One overnight session
@@ -55,14 +57,16 @@ These figures describe one session and don't establish cost savings.
 ## Install with Codex
 
 You'll need Codex with skill support, Git, a local filesystem with directory
-locking and Python 3.10+ on Linux or 3.13+ on macOS. The supervisor uses
-the Python standard library. Handoff needs no additional inference service.
+locking and Python 3.10+ on Linux or 3.13+ on macOS. Handoff uses
+the Python standard library. Qwen Code needs [access to a model](docs/providers.md) before delegation.
 
-Copy this into Codex. It targets published stable releases only.
+Copy this into Codex for the latest stable release. Prefer the terminal?
+Follow [manual installation and maintenance](docs/installation.md).
 
 ```text
 Install the latest published stable Qwen Handoff from
-https://github.com/hirebrianm/qwen-handoff for my Codex user.
+https://github.com/hirebrianm/qwen-handoff/releases/latest
+for my Codex user.
 Verify the repository and stable tag. Fetch the tagged source, confirm
 its commit and VERSION, and check available integrity evidence for it.
 If no stable release exists or verification fails, stop and explain.
@@ -118,7 +122,7 @@ an initial commit. Agree on scope, model, provider, access and checks, then
 > Use $qwen-handoff to reject duplicate usernames during signup. Add a
 > regression test and run the agreed checks.
 
-Keep your [existing QA workflow](examples/README.md) in any language,
+Keep your [quality assurance (QA) workflow](examples/README.md) in any language,
 with or without Make. Specify checks in the assignment or use
 [private project profiles](docs/configuration.md) to select a different
 approved model and verification plan for each checkout.
@@ -135,6 +139,9 @@ before acceptance and can run one approved final QA and build per session.
   </a><br>
   <em>GoBigO (reconstructed) · Developer QA passed. Independent review caught a missed requirement that Qwen fixed.</em>
 </p>
+
+Follow [one feature from discussion through delivery](docs/workflow.md)
+or browse the [copyable prompts](docs/prompts.md).
 
 ### Adaptive reasoning
 
@@ -208,6 +215,9 @@ and [optional client tuning](docs/qwen-code.md#optional-tuning-for-qwen-code-032
 
 ## Guides
 
+- [Getting Started](docs/getting-started.md), [models and providers](docs/providers.md)
+  and [Qwen Code requirements](docs/qwen-code.md)
+- [Recommended workflow](docs/workflow.md), [prompts](docs/prompts.md) and [tutorial](docs/tutorial.md)
 - [Project onboarding](docs/onboarding.md) and [validation](docs/validation.md)
 - [Profiles and native permissions](docs/configuration.md),
   [installation, upgrade and rollback](docs/installation.md)
@@ -222,7 +232,8 @@ and [optional client tuning](docs/qwen-code.md#optional-tuning-for-qwen-code-032
 
 ## Project status
 
-Version 0.1.1. GitLab is authoritative. GitHub is the public mirror.
+Version 0.1.1. The development branch may include [unreleased changes](CHANGELOG.md#unreleased).
+GitLab is authoritative. GitHub is the public mirror.
 Feedback on installation, client compatibility and recovery is welcome.
 This independent project has no affiliation with or endorsement from
 OpenAI or the Qwen team.

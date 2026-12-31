@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Guide new users from model selection and stable installation through a
+  disposable assignment, project preparation and owner-controlled delivery.
 - Add optional diagnostics for the largest measured generations, their
   share of output and expenditure by requested effort and launch type.
   Exclude replayed launches even when native measurements are unavailable.
