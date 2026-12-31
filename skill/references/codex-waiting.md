@@ -168,6 +168,9 @@ Never delay STOP or alerts.
   For material rework note demonstrated defects or missed requirements,
   ambiguous briefs, new scope, refinements, unrelated verification failures,
   interruptions or uncertainty. Link repeated failures and changed hypotheses.
+  For costly corrections use existing item totals. Note which assumption
+  changed and what the next check will settle. Attribute time or output to
+  a cause only when the linked attempts support that split.
   Report causes only for material rework, intervention or owner decisions.
 
 Replace obsolete detail. Exclude secrets, transcripts, prompt copies and duplicate
@@ -434,8 +437,8 @@ in tables. Carry rounded seconds and minutes (3,599.6 seconds → 01:00:00).
   overhead. Exclude supervisor checks, `duration_s` and duplicates.
   Show `100 × Qwen / elapsed` and outside time (`elapsed − Qwen`). Both
   are unavailable for incomplete, inconsistent or overlapping timings,
-  nonpositive elapsed or Qwen time outside that interval. Outside time
-  can include review, startup, validation and waiting. It proves no waste,
+  status-only snapshots, nonpositive elapsed or Qwen time outside that interval.
+  Outside time can include review, startup, validation and waiting. It proves no waste,
   cost or supervisor consumption.
 - First-pass acceptance measures the first submitted implementation
   against its original requirements across the batch. Divide verified
@@ -503,6 +506,9 @@ standards.
   TTFT includes waiting and cannot measure prefill alone.
 - At item and session completion surface material usage gaps beside
   successes. Give measured and missing counts and combined missing time.
+  Include its share of Qwen execution when `missing_usage_pct` is present.
+  This time is already included. Never attribute it to thinking, prompt
+  processing, compaction or inactivity without independent evidence.
   Identify measured auxiliary requests where relevant. Omit redundant
   coverage lines for complete ordinary work.
 - Use peak measured context in tokens, never cumulative input. Separate confirmed

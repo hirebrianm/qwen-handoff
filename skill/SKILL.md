@@ -184,7 +184,8 @@ Choose the smallest independently useful, testable change leaving a valid
 intermediate state. Split broad work before dispatch if independent acceptance
 reduces investigation or rework enough to justify another launch (e.g. validate
 measurement rules before reporting them). Keep inseparable requirements together.
-Never trade QA, coverage or review for speed.
+Minimize total work through independent acceptance. Never trade QA,
+coverage or review for speed.
 
 Before dispatch apply [scheduling](references/codex-waiting.md#schedule-the-next-assignment)
 and the [deadline procedure](references/codex-waiting.md#resolve-and-preserve-the-deadline)
@@ -231,11 +232,13 @@ Supply a concise private brief with outcome, authorized changes, exclusions,
 acceptance cases, evidence and gaps. Ask Qwen to flag conflicts. Use paths as
 pointers unless scope needs a boundary. Omit secrets, raw records and unrelated
 history. For substantive work establish interactions, reusable helpers and
-fixtures, limitations and validation boundaries. Supply positive and negative
-cases, known counterexamples, preserved behavior and coverage, relevant docs,
-verified measurements and failed approaches. Recheck only affected facts.
-Leave open implementation choices to Qwen. Prefer behavioral tests, a failing
-control where practical and negative cases that fail for the intended reason.
+fixtures, limitations and validation boundaries. For interacting rules, trace
+the shared assumption to its consumers. Pair each counterexample with a
+nearby case that must keep working. Reuse verified architecture, positive
+and negative controls, coverage, relevant docs, measurements and failed
+approaches. Recheck only affected facts. Leave implementation choices to
+Qwen. Prefer behavioral tests, a failing control where practical and
+negative cases that fail for the intended reason.
 
 For factual changes name the claims, verified values, units, populations and
 evidence locations. Reconcile contradictory comments against behavior. Identify
@@ -328,6 +331,9 @@ Require equivalent coverage for replaced tests. Resolve lost obligations
 explicitly. On recurrence, regression, disproportionate complexity or repeated
 blind spots reassess strategy, original criteria, scope, preparation, validation
 environment and architectural assumptions. Correct deficient instructions.
+For costly rework compare cumulative time and output with the remaining gap.
+Isolate an uncertain cause before requesting more edits. For a known cause
+pass the smallest reproducer and controls.
 Preserve settled decisions unless evidence changes. Narrow within authority.
 Improve the approach or surface the decision before another launch.
 

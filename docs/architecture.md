@@ -211,6 +211,30 @@ separate control. Keep today's behavior as the default through these stages.
    and separate opt-in before automatic selection. Stay within the operator's
    approved choices for that model. Retain recommendation-only evaluation.
 
+**Stage 2 remains open.** Qwen Code 0.32.0 rejected `--thinking-budget` and
+`--reasoning-effort` in headless trials. On a synthetic OpenAI-compatible
+chat route, a fixed `generationConfig.extra_body.thinking_budget` reached
+the wire as an integer. Two concurrent invocations sharing settings kept
+their environment substitutions separate but sent **strings**. A tool
+turn preserved the values. Automatic summarization disabled thinking and
+omitted the fixed budget. The next main request carried the summary and
+restored the integer for structured completion. Scripted responses test
+serialization only.
+
+There is no universal precedence. The generic route could send both effort
+and budget. The [DashScope adapter](https://github.com/QwenLM/qwen-code/blob/v0.32.0/packages/core/src/core/openaiContentGenerator/provider/dashscope.ts)
+resolves competing fields by model family and layer. On tiered models
+an explicit effort beats a budget in the same layer. The
+[request pipeline](https://github.com/QwenLM/qwen-code/blob/v0.32.0/packages/core/src/core/openaiContentGenerator/pipeline.ts)
+can reduce a Qwen4 budget to leave room for the answer. A maximum output
+limit alone did not select a thinking budget.
+
+Require a supported, invocation-local integer option with explicit conflict
+and unsupported-route errors, documented treatment of internal requests
+and observable effective values after any clamping. Verify it across
+tool use, compaction and completion before considering delivery. Keep
+provider settings and server behavior outside Handoff.
+
 ### Deliver the approved plan once
 
 The runner owns recurring safety, scope, completion and direct QA rules.
@@ -376,9 +400,13 @@ took 1:25:30. Nine corrections were second or later attempts at correction.
 These subsets can overlap. Of 39 readiness summaries, 34 reached truncation.
 Only 5 of 47 QA observations had direct confirmation.
 
-Compare like scopes and evidence coverage. Separate interruptions, changing
-requirements and substantive defects. Observed effort is neither a savings
-estimate nor a target. Keep evaluation outside execution policy.
+Compare similar assignments through independent acceptance. Include initial
+work, corrections and recoveries. Pair elapsed time and worker execution with
+reported output, measurement gaps and the defects found in review. A shorter
+first attempt can cost more overall if it needs another correction. Keep
+unfinished work visible and separate changes in requirements from defects.
+Use these observations to improve the next brief. They do not measure
+savings or trigger a timeout, effort change or automatic retry.
 
 ### Evaluate a proposed change
 
