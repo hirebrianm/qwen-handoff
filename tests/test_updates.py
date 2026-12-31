@@ -110,6 +110,7 @@ class Transport(unittest.TestCase):
             dict(prerelease=None),
             dict(id=True),
             dict(published_at="invalid"),
+            dict(published_at="2026-1-1T1:2:3Z"),
             dict(published_at="2099-01-01T00:00:00Z"),
             dict(url="https://example.invalid/23"),
             *(
@@ -140,6 +141,9 @@ class Transport(unittest.TestCase):
             self.request(framing="Content-Length: 900")
         with self.assertRaises(ValueError):
             self.request(framing=f"Content-Length: {len(json.dumps(RELEASE))}\r\nContent-Length: 1")
+        for header in ("Transfer-Encoding: gzip", "Content-Type: text/html"):
+            with self.subTest(header=header), self.assertRaises(ValueError):
+                self.request(framing=f"Content-Length: {len(json.dumps(RELEASE))}\r\n{header}")
         with self.assertRaises(ValueError):
             self.request(framing="")
         with self.assertRaises(http.client.IncompleteRead):

@@ -50,7 +50,9 @@ def fetch() -> str:
             size = response.length
             if (
                 response.status not in (200, 404)
+                or len(response.headers.get_all("Content-Type", [])) != 1
                 or response.headers.get_content_type() not in ("application/json", MEDIA_TYPE)
+                or len(response.headers.get_all("Transfer-Encoding", [])) != int(response.chunked)
                 or len(response.headers.get_all("Content-Length", [])) != (0 if response.chunked else 1)
                 or (size is None and not response.chunked)
                 or (size is not None and size > LIMIT)
@@ -78,8 +80,11 @@ def fetch() -> str:
     ):
         raise ValueError("unexpected release")
     published = datetime.strptime(release["published_at"], "%Y-%m-%dT%H:%M:%SZ")
-    if published.replace(tzinfo=timezone.utc).timestamp() > time.time():
-        raise ValueError("future publication")
+    if (
+        published.isoformat() + "Z" != release["published_at"]
+        or published.replace(tzinfo=timezone.utc).timestamp() > time.time()
+    ):
+        raise ValueError("invalid publication time")
     version(tag[1:])
     return tag[1:]
 

@@ -67,6 +67,9 @@ restart acceptance. Hosted verification and publication remain separate.
    v0.1.1 and roll back to the original bytes. Repeat from layout 9.
    Verify all 16 files in manifest 10 against the reviewed source, including
    the accounting helper, native adapter and supervisor reference.
+   For development layout 11, also upgrade from layout 10, verify all 17
+   files including the release helper and roll back byte for byte. Confirm
+   private settings and notice history survive removal.
    Exercise a first installation without a profile and verify discovery.
    Check optional effort selection, continuity and reassessment against
    authorized levels. Distinguish requested effort from provider behavior.
