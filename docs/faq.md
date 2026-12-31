@@ -35,10 +35,10 @@ Automatic checks run only when preparing authorized development. A failed attemp
 also starts the seven-day wait. If allowed, ask your assistant to
 [check now](prompts.md#check-or-upgrade-handoff) or [diagnose it offline](diagnostics.md#release-notices).
 
-**Do I need a particular language, Make or new tooling?** No consumer
-language is required. Keep your existing checks. Use approved verification instructions for [non-Make projects](../examples/README.md#without-make).
-A repeatable Make interface gives developers, workers and CI the same
-entry points and supports native developer QA.
+**Do I need a specific language, Make or AGENTS.md?** No. [Review your project in chat](onboarding.md#onboard-an-existing-project)
+and reuse the tools and instructions you already have. A project can have
+a complete [verification workflow without Make](../examples/README.md#without-make)
+even when passive assessment suggests no commands.
 
 **What can Qwen access?** Native tools run in the checkout with
 [client permissions](configuration.md#client-environment). Briefs cannot enforce file
@@ -59,9 +59,9 @@ under its native permissions. Use passive assessment for initial discovery.
 If a tool is refused, review the [operator alert](diagnostics.md#permission-reports)
 before resuming.
 
-**Can I use several projects?** Keep distinct checkout-bound profiles and
-private state. Use one writer per checkout. Coordinate shared model capacity
-and budgets outside the supervisor.
+**Can I use several projects?** Keep private state separate. If you use
+profiles, bind each to its own checkout. Use one writer per checkout.
+Coordinate shared model capacity and budgets outside the supervisor.
 
 **What does supervision leave to me?** You choose trusted programs,
 providers, native permissions and acceptance criteria. This is a cooperative workflow

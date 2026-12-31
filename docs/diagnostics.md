@@ -56,7 +56,7 @@ For installation problems, use the [repair prompt](prompts.md#repair-an-installa
 | No release notice or lookup failed | [Check your version and network conditions](#release-notices). |
 | Reference unreadable | Verify the target, file access and [complete reads](supervisors.md#prove-supervision). Stop if incomplete. |
 | Chat works but delegation fails | Check [tools and structured completion](#model-and-login-problems). |
-| No checks suggested | Review existing CI or [define one check](onboarding.md#start-with-one-repeatable-check). |
+| No checks suggested | Normal without Make. [Review existing scripts and CI](onboarding.md#example-project-readiness-review) or [define one check](onboarding.md#start-with-one-repeatable-check). |
 | Cannot edit or run tests | Stop. Review the [specific refusal](#permission-reports) with the owner. |
 | Tests pass but behavior is wrong | Compare [actual and expected output](workflow.md#authorize-and-supervise) before requesting a fix. |
 | Interrupted worker | [Confirm cleanup](#operator-recovery) and inspect retained changes before resuming. |
@@ -146,7 +146,7 @@ a new [trial](prompts.md#disposable-compatibility-trial).
 ## Project preflight
 
 **Doctor** checks whether Handoff is ready for this particular project.
-After [assessing the checkout](prompts.md#assess-an-existing-project),
+After [assessing the checkout](onboarding.md#onboard-an-existing-project),
 [activate Handoff](prompts.md#activate-the-skill) with this request.
 
 ```text

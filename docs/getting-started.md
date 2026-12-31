@@ -47,7 +47,7 @@ in the provider's app or browser. Never paste a key or settings file in chat.
   [Handoff in Codex](installation.md#guided-installation-with-codex)
 - **Try it** · [Check readiness](prompts.md#read-only-readiness) ·
   [Run the greeting trial](prompts.md#disposable-compatibility-trial) ·
-  [Prepare your project](onboarding.md#prepare-a-project-in-chat)
+  [Prepare your project](#7-start-your-project)
 
 ## 1. Understand the workflow
 
@@ -195,10 +195,14 @@ failure and a corrected pass. No profile or extra packages are required.
 
 ## 7. Start your project
 
-Open your project in the assistant. [Prepare the project in chat](onboarding.md#prepare-a-project-in-chat)
-or [assess an existing checkout](prompts.md#assess-an-existing-project).
-Agree on the baseline, checks and one testable change. No suggested checks?
-[Supply your existing commands](../examples/README.md#without-make).
-Authorize [one assignment](prompts.md#first-implementation) and review
-the result before unattended work. The trial covers only its own
-checkout. Follow the [worked example](workflow.md) through delivery.
+The trial covers only its disposable checkout. Open a fresh conversation
+for your project and choose a starting point.
+
+- **[Existing Git project](onboarding.md#onboard-an-existing-project)** — Ask for a
+  read-only review. Find out what to keep and what still needs verification.
+- **[New project](onboarding.md#start-a-new-project)** — Discuss your idea and
+  choose a first behavior and test before creating files.
+
+[Agree on one change](onboarding.md#begin-supervised-work), then approve
+delegation separately. Confirm actual access and review the result before
+unattended work. [Follow a feature through delivery](workflow.md).

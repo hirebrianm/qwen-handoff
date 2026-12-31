@@ -13,10 +13,13 @@ model. **You decide what to build and what to accept.**
 **Codex** is the only operationally verified supervisor. Using Antigravity, Claude Code
 or GitHub Copilot CLI? [Check compatibility first](docs/supervisors.md#before-installing).
 
-**[Start in chat](docs/getting-started.md#guided-setup)** · [Find my model ID](docs/prompts.md#find-my-model-id) ·
-[I'm stuck](docs/diagnostics.md#ask-for-help-in-chat) · [All prompts](docs/prompts.md)
+**[Set up Handoff](docs/getting-started.md#guided-setup)** · [Connect a model](docs/providers.md#connect-in-chat)
 
-Copy this into your AI coding assistant. No skill required yet.
+**[Onboard existing code](docs/onboarding.md#onboard-an-existing-project)** · [New project](docs/onboarding.md#start-a-new-project)
+
+[Find model ID](docs/prompts.md#find-my-model-id) · [I'm stuck](docs/diagnostics.md#ask-for-help-in-chat) · [All prompts](docs/prompts.md)
+
+**Start in chat.** Copy this setup request into your AI coding assistant.
 
 ```text
 Help me set up Qwen Handoff.
@@ -101,8 +104,9 @@ the fix. The supervisor checks both results independently.
 
 ## Delegate your first change
 
-[Prepare your project in chat](docs/onboarding.md#prepare-a-project-in-chat), agree on scope, checks and
-budget, then [authorize one change](docs/prompts.md#first-implementation).
+[Review your project in chat](docs/onboarding.md#onboard-an-existing-project).
+Keep your existing tools, agree on checks and budget, then
+[authorize one change](docs/prompts.md#first-implementation).
 For example, make an export return every page in order. A test that
 counts rows can miss a duplicate record. Independent review should catch it.
 

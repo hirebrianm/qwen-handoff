@@ -13,8 +13,9 @@ Both work before you install Handoff.
 - **Models** · [Connect a model](providers.md#connect-in-chat) · [Find the ID](#find-my-model-id)
 - **Try it** · [Activate Handoff](#activate-the-skill) · [Check readiness](#read-only-readiness) ·
   [Run a trial](#disposable-compatibility-trial)
-- **Projects** · [Start a project](onboarding.md#prepare-a-project-in-chat) ·
-  [Assess a checkout](#assess-an-existing-project) · [Checks and profiles](#configure-qwen-owned-verification) ·
+- **Projects** · [Onboard an existing project](onboarding.md#onboard-an-existing-project) ·
+  [Start a new project](onboarding.md#start-a-new-project) · [Choose improvements](onboarding.md#choose-the-next-step) ·
+  [Checks and profiles](#configure-qwen-owned-verification) ·
   [Run Doctor](diagnostics.md#project-preflight)
 - **Develop** · [Plan](workflow.md#investigate-before-choosing-a-design) ·
   [Investigate](#first-investigation) · [Implement](#first-implementation) · [Fix a bug](#small-bug-fix) ·
@@ -147,28 +148,15 @@ STOP, missing evidence or surprises. Report separately. No
 installs, settings changes, real projects or publication.
 ```
 
-After both results are verified, [prepare your project](onboarding.md#prepare-a-project-in-chat).
+After both results are verified, [prepare your project](onboarding.md#prepare-a-project-in-chat)
+in a fresh conversation.
 
 ## Assess an existing project
 
-[Activate Handoff](#activate-the-skill). Name your project and any private profile. A profile is optional.
-
-```text
-Help me assess a project with Qwen Handoff. Ask which
-checkout to use and get approval before access or commands.
-Run passive assessment from outside the checkout. Verify
-identity, branch, HEAD and existing edits. Review
-instructions, checks and side effects.
-
-Ask separately before private access. Review only the named
-profile and inherited defaults if approved. Flag trust,
-launcher and permission issues. Separate facts from untested
-access.
-
-Propose one task, success criteria and who runs each check.
-No project execution, secrets, edits, Git changes or
-inference. Stop for review.
-```
+[Copy the project onboarding prompt](onboarding.md#onboard-an-existing-project).
+Your assistant will ask about your goal and request permission for a
+read-only review. If you already have a [readiness report](onboarding.md#example-project-readiness-review),
+[choose your next step](onboarding.md#choose-the-next-step) without repeating discovery.
 
 ## Configure Qwen-owned verification
 
@@ -184,13 +172,15 @@ tasks from supervisor checks. Flag duplicate work and
 files to protect.
 
 Offer a one-time plan or a private profile. If I choose a
-profile, verify the checkout and preview private setup and
-changes. Wait for approval before writing.
+profile, confirm the checkout identity, model and launcher.
+Preview private setup and the proposed verification plan.
+Wait for explicit approval before creating or editing files.
 Preserve existing settings. No project execution,
 Git changes or worker requests.
 ```
 
-Next, [check the plan with Doctor](diagnostics.md#project-preflight).
+[Check the plan with Doctor](diagnostics.md#project-preflight), then
+[draft the first assignment](onboarding.md#begin-supervised-work).
 For [private project profiles](configuration.md#optional-reasoning-effort),
 ask “Help me choose fixed or adaptive reasoning for this profile.
 Ask before inspection. Check support, guide me through private settings
