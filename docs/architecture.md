@@ -102,6 +102,31 @@ can change discovery. Check that it includes `AGENTS.md` if instructions
 are missing. Keep the guide outside the installed payload. Consumer
 projects choose their own conventions.
 
+### Keep release awareness outside the worker
+
+The supervisor already knows when a new development session starts,
+which network actions are allowed and whether a deadline leaves room.
+Only its [preparation instructions](../skill/SKILL.md#release-notices)
+call the optional [helper](../skill/scripts/updates.py) automatically.
+No runner, passive check or installer calls it. A direct CLI invocation
+cannot determine host authority. Supervisors must skip restricted work.
+
+Use GitHub's [latest published full release](https://docs.github.com/en/rest/releases/releases#get-the-latest-release).
+GitHub uses release metadata and commit creation time. Its choice need
+not be the largest numeric tag. Validate publication, repository and
+stable tag locally. Compare numeric components and construct the link.
+Never use remote descriptions as instructions. A short-lived isolated
+Python process bounds DNS and the whole response because a socket
+timeout alone cannot bound slow streaming.
+
+Hold a separate nonblocking directory lock through the lookup. Atomically
+record the attempt before contact and the highest announced version before
+returning a notice. This favors avoiding duplicate requests and notices.
+Interruption after recording can lose a notice. Only the host can confirm
+delivery. [Manual checks](cli.md#release-checks) remain available.
+Installer manifests establish local integrity. They cannot distinguish
+private and released revisions with equal versions.
+
 ### Supervise with minimal interference
 
 Help the supervisor delegate, preserve knowledge, observe results and recover

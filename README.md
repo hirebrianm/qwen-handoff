@@ -64,6 +64,9 @@ Qwen Code is required. The model can come from outside the Qwen family.
 
 ## Check readiness
 
+**Before first use on the development branch**, review the
+[weekly GitHub check](#keeping-qwen-handoff-up-to-date) and opt out if preferred.
+
 Start a fresh assistant conversation and request a
 [read-only check](docs/prompts.md#read-only-readiness). You can do this
 before choosing a project. Then try the [disposable greeting example](docs/tutorial.md#short-compatibility-trial).
@@ -124,6 +127,15 @@ An investigation can still write. Back up valuable work. Handoff
 [monitors the worker](docs/safeguards.md), locks out other Handoff writers
 and keeps private records outside the project. Stopping preserves partial
 edits for review.
+
+## Keeping Qwen Handoff up to date
+
+**Unreleased.** During authorized session setup, Handoff checks GitHub for
+stable releases by default, at most once a week. No background service,
+project data, inference details or automatic upgrades. You can
+[disable checks](docs/configuration.md#automatic-release-checks) or ask
+“Check for Qwen Handoff updates.” Older installations need a
+[manual upgrade](docs/installation.md#keeping-qwen-handoff-up-to-date) first.
 
 ## Guides
 

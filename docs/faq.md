@@ -22,7 +22,15 @@ tool support and permissions for each route.
 **What leaves my machine?** A remote inference provider can receive
 instructions, supplied context, code, tool results and diagnostics.
 Local routing for Qwen does not control the supervisor, client telemetry or network
-access by trusted project programs. Review each separately.
+access by trusted project programs. The unreleased
+[weekly GitHub check](safeguards.md#release-lookup-privacy) is also
+enabled by default. You can [turn it off](configuration.md#automatic-release-checks).
+
+**Why haven't I seen an update notice?** Older installations need a
+[manual upgrade](installation.md#keeping-qwen-handoff-up-to-date) first.
+Checks run only when preparing authorized development. A failed attempt
+also starts the seven-day wait. If allowed, ask your assistant to
+[check now](prompts.md#check-or-upgrade-handoff).
 
 **Do I need a particular language, Make or new tooling?** No consumer
 language is required. Keep your existing checks. Use approved verification instructions for [non-Make projects](../examples/README.md#without-make).

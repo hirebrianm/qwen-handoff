@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Notify users once per newer stable release during authorized development
+  setup. Check GitHub at most weekly by default. Allow manual checks and
+  a user-only `check_for_updates` opt-out. Installer layout 11 adds the
+  isolated helper and preserves rollback to layouts 1–10. No automatic upgrades.
 - Guide new users from model selection and stable installation through a
   disposable assignment, project preparation and owner-controlled delivery.
 - Add optional diagnostics for the largest measured generations, their

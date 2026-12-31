@@ -15,6 +15,12 @@ and launch. The installer does not fetch anything. Named time zones
 require system IANA time zone data. The commands below use `python3`
 for the chosen interpreter.
 
+**Privacy before first use.** This development version can check public
+GitHub release metadata weekly by default. GitHub sees your IP address.
+[Disable automatic checks](configuration.md#automatic-release-checks)
+before your first development session if preferred. Installer commands,
+previews and discovery never initiate a release check.
+
 ## Guided installation with Codex
 
 Copy this into Codex for the latest stable release.
@@ -36,6 +42,7 @@ against the source. Keep one supported Codex registration.
 Verify fresh discovery and version, or explain any restart still needed.
 Give me the verified source and installation locations, executable
 paths and version to retain privately for the next conversation.
+Explain any automatic release checks and the opt-out before first use.
 Retain the verified source for maintenance. Do not inspect personal
 configuration or consumer projects, change Qwen Code or start inference.
 ```
@@ -194,6 +201,33 @@ Invoke scripts with `python3 -I -B` to avoid creating bytecode in the tree.
 The installer rejects duplicate manifest fields and filenames. Its
 manifest checks local consistency. Verify source identity separately.
 
+## Keeping Qwen Handoff up to date
+
+**Unreleased.** Older installations, including v0.1.1, need the
+[existing upgrade procedure](#upgrade-rollback-and-removal) once a
+release includes this feature. Check your verified source and installed
+files for `scripts/updates.py`. The version alone cannot tell you.
+
+When preparing a new authorized development session, your assistant
+can check GitHub once every seven days by default. It quietly skips
+unavailable checks. There's no background service. A new stable version
+gets one short notice with release notes. No files are installed.
+
+- **Check now.** Ask “Check for Qwen Handoff updates.” or use the
+  [terminal command](cli.md#release-checks). No project or Qwen Code needed.
+- **Prefer no automatic requests?** [Opt out](configuration.md#automatic-release-checks).
+  You can also use [GitHub notifications](https://docs.github.com/en/subscriptions-and-notifications/get-started/configuring-notifications)
+  on the [repository](https://github.com/hirebrianm/qwen-handoff).
+  Under **Watch → Custom**, select only **Releases**.
+- **Ready to upgrade?** Use the [upgrade review prompt](prompts.md#check-or-upgrade-handoff)
+  or the manual procedure below. Review the changes before applying.
+
+Verify a stable installation against trusted tagged source. Compare a
+private build to its recorded development revision. If neither is known,
+treat its origin as unknown. Two builds can share `VERSION` and differ in
+behavior. A newer number alone cannot justify replacing development work.
+Consider opting out on development machines.
+
 ## Upgrade, rollback and removal
 
 Stop all batches across hosts. Back up the installation, existing backup slot,
@@ -230,6 +264,12 @@ compare against the corresponding trusted source and recheck discovery.
 After removal, confirm `not installed` and remove only the registration
 verified to point to that destination. Private profiles
 and batch records remain.
+
+**Development installer.** Layout 11 adds `scripts/updates.py` and
+recognizes layouts 1–10. Use the newer installer for rollback from 11.
+Restore [compatible user settings](configuration.md#automatic-release-checks)
+separately before using an older profile reader. Private notice history
+survives upgrades, rollback and removal.
 
 ### Upgrading from v0.1.0
 

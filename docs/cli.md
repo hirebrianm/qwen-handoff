@@ -11,6 +11,32 @@ For parallel `make test`, sequential `make test-profile` and covered QA,
 see [development](development.md). The TLS fixtures use an `openssl` executable
 on PATH and temporary certificates. They require no network connection.
 
+## Release checks
+
+**Unreleased.** With `DEST` set to your verified installation, run this
+in a **terminal** when GitHub access is authorized.
+
+```sh
+python3 -I -B "$DEST/scripts/updates.py" manual
+```
+
+Manual mode ignores the automatic preference and interval. It reports
+the installed version, latest visible stable version, comparison and
+release link when available. “Current version” means equal numbers.
+An installation ahead of stable gets no downgrade suggestion. A GitHub
+404 means no published stable release is visible to this request.
+Repository availability could also explain it. Other failures leave
+the result undetermined. A successful manual check remembers the release
+without resetting the weekly timer. If history is unavailable, the same
+notice may appear later.
+
+The supervisor uses `automatic` only at [session preparation](../skill/SKILL.md#release-notices).
+It prints a notice only for a newer, previously unannounced stable release.
+Both modes return zero for a completed check, including an unavailable
+lookup. Silence or exit status alone cannot establish currency. Neither
+mode requires a project or launches Qwen Code. See [privacy](safeguards.md#release-lookup-privacy)
+and [upgrade instructions](installation.md#keeping-qwen-handoff-up-to-date).
+
 ## Runner
 
 ```text

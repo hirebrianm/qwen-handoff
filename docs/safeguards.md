@@ -39,6 +39,32 @@ can leave cleanup or evidence incomplete. No stale file needs deletion.
 Follow [operator recovery](diagnostics.md#operator-recovery). Never signal
 a stale PID from an old status file.
 
+## Release lookup privacy
+
+**Unreleased.** Before first use you can
+[disable automatic checks](configuration.md#automatic-release-checks).
+When permitted, the helper makes one anonymous HTTPS GET to
+`https://api.github.com/repos/hirebrianm/qwen-handoff/releases/latest`.
+GitHub sees normal connection details such as your IP address and request
+time, the public Handoff repository path and a generic `qwen-handoff`
+User-Agent. No installed version, user identifier, credentials, private
+paths, project data, model settings or measurements are sent.
+
+The lookup uses certificate and hostname verification, a 64 KiB response
+limit, a two-second socket timeout and a four-second process timeout.
+No redirects or retries. Skip when direct access is restricted. The
+helper declines detected HTTP, HTTPS, SOCKS or all-protocol proxies.
+No background service, downloads of release assets or automatic upgrades.
+
+The private `~/.local/state/qwen-handoff/updates/state.json` records
+only the last automatic attempt time and highest release reported.
+It is shared across projects and installations in that home, independently
+of assignment storage settings. Keep it outside repositories on a local
+filesystem supporting directory locks. Seven elapsed days use the system
+clock. A future timestamp defers checks until seven days past that time.
+Unsafe, busy or malformed state suppresses automatic contact. Missing
+state starts fresh, so deleting it can repeat a lookup and notice.
+
 ## Liveness and evidence
 
 | Event | Default trigger and action |

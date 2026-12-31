@@ -24,7 +24,8 @@ have model access. Help me choose a local or hosted provider,
 understand costs and identify the exact model ID for Qwen Code
 and Handoff. Guide me through private setup without seeing my key.
 
-Use the documented stable installer and readiness check. Offer the
+Explain any automatic GitHub release checks and how to opt out
+before first use. Use the documented stable installer and readiness check. Offer the
 disposable greeting trial in a separate session. Then help me
 assess my first project passively, review its checks and plan one
 small change. Tell me what remains unverified at each step.
@@ -131,6 +132,12 @@ cost and privacy. If your model is already configured, keep that setup.
    [Empty list or failed login?](diagnostics.md#model-and-login-problems)
 
 ## 5. Install and check Handoff
+
+**Before first use.** The unreleased update helper can contact GitHub
+once a week by default during authorized development setup. GitHub sees
+your connection, including your IP address. No project or model details
+are sent. [Opt out before starting](configuration.md#automatic-release-checks)
+if you prefer. Installation and readiness checks never trigger a lookup.
 
 Use the [Codex installation prompt](installation.md#guided-installation-with-codex)
 or [manual installer](installation.md#verify-the-source). In a disposable

@@ -68,6 +68,35 @@ batch independently of profile or artifact location. Different worktrees
 have distinct locks. Use a local filesystem supporting directory flock.
 Older supervisors cannot observe this lock. Never mix active versions.
 
+## Automatic release checks
+
+**Unreleased.** The optional user setting `check_for_updates` defaults
+to `true`. To prevent the first automatic request, use a private editor
+before supervised development. In `~/.config/qwen-handoff/user.json`
+add the field to the existing object, preserving other settings. For
+a new file use the [private setup](#trusted-profiles) above and save
+this at mode 0600.
+
+```json
+{
+  "version": 1,
+  "check_for_updates": false
+}
+```
+
+Use a JSON boolean. The separate update helper checks user settings
+even without a project profile. A missing file keeps the default.
+Unsafe, unreadable or invalid settings suppress automatic requests.
+No project setting can enable or disable them. The helper never creates
+or edits your configuration. You can still request a
+[manual check](cli.md#release-checks).
+
+**Using multiple installations?** Older releases reject unknown fields
+when reading profiles. Keep a compatible private copy for rollback.
+Removing this field restores the default for every newer installation
+using that home. If you must share an older file, explicitly prohibit
+automatic checks in your supervisor instructions before switching.
+
 ## Optional reasoning effort
 
 Private development only. After reviewing the client, launcher, model and

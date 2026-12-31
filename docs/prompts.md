@@ -24,6 +24,40 @@ activation. A name in prose may do nothing. Complete the [experimental controls]
 before any live trial on a new host. Always agree on access, provider,
 data, budget and scope before delegating.
 
+## Check or upgrade Handoff
+
+With the unreleased [update helper](installation.md#keeping-qwen-handoff-up-to-date),
+activate the skill and ask the following outside active work. This
+authorizes a GitHub lookup even if automatic checks are off.
+
+```text
+Check for Qwen Handoff updates.
+```
+
+For an upgrade, use this separate request. An older installation can
+still use the [manual procedure](installation.md#upgrade-rollback-and-removal).
+
+```text
+Plan a Qwen Handoff upgrade. Identify the active installation,
+registration and verified stable or development source. Flag any
+uncertainty. Check the latest published stable release on GitHub and
+verify the tag, source and available integrity evidence. Explain any
+development changes at risk, prerequisites and settings migrations.
+
+Ask before private access or staging files. Check for active workers
+across installations and hosts. Stop if activity is uncertain. Inspect
+the rollback slot. Never overwrite or discard a backup. Preserve
+configuration, profiles, registrations, evidence and the old installer.
+Use the verified new installer to check status and preview the upgrade.
+Explain the changes and recovery plan. Wait for explicit approval.
+
+Only after approval, recheck workers, backups and the proposed source.
+Apply the reviewed upgrade, verify status and files against that source,
+then confirm fresh discovery using this assistant's documented method
+or tell me what remains. Preview rollback and explain how to restore
+matching settings. No worker launch, inference or publication.
+```
+
 ## Read-only readiness
 
 Open a fresh conversation with the [setup details](installation.md#keep-for-your-next-conversation).
