@@ -554,6 +554,64 @@ class AccountingTest(unittest.TestCase):
         self.assertEqual(counts["think_pct"], 10)
         self.assertIn("matched_output", counts["partial"])
 
+    def test_status_alone_preserves_subtotal_without_final_timing_shares(self):
+        self.record["items"] = ["one"]
+        self.record["sessions"][0]["end"] = 20
+        self.write("a", 1, 11, qwen_s=2)
+        self.write("b", 1, 14, "correction", snapshot=True, qwen_s=3)
+        session = self.report()["session"]
+        self.assertEqual((session["qwen_s"], session["correction_s"]), (5, 3))
+        self.assertFalse(session["timing_complete"])
+        for key in ("correction_pct", "qwen_pct", "outside_s"):
+            self.assertIsNone(session[key])
+
+    def test_missing_usage_share_weights_all_workers_and_resumed_assignments(self):
+        self.record["items"] = ["one"]
+        native = dict(
+            inference_requests=4,
+            request_successes=4,
+            request_failures=0,
+            request_interruptions=0,
+            measured_requests=3,
+            auxiliary_measurements=1,
+            missing_usage=1,
+            missing_ms=1500,
+            coverage_partial=True,
+        )
+        self.write("a", 1, 11, native=native, qwen_s=2)
+        self.record["sessions"].append(dict(start=20, end=40))
+        clean = dict(native, measured_requests=4, missing_usage=0, missing_ms=0, coverage_partial=False)
+        self.write("b", 1, 21, "correction", native=clean, qwen_s=8)
+        report = self.report()
+        self.assertEqual(report["attempts"]["batch-a"]["1-1"]["missing_usage_pct"], 75)
+        self.assertNotIn("missing_usage_pct", report["session"])
+        for totals in (report["batch"], report["items"][1]):
+            self.assertEqual(totals["missing_usage_s"], 1.5)
+            self.assertEqual(totals["missing_usage_pct"], 15)
+            self.assertTrue(totals["coverage_partial"])
+
+        first = dict(qwen_started=11, qwen_s=2, native=native)
+        second = dict(qwen_started=21, qwen_s=8, native=clean)
+        # An unsuccessful launch still contributes setup time to qwen_s.
+        setup = dict(launched=False, qwen_started=15, qwen_s=2)
+        mixed = accounting.totals([first, setup, second])
+        self.assertEqual((mixed["qwen_s"], mixed["missing_usage_pct"]), (12, 12.5))
+        for bad in (
+            dict(setup, qwen_started=None),
+            dict(setup, qwen_s=None),
+            dict(second, snapshot=True),
+            dict(second, qwen_started=12),
+            dict(second, qwen_s=None),
+            dict(second, native={}),
+            dict(second, native=dict(clean, outcomes_partial=True)),
+            dict(second, native=dict(clean, measured_requests=2)),
+            dict(second, native=dict(clean, missing_ms=None)),
+            dict(second, native=dict(clean, missing_ms=100)),
+            dict(second, native=dict(native, missing_ms=9000)),
+        ):
+            with self.subTest(bad=bad):
+                self.assertNotIn("missing_usage_pct", accounting.totals([first, bad]))
+
     def test_overlapping_times_and_missing_correction_evidence(self):
         self.record["sessions"][0]["end"] = 20
         self.write("a", 0, 11)

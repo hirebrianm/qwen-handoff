@@ -11,6 +11,9 @@
 - Add optional diagnostics for the largest measured generations, their
   share of output and expenditure by requested effort and launch type.
   Exclude replayed launches even when native measurements are unavailable.
+- Show the share of worker time covered by requests missing usage when
+  timing and outcomes permit. Withhold final timing shares for status-only
+  snapshots. Reuse verified controls and narrow costly corrections.
 
 ## v0.1.1
 

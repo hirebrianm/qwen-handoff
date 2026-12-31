@@ -361,8 +361,13 @@ remain unavailable. A partial count describes only the observed population.
   response. Invalid measurements can leave unclassified successes.
   Check `coverage_partial`.
   `missing_usage_s` sums non-overlapping intervals inside each worker and
-  requires compatible worker timing. This time already belongs to execution.
-  It establishes neither waste nor compaction.
+  requires compatible worker timing. When gaps exist, `missing_usage_pct`
+  is 100 times that duration divided by the report's full `qwen_s`, including
+  workers with no gaps and setup before an unsuccessful launch. It requires
+  valid non-overlapping timing for every attempt, classified outcomes and
+  every success measured or missing. Status snapshots supply subtotals only.
+  This time already belongs to execution and establishes neither waste nor
+  compaction.
 - `failure_time` uses the union of confirmed error intervals per worker.
   Divide their summed seconds by the corresponding positive `worker_s`,
   including covered workers with zero errors. Exclude snapshots and

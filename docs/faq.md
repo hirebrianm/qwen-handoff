@@ -214,6 +214,12 @@ Weekly reset March 6, 2026 at 9 AM UTC. Concurrent account activity may contribu
 
 ## Reading the example
 
+A few missing measurements can span much of a run. For example, if one of
+100 successful requests lacks usage and took 90 seconds during 10 minutes
+of Qwen execution, the report can show **99 measured · 1 missing · 01:30
+(15.0% of Qwen time)**. The percentage needs reliable timing and classification
+across all attempts. The request could have been productive.
+
 **Where do the numbers come from?** Effort is the request. Think
 is the reported thought share of generated output, which already includes
 those tokens. The example combines 300 and 900 thoughts over 1,200 and

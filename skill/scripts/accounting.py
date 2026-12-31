@@ -318,7 +318,7 @@ def _request_time(row, ms) -> tuple[int, float] | None:
     return None
 
 
-def _request_metrics(rows: list[dict], overlap: bool) -> dict:
+def _request_metrics(rows: list[dict], overlap: bool, worker_s: float | None) -> dict:
     """Use only classified outcomes and match each time share to the same workers."""
     result: dict = {}
     outcomes = ("request_successes", "request_failures", "request_interruptions")
@@ -329,6 +329,7 @@ def _request_metrics(rows: list[dict], overlap: bool) -> dict:
     timed_failures = 0
     coverage = []
     missing_times = []
+    clean_workers = 0
     fields = ("measured_requests", "missing_usage", "auxiliary_measurements")
     restarts = []
     peaks = []
@@ -355,6 +356,8 @@ def _request_metrics(rows: list[dict], overlap: bool) -> dict:
                     missing_time = _request_time(row, native.get("missing_ms"))
                     if native["missing_usage"] and missing_time:
                         missing_times.append(missing_time[0])
+                    elif missing_time and missing_time[0] == 0:
+                        clean_workers += 1
                 failure_time = _request_time(row, native.get("failed_ms"))
                 if failure_time and (not failure_time[0] or native["request_failures"]):
                     timed.append(failure_time)
@@ -394,6 +397,14 @@ def _request_metrics(rows: list[dict], overlap: bool) -> dict:
             missing = [n for n in coverage if n["missing_usage"]]
             if missing and len(missing_times) == len(missing) and not overlap:
                 result["missing_usage_s"] = sum(missing_times) / 1000
+                # Use the report's full supervision time, including setup before a failed launch.
+                if (
+                    worker_s
+                    and not partial
+                    and clean_workers + len(missing) == len(rows)
+                    and result["measured_requests"] + result["missing_usage"] == result["request_successes"]
+                ):
+                    result["missing_usage_pct"] = 100 * result["missing_usage_s"] / worker_s
             result["coverage_partial"] = (
                 partial
                 or len(coverage) != len(rows)
@@ -611,7 +622,7 @@ def totals(rows: list[dict], *, start=None, end=None) -> dict:
         (r["qwen_started"], r["qwen_started"] + r["qwen_s"]) for r in timed if _seconds(r.get("qwen_started"))
     )
     overlap = any(a[1] > b[0] for a, b in zip(intervals, intervals[1:], strict=False))
-    complete = len(intervals) == len(rows) and not overlap
+    complete = len(intervals) == len(rows) and not overlap and not any(r.get("snapshot") for r in rows)
     elapsed = end - start if _seconds(start) and _seconds(end) and end > start else None
     outside = share = None
     if elapsed and complete and seconds <= elapsed and all(start <= a <= b <= end for a, b in intervals):
@@ -636,7 +647,7 @@ def totals(rows: list[dict], *, start=None, end=None) -> dict:
         if requests or not rows
         else None,
         **_performance(applicable),
-        **_request_metrics(applicable, overlap),
+        **_request_metrics(applicable, overlap, seconds if complete else None),
         elapsed_s=elapsed,
         qwen_s=seconds if timed or not rows else None,
         timing_complete=complete,
