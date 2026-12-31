@@ -273,11 +273,15 @@ def _native_fields(node, label):
 
 def _validate_user(node, label):
     fields = _native_fields(node, label)
-    _known(label, "root", fields, {"version", "guidance", *SHARED_FIELDS})
+    _known(label, "root", fields, {"version", "guidance", "check_for_updates", *SHARED_FIELDS})
     if "version" not in fields:
         raise _error(label, "root", "is missing required field version")
     _version(fields["version"], label, "version")
     profile: dict = {"version": 1}
+    if "check_for_updates" in fields:
+        if not isinstance(fields["check_for_updates"], bool):
+            raise _error(label, "check_for_updates", "must be a boolean")
+        profile["check_for_updates"] = fields["check_for_updates"]
     if "guidance" in fields:
         profile["user_guidance"] = _string(fields["guidance"], label, "guidance")
     for key in SHARED_FIELDS:
@@ -379,19 +383,27 @@ def check_reasoning(profile, model, effort=None):
     check_reasoning_files(Path(profile["identity"]["root"]))
 
 
+def load_user(*, require_tree=False) -> dict:
+    """Validate optional user settings independently of any project selection."""
+    home = Path.home().resolve()
+    config = home / CONFIG_ROOT
+    for path in (home / ".config", config):
+        if not require_tree and _absent(path):
+            return {}
+        _check_dir(path, path.name, private=path == config)
+    data = _read_file(config / USER_FILE, USER_FILE)
+    return {} if data is None else _validate_user(_parse(data, USER_FILE), USER_FILE)
+
+
 def load_profile(name):
     """Return the merged profile dict for ``name``; user values first, project values override."""
     _profile_name(name)
     home = Path.home().resolve()
     config = home / CONFIG_ROOT
-    _check_dir(home / ".config", ".config", private=False)
-    _check_dir(config, CONFIG_ROOT, private=True)
+    profile = load_user(require_tree=True)
     _check_dir(config / PROJECTS_DIR, f"{CONFIG_ROOT}/{PROJECTS_DIR}", private=True)
     label = f"{PROJECTS_DIR}/{name}.json"
-    user_data = _read_file(config / USER_FILE, USER_FILE)
-    profile = {}
-    if user_data is not None:
-        profile = _validate_user(_parse(user_data, USER_FILE), USER_FILE)
+    profile.pop("check_for_updates", None)
     project_data = _read_file(config / label, label)
     if project_data is None:
         raise _error(

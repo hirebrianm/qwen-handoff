@@ -1,8 +1,9 @@
 ---
 name: qwen-handoff
 description: >-
-  Assess Qwen Handoff readiness and guide passive onboarding. Supervise explicitly
-  authorized Qwen Code development or resumption, including approved Auto Mode.
+  Assess Qwen Handoff readiness, guide passive onboarding and check for updates on request.
+  Supervise explicitly authorized Qwen Code development or resumption,
+  including approved Auto Mode.
   Ordinary coding, status and setup requests do not authorize inference.
 ---
 
@@ -62,6 +63,29 @@ skip client launches (even help), inference, project execution and writes.
 Report Verified (direct evidence), Warning (possible conflict), Blocker
 (confirmed obstacle) and Unverified (gap), with evidence and the smallest useful
 next step. Reassess affected capabilities after material changes.
+
+## Release notices
+
+Once when preparing a **new authorized development session**, after preflight
+and before the first dispatch briefing, run
+`python3 -I -B "$S/updates.py" automatic` with the verified installed scripts
+directory as `S`. Only do this when private user settings and state access
+and direct GitHub HTTPS are already allowed. Budget for startup and a
+four-second lookup. Skip if an approval prompt might appear.
+Skip silently if uncertain, offline, restricted or short on time. Never seek
+permission, retry, extend a deadline or delay STOP for a notice.
+Never check during discovery, installation, readiness, assessment, Doctor,
+status, supervision of an active worker, resume, correction, recovery or cleanup.
+
+The helper enforces the user preference and weekly interval. Relay only a
+nonempty notice once alongside the briefing. Continue without a decision.
+Never put it in worker prompts, progress headers or summaries.
+
+For an explicit update inquiry outside active work, with network authority,
+use `python3 -I -B "$S/updates.py" manual` alone. Report the result or
+uncertainty. This bypasses the preference and interval and can record the
+notice. Neither mode authorizes inference or upgrades. Verify provenance,
+workers, backups and the installer preview before seeking upgrade approval.
 
 ## Report useful progress
 

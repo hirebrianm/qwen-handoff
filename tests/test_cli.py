@@ -1512,6 +1512,9 @@ class RunnerTest(unittest.TestCase):
                     self.assertEqual(json.loads(args[args.index("--json-schema") + 1]), run.SCHEMA)
                     prompt = (self.repo / "prompt").read_text()
                     self.assertNotIn("structured_output", prompt)
+                    for marker in ("updates.py", "check_for_updates", "api.github.com"):
+                        self.assertNotIn(marker, prompt + contract)
+                    self.assertFalse((self.home / runtime.DEFAULT_BASE / "updates").exists())
                     self.assertNotIn(event["dir"], prompt)
                     for section in (run.COMMON, "Retain names", "Observed mismatch", self.brief.read_text()):
                         self.assertEqual(prompt.count(section), 1)

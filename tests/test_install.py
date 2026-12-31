@@ -31,6 +31,7 @@ REAL_SOURCE_FILES = {
     "references/codex-waiting.md",
     "scripts/accounting.py",
     "scripts/native.py",
+    "scripts/updates.py",
     "scripts/assess.py",
     "scripts/budget.py",
     "scripts/checkout.py",
@@ -425,7 +426,7 @@ class InstallTest(unittest.TestCase):
         self.assertEqual((code, err), (0, ""))
         self.assertIn("installed", out)
         manifest = self.manifest()
-        self.assertEqual(manifest["version"], 10)
+        self.assertEqual(manifest["version"], 11)
         self.assertEqual(manifest["product"], "qwen-handoff")
         self.assertEqual(manifest["skill_version"], "0.2.0-dev")
         self.assertEqual(set(manifest["files"]), REAL_SOURCE_FILES)
@@ -544,6 +545,9 @@ class InstallTest(unittest.TestCase):
     def test_version_nine_upgrade_and_rollback(self):
         self.previous_layout(9, [])
 
+    def test_version_ten_upgrade_and_rollback(self):
+        self.previous_layout(10, [])
+
     def previous_layout(self, version, retired):
         self.assertEqual(self.apply_install()[0], 0)
         data = self.manifest()
@@ -551,8 +555,11 @@ class InstallTest(unittest.TestCase):
         data["version"] = version
         path.write_text(json.dumps(data))
         self.assertEqual(self.run_cli(["status", "--dest", str(self.dest)])[0], 1)
-        del data["files"]["scripts/native.py"]
-        (self.dest / "scripts/native.py").unlink()
+        del data["files"]["scripts/updates.py"]
+        (self.dest / "scripts/updates.py").unlink()
+        if version < 10:
+            del data["files"]["scripts/native.py"]
+            (self.dest / "scripts/native.py").unlink()
         if version < 9:
             del data["files"]["scripts/accounting.py"]
             (self.dest / "scripts/accounting.py").unlink()
@@ -570,7 +577,7 @@ class InstallTest(unittest.TestCase):
             file.write_text("historical content")
             file.chmod(0o600)
             data["files"][name] = self.install.digest(file)
-        for bad in (True, 1.0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10):
+        for bad in (True, 1.0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11):
             if type(bad) is int and bad == version:
                 continue
             path.write_text(json.dumps(dict(data, version=bad)))
@@ -580,7 +587,7 @@ class InstallTest(unittest.TestCase):
         self.source.edit("VERSION", EXPECTED_VERSION + "\n")
         self.assertEqual(self.run_cli(["upgrade", "--dest", str(self.dest), "--apply"])[0], 0)
         self.assertEqual(self.manifest(self.backup), data)
-        self.assertEqual(self.manifest()["version"], 10)
+        self.assertEqual(self.manifest()["version"], 11)
         self.assertEqual(self.manifest()["skill_version"], EXPECTED_VERSION)
         self.assertEqual((self.dest / "LICENSE").read_bytes(), (REPO / "LICENSE").read_bytes())
         for name in retired:
@@ -930,6 +937,27 @@ class InstallTest(unittest.TestCase):
         )
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn(f"installed {EXPECTED_VERSION} verified", result.stdout)
+        # Exercise the installed CLI, with a proxy guard against an unintended direct request.
+        user = self.home / ".config/qwen-handoff/user.json"
+        user.parent.mkdir(parents=True, mode=0o700)
+        user.write_text('{"version":1,"check_for_updates":false}')
+        user.chmod(0o600)
+        before = self.snapshot()
+        for mode in ("automatic", "manual"):
+            result = subprocess.run(
+                [sys.executable, "-I", "-B", self.dest / "scripts/updates.py", mode],
+                env={"HOME": str(self.home), "HTTPS_PROXY": "https://proxy.invalid"},
+                capture_output=True,
+                text=True,
+                check=True,
+                timeout=10,
+            )
+            self.assertEqual(result.stderr, "")
+            if mode == "automatic":
+                self.assertEqual(result.stdout, "")
+            else:
+                self.assertIn("Unable to determine", result.stdout)
+            self.assertEqual(before, self.snapshot())
 
 
 if __name__ == "__main__":

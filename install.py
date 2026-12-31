@@ -48,7 +48,8 @@ FILES_V6 = tuple(name for name in FILES_V4 if name != "scripts/scoped_search.py"
 FILES_V7 = tuple(name for name in FILES_V6 if name not in {"scripts/qa.py", "scripts/receipts.py"})
 FILES_V8 = tuple(name for name in FILES_V7 if name != "scripts/retry_guard.py")
 FILES_V9 = (*FILES_V8, "scripts/accounting.py")
-FILES = (*FILES_V9, "scripts/native.py")
+FILES_V10 = (*FILES_V9, "scripts/native.py")
+FILES = (*FILES_V10, "scripts/updates.py")
 LAYOUTS = {
     1: FILES_V1,
     2: (*FILES_V1, "scripts/go_compat.py"),
@@ -59,7 +60,8 @@ LAYOUTS = {
     7: FILES_V7,
     8: FILES_V8,
     9: FILES_V9,
-    10: FILES,
+    10: FILES_V10,
+    11: FILES,
 }
 
 
@@ -288,7 +290,7 @@ def write_tree(root, hashes):
     skill_version = (SOURCE / VERSION_FILE).read_text().strip()
     if not skill_version:
         refuse(f"source VERSION is empty: {SOURCE / VERSION_FILE}")
-    payload = {"version": 10, "product": PRODUCT, "skill_version": skill_version, "files": hashes}
+    payload = {"version": 11, "product": PRODUCT, "skill_version": skill_version, "files": hashes}
     handle = os.open(root / MANIFEST, os.O_WRONLY | os.O_CREAT | os.O_EXCL, FILE_MODE)
     with os.fdopen(handle, "w", encoding="utf-8") as stream:
         json.dump(payload, stream, indent=1, sort_keys=True)

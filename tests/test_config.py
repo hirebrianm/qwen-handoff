@@ -196,6 +196,20 @@ class ProfileTest(unittest.TestCase):
         (self.config / "user.json").unlink()
         self.assertEqual(set(config.load_profile("demo")), {"version", "identity"})
 
+    def test_update_preference_never_enters_or_comes_from_project(self):
+        for enabled in (True, False):
+            self.write_user({"version": 1, "check_for_updates": enabled})
+            self.assertIs(config.load_user()["check_for_updates"], enabled)
+            self.write_project("demo", self.project())
+            self.assertEqual(set(config.load_profile("demo")), {"version", "identity"})
+            self.write_project("demo", self.project(check_for_updates=not enabled))
+            with self.assertRaisesRegex(ValueError, "unknown fields"):
+                config.load_profile("demo")
+        for value in (1, 0, 1.0, None, "true", "false", [], {}):
+            self.write_user({"version": 1, "check_for_updates": value})
+            with self.assertRaisesRegex(ValueError, "must be a boolean"):
+                config.load_user()
+
     def test_unicode_and_spaces(self):
         guidance = "日本語の指示 — 空白   是有意义\n第二行"
         self.write_user({"version": 1, "model": "model with spaces"})
