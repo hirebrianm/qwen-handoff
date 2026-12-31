@@ -4,7 +4,7 @@ For a [short compatibility trial](../docs/tutorial.md#short-compatibility-trial)
 use only [greeting.py](python/greeting.py) and [test_greeting.py](python/test_greeting.py).
 That trial uses the Python standard library. Skip the tool setup below.
 
-For the full examples, copy [python](python/Makefile) or [go](go/Makefile)
+For the full examples, copy [python](python/) or [go](go/)
 outside this checkout. Review the code and initialize each copy as a separate
 Git repository with an initial commit. The
 [engineering walkthrough](../docs/tutorial.md#comprehensive-engineering-walkthrough)
@@ -24,7 +24,7 @@ Neither sample project requires a global instruction file.
 - For the full Python example use Python 3.11+ on Linux or 3.13+ on macOS.
   Create a dedicated external
   virtual environment. Run these setup commands once in a trusted shell.
-  Export the same PATH in your Codex session and CI job. The tools must
+  Export the same PATH in the supervisor session and CI job. The tools must
   be available to subprocesses without interactive shell initialization.
 - Go example only, install a supported Go toolchain for the 1.22 language
   level or later. Check `go version` and `command -v gofmt`. Use the same
@@ -117,6 +117,8 @@ empty output as well as success), `go vet ./...` and
 restrictions. Use the Makefile's explicit failure check for formatting
 when automating this sequence.
 
+### JavaScript
+
 For JavaScript with a supported Node.js and npm, reuse existing package
 scripts. For example, a project already using Prettier, ESLint and the
 Node test runner with discovered tests could merge these entries into
@@ -140,6 +142,21 @@ run `npm run qa`. Require the expected tests to run. Change an expected
 value in a disposable copy and confirm that QA fails on that assertion.
 Use `npm run fmt` only for approved development writes. Include the team's
 build or type check in QA where applicable. Use the same plan in CI.
+
+To try the scripts with existing tools in a disposable directory, use
+the JSON above as `package.json`, add `eslint.config.mjs` with
+`export default [{ rules: { "no-undef": "error" } }];` and save this
+as `greeting.test.mjs`. Run `npm run qa`. Change just the expected greeting
+to `Welcome, Sam!` to exercise the failure.
+
+```js
+import test from "node:test";
+import assert from "node:assert/strict";
+const greet = (name) => `Hello, ${name}!`;
+test("greeting", () => assert.equal(greet("Sam"), "Hello, Sam!"));
+```
+
+### Python without Make
 
 For a profile with Ruff and direct tests, copy just the two Python files
 before the initial commit. Assess again. To have Qwen run the checks, add

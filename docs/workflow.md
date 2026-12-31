@@ -1,7 +1,7 @@
 # From discussion to delivery
 
 Suppose an export returns only the first page of records. You want every
-record exactly once. Use this workflow for a feature that needs design
+record exactly once. Adapt this workflow for a feature that needs design
 and review. For a [small bug fix](prompts.md#small-bug-fix), the issue,
 regression and acceptance criteria may be enough.
 
@@ -20,36 +20,47 @@ flowchart TD
 ```
 
 At any stage, stop on a refusal, blocker, cancellation or hard limit.
-Use the prompts below in Codex after agreeing on access to the project.
+Use these prompts in your coding assistant after agreeing on project
+access. [Activate the skill](prompts.md) for delegated work.
 
 ## Investigate before choosing a design
 
-> Discuss exporting all pages. Inspect the existing export client, tests and
-> service contract in this checkout. How do other callers detect the end?
-> Compare reusing the existing iterator with a new pagination loop.
-> Identify unknowns and failure cases. No writes, commands against the
-> service or worker inference.
+```text
+Discuss exporting all pages. Inspect the existing export client, tests and
+service contract in this checkout. How do other callers detect the end?
+Compare reusing the existing iterator with a new pagination loop.
+Identify unknowns and failure cases. No writes, commands against the
+service or worker inference.
+```
 
 Check the answer against the actual contract. If a separate worker
 investigation is useful, agree on provider, scope and cost and authorize
 the [investigation](prompts.md#first-investigation) explicitly. Native
 tools remain available even when you ask for findings only.
 
-Suppose the service returns a cursor, a token for fetching the next
-page. Only an absent cursor signals the end. Short pages can have successors. The existing iterator follows
-cursors and surfaces errors. Reusing it keeps the stop rule in one place.
+The service returns a cursor, a token for fetching the next
+page. Only an absent cursor signals the end. Short pages can have
+successors. The existing iterator follows cursors and surfaces errors. Reusing it keeps the stop rule in one place.
 A second loop would need its own tests and could drift. Confirm the
 iterator preserves order and doesn't silently drop errors before deciding.
 
 ## Record the decision
 
-> Draft a decision for our architecture guide and a milestone for our
-> existing roadmap. Explain the contract, alternatives and trade-offs.
-> Show me the proposed text only. No implementation or delegation.
+```text
+Draft a decision for our architecture guide and a milestone for our
+existing roadmap. Explain the contract, alternatives and trade-offs.
+Show me the proposed text only. No implementation or delegation.
+```
 
-After review, authorize saving just the agreed text. Keep the rationale
-in the architecture guide and a link to it in the roadmap. For example,
-**reuse the cursor iterator** to preserve server order and a single
+After review, authorize saving just the agreed text.
+
+```text
+Save the approved decision in our architecture guide and M1 in
+the existing roadmap. Link them. Show the diff and stop. No
+implementation, worker launch, commit or publication.
+```
+
+For example, **reuse the cursor iterator** to preserve server order and a single
 termination rule. Defer reconnect support until the resume contract is
 known. Record open questions alongside the decision.
 
@@ -80,25 +91,37 @@ A checked box records a decision. Neither document authorizes a launch.
 checks, budgets and Git authority. Replace the sample branch and QA plan
 with your own. Resolve any existing branch or pending work first.
 
-> Use $qwen-handoff for M1 only. I authorize creating feat/export-pages
-> from the reviewed baseline, worker inference and development under our
-> agreed limits. Use the approved verification plan. Include the short
-> page and error regressions. Review the complete result independently.
-> Stop after acceptance or on a blocker. No commits or publication yet.
+```text
+Delegate M1 only. I authorize creating feat/export-pages
+from the reviewed baseline, worker inference and development under our
+agreed limits. Use the approved verification plan. Include the short
+page and error regressions. Review the complete result independently.
+Stop after acceptance or on a blocker. No commits or publication yet.
+```
 
 The supervisor briefs you and delegates one independently verifiable
 behavior at a time. Qwen Code implements, fixes in-scope failures and runs
-full QA after final edits on each development part and attempt. Handoff
+full quality assurance (QA) after final edits on each development part and attempt. Handoff
 monitors execution and relays evidence. **Ready means awaiting review.**
 
 Compare the full diff, new files and actual check results with M1.
-Suppose the test checks only row count. Output `A, B, B, D` could pass.
-Verify the gap, then request a focused correction within authority.
+A row-count check can pass while an export loses a record.
 
-> Keep M1 and the existing fixtures. Assert the exact output and cursor
-> sequence. Demonstrate that replacing C with a second B fails. Correct
-> any implementation defect, keep the error case and repeat full QA.
-> Review against every original criterion before accepting.
+| Output | Records | Count |
+| --- | --- | --- |
+| Expected | `A, B, C, D` | 4 |
+| Defective | `A, B, B, D` | 4 |
+
+Independent review should check which records arrived, in which order
+and which cursors were fetched. Here B appears twice and C is missing.
+Confirm the gap before requesting a focused correction within authority.
+
+```text
+Keep M1 and the existing fixtures. Assert the exact output and cursor
+sequence. Demonstrate that replacing C with a second B fails. Correct
+any implementation defect, keep the error case and repeat full QA.
+Review against every original criterion before accepting.
+```
 
 Recheck affected behavior and evidence. [One combined QA and build](validation.md#one-final-session-check)
 can address integration risks after several accepted items when approved.
@@ -107,10 +130,12 @@ for backlog work, deadlines and interruptions.
 
 ## Deliver under owner control
 
-> After independent acceptance, stage only the reviewed M1 changes.
-> Check the staged diff and whitespace. Make one local commit. Report
-> the branch, commit, checks, gaps and remaining work. Stop for my review.
-> Give me verified publication commands. Do not push, merge or delete.
+```text
+After independent acceptance, stage only the reviewed M1 changes.
+Check the staged diff and whitespace. Make one local commit. Report
+the branch, commit, checks, gaps and remaining work. Stop for my review.
+Give me verified publication commands. Do not push, merge or delete.
+```
 
 The following is an **owner-run example** for `origin`, `main` and a
 fast-forward merge. Adapt it to your repository policy. Check the remote,

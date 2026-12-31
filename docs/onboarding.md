@@ -1,14 +1,21 @@
 # Onboarding an unfamiliar project
 
-No checkout selected yet? Start with [readiness](../README.md#check-readiness).
-Once you have selected a project, use the [onboarding prompt](prompts.md#assess-an-existing-project).
+**Already have a project?** Open it in your coding assistant. Preserve
+existing conventions, inspect pending work and back up valuable files.
+Use the [passive assessment prompt](prompts.md#assess-an-existing-project)
+first. It checks which Git checkout you mean and suggests possible
+commands without running the project. Confirm the branch, latest commit
+and changes, including new files. Keep one writer.
 
-Choose a small, testable change first. For an existing repository, keep
-its conventions, inspect uncommitted and untracked work and back up anything
-valuable. For a new project, start with a working example and a test.
-Review the files, initialize Git and make a baseline commit before delegation.
-The [example projects](../examples/README.md) are ready to copy into a new
-directory. Keep one writer in the chosen checkout.
+**Starting from scratch?** Begin with one behavior and one test. You can
+copy a complete [Python](../examples/python/) or [Go](../examples/go/)
+sample into a new directory. Review the files and
+[setup instructions](../examples/README.md), initialize Git and make a
+baseline commit before delegation.
+
+**Already have repeatable checks?** [Agree on one change](#begin-supervised-work)
+and use them. Otherwise start below. No special instruction file, Makefile,
+formal roadmap or private profile is required.
 
 ## What belongs in the project
 
@@ -24,9 +31,13 @@ greeting.py           Implementation
 test_greeting.py      Behavior and regression tests
 ```
 
-An instruction file, roadmap and Makefile are helpful conventions.
-Handoff requires none of them. Keep the current change and its acceptance
-cases in the assignment. Put development checks in that brief or a
+Continuous integration (CI) runs the team's checks on a hosted revision.
+Use the same commands locally where practical. For a feature like
+[exporting every page](workflow.md), keep the cursor design in the
+architecture guide and the expected output in the milestone and tests.
+
+Keep the current change and its acceptance cases in the assignment.
+Put development checks in that brief or a
 private profile. Qwen Code owns permissions, trust, hooks and provider
 settings. Keep credentials, local paths and private profiles outside Git.
 
@@ -50,10 +61,11 @@ turn an investigation into implementation work.
 - Obtain owner approval before changing settings, Git state or publishing.
 ```
 
-Confirm both clients receive the rules. In a fresh
-[Codex session](https://developers.openai.com/codex/guides/agents-md/),
-ask which project instructions apply and have it summarize a distinctive
-rule. For Qwen Code check [native discovery](qwen-code.md#keep-instructions-focused),
+Confirm both clients receive the rules. Check your assistant's documented
+project instructions, such as [Codex AGENTS.md discovery](https://developers.openai.com/codex/guides/agents-md/).
+In a fresh conversation ask which files apply and request a distinctive
+rule. An assistant may require a different entry point.
+For Qwen Code check [native discovery](qwen-code.md#keep-instructions-focused),
 including trusted folders and custom filenames. During an authorized
 small assignment ask the worker to identify that rule and check the
 result against it. A correct answer can also come from reading the file
@@ -61,7 +73,69 @@ later. For stronger evidence check authorized, nonsecret loaded-file
 indicators where available. Resolve conflicting or missing instructions
 before depending on them.
 
+### Start with one repeatable check
+
+Look at the README, build scripts, package scripts, CI and tests. If
+nothing exists, choose one behavior with a clear expected result.
+For pagination, supply two pages and assert every record in order.
+Agree on the test and command with the owner before running or adding it.
+If you cannot verify the behavior yet, make that gap the first discussion.
+
+For the two [Python files](../examples/python/), run
+`python3 -B -m unittest -v test_greeting` in the project terminal.
+Expect exactly one passing test. In a disposable copy change the expectation
+and [confirm the failure](tutorial.md#short-compatibility-trial). Restore
+that copy's original expectation and confirm the pass. This guards against
+a suite that succeeds without exercising your change.
+
+### Starter Makefile
+
+If your project uses Make, a single command can run the whole approved
+quality assurance (QA) plan. Here's a small alternative for the greeting
+files with [Ruff installed](../examples/README.md#developer-setup).
+Use literal tabs before recipes. The default build imports the module.
+
+```makefile
+.PHONY: build fmt-check lint test qa
+
+build:
+	python3 -B -c "import greeting"
+
+fmt-check:
+	ruff format --isolated --no-cache --check .
+
+lint:
+	ruff check --isolated --no-cache .
+
+test:
+	python3 -B -m unittest -v test_greeting
+
+qa: build fmt-check lint test
+```
+
+Run `make qa` at the root. Expect a successful import, clean formatting
+and lint, and one passing test. A failing command should stop Make with
+a nonzero exit. Review recipes and dependencies before approval.
+The [full examples](../examples/README.md#same-checks-for-everyone)
+add deliberate formatting and safeguards. See [JavaScript](../examples/README.md#javascript)
+or [direct commands without Make](../examples/README.md#without-make).
+
+## Begin supervised work
+
+Agree on the model, provider, access, scope, time and commands. Run
+[Doctor](diagnostics.md#project-preflight) with the intended options.
+It checks local prerequisites without launching Qwen Code. Supply the
+full plan in the assignment or save it in an optional
+[checkout-specific profile](#from-report-to-trusted-profile).
+Use the [first assignment prompt](prompts.md#first-implementation) with
+the agreed plan. Confirm actual edit and QA access here before unattended
+work. Follow the [worked milestone](workflow.md) for planning, review,
+local commits and owner-controlled delivery.
+
 ## Assess before running commands
+
+The following reference explains the passive report and private profiles.
+If your assistant already completed assessment, reuse the reviewed findings.
 
 Onboarding starts with a passive, read-only assessment. Use trusted Python and Git executables on an
 absolute PATH. Run the assessment from outside the checkout.
@@ -162,7 +236,7 @@ Use user guidance for shared practices and project guidance for local
 conventions. Both reach every mode. Put development checks in
 `verification` or, without a profile, directly in the assignment.
 Keep any quick feedback distinct from full QA. For a session-wide final
-check, ask Codex to run the approved QA and build once after all items.
+check, ask the supervisor to run the approved QA and build once after all items.
 A profile's `final_checks` apply to each invocation. See
 [verification ownership](validation.md#attempts-and-extra-commands).
 
@@ -193,10 +267,3 @@ identity fields are the device and inode integers from the assessment
 report. If the report flagged workspace configuration, symlinked paths or
 transitive make dependencies, resolve those risks before authorizing any
 check.
-
-## Begin supervised work
-
-Use the [first assignment prompt](prompts.md#first-implementation) with
-the agreed plan. Confirm actual edit and QA access here before unattended
-work. Follow the [worked milestone](workflow.md) for planning, review,
-local commits and owner-controlled delivery.
