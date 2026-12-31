@@ -184,7 +184,7 @@ such as `context.fileName` can change discovery.
 - A global `QWEN.md` (normally `~/.qwen/QWEN.md`) is optional. Adapt the
   [example](../examples/QWEN.md.example) selectively. For personal project guidance,
   check support for `.qwen/QWEN.local.md` and ensure it stays private.
-- Keep the current scope and acceptance criteria in the brief. Codex
+- Keep the current scope and acceptance criteria in the brief. The supervisor
   maintains assignment continuity. Native
   [memory](https://qwenlm.github.io/qwen-code-docs/en/users/features/memory/),
   checkpoints and [hooks](https://qwenlm.github.io/qwen-code-docs/en/users/features/hooks/)
@@ -224,7 +224,7 @@ or give the approved plan in the assignment. Avoid unconditional test
 commands in general guidance. Qwen runs full QA after final edits on each
 development part and attempt. It waits for the last tool result and sends
 `structured_output` alone. The client can skip actions combined with that
-report. Codex independently reviews the changes and evidence.
+report. The supervisor independently reviews the changes and evidence.
 
 Choose a [disposable trial](prompts.md#disposable-compatibility-trial) or
 [onboard your project](prompts.md#assess-an-existing-project).

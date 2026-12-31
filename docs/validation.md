@@ -32,7 +32,7 @@ requires duplicating worker commands in supervisor checks.
    automatic claims. A space and opening parenthesis after “interrupted”
    also delimit the counts. Other summaries remain reviewable, subject to
    redaction and truncation. The completion schema is unchanged.
-3. Codex inspects the complete diff and actual evidence and decides
+3. The supervisor inspects the complete diff and actual evidence and decides
    whether to accept or request a correction.
 
 ## What the runner can establish

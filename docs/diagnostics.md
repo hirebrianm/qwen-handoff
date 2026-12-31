@@ -99,7 +99,7 @@ the restriction. A native Qwen refusal follows the separate procedure below.
 ## Permission reports
 
 Qwen decides access. The runner reports the first recognized refusal per
-attempt with a `permission` event, also recorded in private status. Codex
+attempt with a `permission` event, also recorded in private status. The supervisor
 must surface it immediately. The runner stops the batch, preserves edits
 and reports `attention`. The early alert omits change counts and paths
 because the worker may still be exiting. Check the final record for

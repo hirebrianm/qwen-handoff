@@ -84,7 +84,7 @@ using the same character and length limits as profile names.
 }
 ```
 
-The order guides Codex. No entry is a default. Changing the user default
+The order guides the supervisor. No entry is a default. Changing the user default
 leaves the approved model unchanged. Profiles without `reasoning_effort_env`
 can still inherit the user default.
 Use a separately reviewed profile for another model. Never infer support

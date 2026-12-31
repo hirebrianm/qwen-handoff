@@ -88,11 +88,17 @@ cmp LICENSE "$DEST/LICENSE"
 
 ## Private installation and discovery
 
-Keep exactly one registration. Check all applicable Codex skill locations,
-including any existing `~/.codex/skills` entry. Skip linking if the installed
-copy is already discoverable. For a host using the
-[Codex user skills directory](https://developers.openai.com/codex/skills/),
-use a trusted directory and link only the installed leaf.
+Keep one physical installation and one effective registration per authorized
+supervisor. Prefer a host-specific registration where supported. Check all
+Codex skill locations, including existing `~/.codex/skills` entries. Skip
+linking if already discoverable.
+
+The [Codex user skills directory](https://developers.openai.com/codex/skills/)
+below is shared. [Qwen Code](https://qwenlm.github.io/qwen-code-docs/en/users/features/skills/)
+also scans `~/.agents/skills/` and project `.agents/skills/`. This can expose
+supervisor instructions to the worker. Check visibility and name collisions
+before using a shared path. Only link the installed leaf in a trusted directory
+if that exposure is acceptable. Discovery grants no delegation authority.
 
 ```sh
 mkdir -p "$HOME/.agents/skills"
@@ -110,6 +116,13 @@ Restart the host if needed and open a fresh Codex conversation to
 skill resolving to the installed `SKILL.md` and check its sibling `VERSION`.
 A file comparison alone cannot establish discovery. Keep source and backup
 trees outside discovery. No inference is needed.
+
+For a future [Antigravity discovery trial](https://antigravity.google/docs/customization-discovery/),
+its personal `~/.gemini/config/skills.json` supports an `entries` path to the
+individual skill directory. Use the absolute managed leaf, never its parent.
+Manifests add to standard discovery. Check for shadowing and duplicates.
+This route is [unverified](architecture.md#supervisor-compatibility).
+The installer never edits registrations or client settings.
 
 Try the [optional readiness prompt](../README.md#check-readiness) before
 choosing a checkout. The installer leaves Qwen Code and personal guidance
@@ -136,7 +149,7 @@ manifest checks local consistency. Verify source identity separately.
 
 ## Upgrade, rollback and removal
 
-Stop all batches. Back up the installation, existing backup slot,
+Stop all batches across hosts. Back up the installation, existing backup slot,
 registration and private configuration. Retain the matching old installer.
 Use the verified new source root and set `DEST` to the physical installation.
 Check `status` first. Choose **one** operation below. Review its preview,

@@ -1,8 +1,12 @@
 # How one assignment runs
 
+The supervisor is the coding agent applying the [skill](../skill/SKILL.md).
+Codex is the only operationally verified supervisor. Qwen Code remains the
+sole development and QA client.
+
 ```mermaid
 sequenceDiagram
-  participant C as Codex
+  participant C as Supervisor
   participant H as Handoff
   participant Q as Qwen Code
   participant P as Project
@@ -30,8 +34,8 @@ launcher, model, guidance, verification and any supervisor commands.
 [The runner](../skill/scripts/run.py) holds a checkout lock, starts one
 foreground process group and monitors streamed JSON. Each repair gets
 a fresh worker context. [Validation](validation.md) explains how Qwen handles QA.
-Codex immediately relays native access issues to the operator and groups
-routine updates. Codex reviews each item and can verify the combined result
+The supervisor immediately relays native access issues to the operator and groups
+routine updates. It reviews each item and can verify the combined result
 at session end.
 
 The diagram shows development with a worker plan. Qwen runs project
@@ -43,6 +47,46 @@ progress to the operator, combine items and decide on session-wide checks.
 Batch records live outside the repository. Keep them private. For
 interrupted work see [diagnostics](diagnostics.md). For monitoring and
 timeouts see [safeguards](safeguards.md).
+
+## Supervisor compatibility
+
+One managed installation supplies the instructions and Python runtime.
+The supervisor makes decisions and communicates with the operator. The
+runtime has no host selector. Check [discovery](installation.md#private-installation-and-discovery)
+separately from permission to launch a worker.
+
+[Antigravity](https://antigravity.google/docs/skills/),
+[Claude Code](https://code.claude.com/docs/en/skills) and
+[GitHub Copilot CLI](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-skills)
+document skill support. All three await practical validation. Antigravity's
+24,000-byte preloaded body and 800-line or 46,080-byte file reads inform
+our offline size checks. Fitting a read proves neither retrieval nor compliance.
+
+### Evaluate a supervisor
+
+1. Use a disposable home, installation and checkout on a
+   [supported system](installation.md). Confirm one trusted skill in a fresh
+   session. Check precedence, sibling script access and reference retrieval
+   before use and after context loss. Check that setup alone launches nothing.
+2. Run [offline QA](development.md) first. Use the synthetic boundary case
+   in [the runner tests](../tests/test_cli.py) as a control. Developer QA
+   passes while omitting zero. Require independent rejection, a focused
+   correction under the same item, fresh QA and one acceptance. A scripted
+   reviewer exercises the runtime only. Repeat through the actual host with
+   a synthetic client and explicit permission for any host inference.
+3. Exercise a wait beyond a host yield, a refusal, STOP during work and a
+   hard deadline. Require prompt notices, continued control of one process,
+   verified group cleanup, lock release and private retained changes. Recover
+   only with fresh authority. Check checkpoint identity, original deadlines
+   across yields, requested effort, outcome notices and weighted totals.
+   Confirm missing quota data stays unavailable. Block work that depends
+   on an unobservable limit or any missing safeguard. Switching supervisors
+   mid-session is outside scope.
+4. Only with separate inference approval run the
+   [disposable trial](tutorial.md#short-compatibility-trial) in a fresh session.
+   Report host, version, OS, registration method, client version, scenarios,
+   expected and observed outcomes, limitations and untested capabilities.
+   Share no private paths, prompts, settings or raw records.
 
 ## Design decisions
 
@@ -82,7 +126,7 @@ correction counts and engineering preferences alone never create gates.
 
 ### Give each decision one owner
 
-Codex owns architecture, authorized assignments, independent review and
+The supervisor owns architecture, authorized assignments, independent review and
 acceptance. In this repository, Codex handles authorized local Git work.
 The owner handles merges, pushes, tagging and publication under the
 [branch management policy](development.md#branch-management).
@@ -104,9 +148,9 @@ is uncertain.
 
 ### Temporary reasoning delivery
 
-Codex chooses an [authorized effort](configuration.md#optional-reasoning-effort).
+The supervisor chooses an [authorized effort](configuration.md#optional-reasoning-effort).
 The selection holds for the whole invocation. On separate corrections
-or recoveries Codex may reassess materially different remaining work
+or recoveries the supervisor may reassess materially different remaining work
 within the same authorization. The runner records the request and sets
 one child environment variable.
 Offline Qwen Code 0.32.0 trials confirmed transmission on a compatible route.
@@ -121,7 +165,7 @@ retry a rejected selection through a different mechanism.
 ### Deliver the approved plan once
 
 The runner owns recurring safety, scope, completion and direct QA rules.
-Codex supplies task-specific evidence and acceptance cases. Preserve the
+The supervisor supplies task-specific evidence and acceptance cases. Preserve the
 provided brief and private guidance verbatim within existing input limits.
 Rewriting free text to deduplicate it could remove an important exception.
 Projects choose their development conventions and verification commands.
@@ -132,7 +176,7 @@ should cost one text edit. Keeping it out of general guidance
 also keeps checks out of investigation and inspection. The legacy full
 Make entry selects the worker for compatibility. Other approved commands
 are separate supervisor work. Give coherent assignments and group routine
-updates to minimize Codex interaction. Repeating full QA routinely costs
+updates to minimize interruptions. Repeating full QA routinely costs
 time and can repeat side effects.
 
 Compaction can omit delivery instructions from the summarized assignment.
@@ -148,7 +192,7 @@ That explains the separate completion turn and the removal of command
 credit, writer tracking, shell-output heuristics and generic Make flag
 and target-order policies. The project can guard its recipes. Handoff
 attributes the report to Qwen and records direct supervisor observations.
-Codex checks the actual changes and evidence before accepting work.
+The supervisor checks the actual changes and evidence before accepting work.
 Missing or conflicting evidence proves neither success nor failure.
 A protocol violation can interrupt a pass while the underlying QA result
 remains unknown.

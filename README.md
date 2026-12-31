@@ -211,8 +211,8 @@ and [optional client tuning](docs/qwen-code.md#optional-tuning-for-qwen-code-032
 - [Project onboarding](docs/onboarding.md) and [validation](docs/validation.md)
 - [Profiles and native permissions](docs/configuration.md),
   [installation, upgrade and rollback](docs/installation.md)
-- [CLI](docs/cli.md), [operating skill](skill/SKILL.md)
-  and [architecture](docs/architecture.md)
+- [CLI](docs/cli.md), [operating skill](skill/SKILL.md),
+  [architecture](docs/architecture.md) and [supervisor compatibility](docs/architecture.md#supervisor-compatibility)
 - [Safeguards](docs/safeguards.md), [diagnostics](docs/diagnostics.md)
   and [provider and cost questions](docs/faq.md)
 - [Contributor setup](docs/development.md), [branch management](docs/development.md#branch-management),

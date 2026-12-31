@@ -91,7 +91,7 @@ ask Qwen to run it before QA. Repeat lint in the approved supervisor plan
 only for a distinct check or an explicit requirement.
 
 Use the approved absolute Make command if PATH selects a different executable.
-Leave the optional final session check to Codex. Extra commands in `final_checks`
+Leave the optional final session check to the supervisor. Extra commands in `final_checks`
 follow the last part per invocation. A repair repeats them and an earlier failure can skip them.
 
 ## Without Make
