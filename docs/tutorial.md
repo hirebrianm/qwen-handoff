@@ -2,6 +2,9 @@
 
 ## Short compatibility trial
 
+[Prepare the trial in chat](prompts.md#disposable-compatibility-trial) ·
+[Get help if it stops](diagnostics.md#ask-for-help-in-chat)
+
 See the whole review cycle with two files. No Make, extra packages or
 private profile required. A test that fails for the intended reason shows
 it can detect the old behavior. A permission denial, missing test or
@@ -26,13 +29,13 @@ FAILED (failures=1)
 test_greeting (test_greeting.GreetingTests.test_greeting) ... ok
 ```
 
-**Try it in your coding assistant.** First [connect Qwen Code](providers.md)
+**Try it in your coding assistant.** First [connect Qwen Code](providers.md#connect-in-chat)
 and [install and check Handoff](getting-started.md#5-install-and-check-handoff).
 Use a fresh conversation with the [nonsecret setup details](installation.md#keep-for-your-next-conversation)
 and the two Python files from your verified source. Send the
 [preparation prompt](prompts.md#disposable-compatibility-trial), then the
-separate authorization only when ready for inference. The supervisor
-handles the terminal procedure below. Do not run it a second time.
+separate authorization only when ready for inference. Your assistant handles the terminal
+steps below. If you are following along in chat, skip those steps.
 
 After acceptance, [prepare your project](onboarding.md). This trial covers
 edits to existing files only. It leaves creation and other checkouts untested.
@@ -231,7 +234,7 @@ directory containing `install.py`. Run each assignment once.
 
 Use Python 3.11+ on Linux or 3.13+ on macOS for this exercise.
 You also need Git, GNU Make, a verified supervisor and compatible Qwen Code.
-Check the [platform requirements](installation.md). From the source root
+Check the [platform requirements](installation.md#manual-prerequisites). From the source root
 start with new paths. Keep tool directories outside the project.
 
 ```sh
@@ -408,6 +411,6 @@ launches. The captured exit belongs to Make. Expect a nonzero exit for
 the assertion failure and zero after correction. The independent unittest
 command checks the greeting directly.
 
-For [removal or rollback](installation.md), stop all workers first.
+For [removal or rollback](installation.md#upgrade-rollback-and-removal), stop all workers first.
 Remove only your own verified discovery link on uninstall.
 Profiles and batch evidence are separate private data.

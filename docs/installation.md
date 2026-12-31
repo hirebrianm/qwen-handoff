@@ -1,7 +1,65 @@
 # Installation and maintenance
 
-[Choose your coding assistant](supervisors.md) first. For Codex, use
-[guided installation](#guided-installation-with-codex) or [manual setup](#verify-the-source).
+**First time?** [Install in Codex](#guided-installation-with-codex) ·
+[Check another assistant](supervisors.md#before-installing) · [Manual setup](#manual-prerequisites)
+
+**Already installed?** [Upgrade](prompts.md#upgrade-with-approval) · [Repair](prompts.md#repair-an-installation) ·
+[Roll back](prompts.md#roll-back-handoff) · [Uninstall](prompts.md#uninstall-handoff)
+
+**Privacy before first use.** This development version can check public
+GitHub release metadata weekly by default. GitHub sees your IP address.
+[Disable automatic checks in chat](prompts.md#automatic-checks)
+before your first development session if preferred. Installer commands,
+previews and discovery never initiate a release check.
+
+## Guided installation with Codex
+
+Ask Codex to check the [prerequisites](#manual-prerequisites) and guide
+you through the [latest stable release](https://github.com/hirebrianm/qwen-handoff/releases/latest). If you also need
+Qwen Code or a model, [start with guided setup](getting-started.md#guided-setup).
+
+```text
+Help me install Qwen Handoff
+for Codex. Find the latest
+stable release on GitHub in
+hirebrianm/qwen-handoff.
+
+Ask before local access,
+commands or staging files.
+Check prerequisites, existing
+installs, registrations and
+workers. Stop if busy, unsure
+or already installed.
+
+Verify publisher, stable tag,
+commit, VERSION and available
+integrity evidence. Stop on any
+mismatch. Preview the verified
+installer. Explain the path,
+registration, who can see it
+and how to opt out of update
+checks. Wait for my approval.
+
+Recheck idle status. Install
+privately. Verify status and
+files against source. Create
+and check only the approved
+registration. Keep the source.
+Give me the paths, version and
+next steps for a fresh chat.
+Keep Qwen Code, permissions,
+profiles, settings, projects
+and backups intact. No workers,
+upgrades or publication.
+```
+
+**What success looks like.** The installed files match the reviewed source.
+[Save the setup details](#keep-for-your-next-conversation) and open a
+fresh chat to [check discovery](prompts.md#read-only-readiness).
+[Installation stopped?](prompts.md#repair-an-installation)
+
+## Manual prerequisites
+
 Experimental evaluations use the same installer in isolation.
 In a terminal, use a trusted shell, an assistant with local skill and command access,
 Git supporting absolute rev-parse paths and a filesystem with POSIX directory locking.
@@ -10,44 +68,10 @@ Use CPython 3.10+ on Linux or 3.13+ on macOS. Python added
 in 3.13. Check the actual build. It must expose `os.fwalk`, `os.killpg`,
 `os.waitid` with `P_PID`, `WNOWAIT`, `WEXITED` and `WNOHANG`, and the
 terminal child codes `CLD_EXITED`, `CLD_KILLED` and `CLD_DUMPED`.
-Use the same interpreter for installation, [doctor](diagnostics.md)
+Use the same interpreter for installation, [Doctor](diagnostics.md#project-preflight)
 and launch. The installer does not fetch anything. Named time zones
 require system IANA time zone data. The commands below use `python3`
 for the chosen interpreter.
-
-**Privacy before first use.** This development version can check public
-GitHub release metadata weekly by default. GitHub sees your IP address.
-[Disable automatic checks](configuration.md#automatic-release-checks)
-before your first development session if preferred. Installer commands,
-previews and discovery never initiate a release check.
-
-## Guided installation with Codex
-
-Copy this into Codex for the latest stable release.
-
-```text
-Install the latest published stable Qwen Handoff from
-https://github.com/hirebrianm/qwen-handoff/releases/latest
-for my Codex user.
-Verify the repository and stable tag. Fetch the tagged source, confirm
-its commit and VERSION, and check available integrity evidence for it.
-If no stable release exists or verification fails, stop and explain.
-
-Check prerequisites, existing installs, registrations and active workers.
-Stop if workers are active. Preserve settings, profiles, permissions and
-backups. Ask before upgrading or resolving conflicts.
-Use the release's installation guide. Preview the supported installer,
-apply it to a private destination and verify status and installed files
-against the source. Keep one supported Codex registration.
-Verify fresh discovery and version, or explain any restart still needed.
-Give me the verified source and installation locations, executable
-paths and version to retain privately for the next conversation.
-Explain any automatic release checks and the opt-out before first use.
-Retain the verified source for maintenance. Do not inspect personal
-configuration or consumer projects, change Qwen Code or start inference.
-```
-
-After installation, [save the setup details](#keep-for-your-next-conversation).
 
 ## Verify the source
 
@@ -203,7 +227,7 @@ manifest checks local consistency. Verify source identity separately.
 
 ## Keeping Qwen Handoff up to date
 
-**Unreleased.** Older installations, including v0.1.1, need the
+**Unreleased.** Older installations, including the published v0.1.1, need the
 [existing upgrade procedure](#upgrade-rollback-and-removal) once a
 release includes this feature. Check your verified source and installed
 files for `scripts/updates.py`. The version alone cannot tell you.
@@ -213,13 +237,13 @@ can check GitHub once every seven days by default. It quietly skips
 unavailable checks. There's no background service. A new stable version
 gets one short notice with release notes. No files are installed.
 
-- **Check now.** Ask “Check for Qwen Handoff updates.” or use the
+- **Check now.** [Ask in chat](prompts.md#check-or-upgrade-handoff) or use the
   [terminal command](cli.md#release-checks). No project or Qwen Code needed.
 - **Prefer no automatic requests?** [Opt out](configuration.md#automatic-release-checks).
   You can also use [GitHub notifications](https://docs.github.com/en/subscriptions-and-notifications/get-started/configuring-notifications)
   on the [repository](https://github.com/hirebrianm/qwen-handoff).
   Under **Watch → Custom**, select only **Releases**.
-- **Ready to upgrade?** Use the [upgrade review prompt](prompts.md#check-or-upgrade-handoff)
+- **Ready to upgrade?** Use the [upgrade review prompt](prompts.md#upgrade-with-approval)
   or the manual procedure below. Review the changes before applying.
 
 Verify a stable installation against trusted tagged source. Compare a
@@ -229,6 +253,11 @@ behavior. A newer number alone cannot justify replacing development work.
 Consider opting out on development machines.
 
 ## Upgrade, rollback and removal
+
+**Choose one task in chat.** [Upgrade](prompts.md#upgrade-with-approval) ·
+[Roll back](prompts.md#roll-back-handoff) · [Uninstall](prompts.md#uninstall-handoff)
+
+Use the following commands only if you are handling the work yourself.
 
 Stop all batches across hosts. Back up the installation, existing backup slot,
 registration and private configuration. Retain the matching old installer.

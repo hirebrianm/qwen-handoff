@@ -4,38 +4,53 @@ Use your AI coding assistant to supervise one small change in a disposable
 project. You choose what it may do. Qwen Code makes the edits and runs
 the tests. Your assistant reviews both.
 
-Already set up? [Choose an assistant](supervisors.md) · [Connect a model](#4-connect-one-model) ·
-[Install Handoff](#5-install-and-check-handoff) · [Try it](#6-try-one-change)
+[I need help](diagnostics.md#ask-for-help-in-chat) · [Find my model ID](prompts.md#find-my-model-id) ·
+[Try one change](#6-try-one-change)
 
 ## Guided setup
 
-Paste this into **your coding assistant** if you'd like help. You can start before installing
-the skill. To follow the steps yourself, start at [step 1](#1-understand-the-workflow).
+Open a conversation in your **AI coding assistant**. No skill is needed yet.
+[Need an assistant?](#3-install-the-applications) If you already sent the
+README prompt, continue that chat. Otherwise paste this message.
 
 ```text
-Guide me through https://github.com/hirebrianm/qwen-handoff
-using docs/getting-started.md. Explain one step at a time.
+Guide me through Qwen Handoff
+using docs/getting-started.md
+in hirebrianm/qwen-handoff on
+GitHub. Check my assistant
+first. If unverified, assess
+its capabilities and stop.
 
-Check docs/supervisors.md first. If my assistant is unverified,
-start with the capability assessment and stop before installation.
-Otherwise use an authorized read-only inventory of trusted tools.
-Tell me what's missing and what's optional. Ask whether I already
-have model access. Help me choose a local or hosted provider,
-understand costs and identify the exact model ID for Qwen Code
-and Handoff. Guide me through private setup without seeing my key.
+Go one step at a time. Tell me
+how to check each result.
+Ask what I have. Help me set up
+Qwen Code, choose a model and
+find its ID. Explain costs and
+guide me through private
+sign-in. Never read secrets.
 
-Explain any automatic GitHub release checks and how to opt out
-before first use. Use the documented stable installer and readiness check. Offer the
-disposable greeting trial in a separate session. Then help me
-assess my first project passively, review its checks and plan one
-small change. Tell me what remains unverified at each step.
+Ask before local access,
+commands or changes. Preview
+the stable install and wait for
+approval. Explain update checks
+and how to opt out.
 
-Ask first before inspecting personal settings, accessing a project,
-running either client, installing, writing or changing Git state.
-Never read secrets, environment files or history. Preserve existing
-settings and permissions. No worker inference without my separate
-approval of model, destination, data, scope and budget. No publishing.
+Give me a readiness check to
+paste in a fresh chat. No model
+requests through Qwen Code.
 ```
+
+Your assistant can run approved commands if it has local access. If it
+cannot open the guide, share the relevant instructions. **Sign in privately**
+in the provider's app or browser. Never paste a key or settings file in chat.
+
+**Already partway through?** Skip any steps you’ve completed in chat.
+
+- **Set up** · [Qwen Code](#3-install-the-applications) · [Model](providers.md#connect-in-chat) ·
+  [Handoff in Codex](installation.md#guided-installation-with-codex)
+- **Try it** · [Check readiness](prompts.md#read-only-readiness) ·
+  [Run the greeting trial](prompts.md#disposable-compatibility-trial) ·
+  [Prepare your project](onboarding.md#prepare-a-project-in-chat)
 
 ## 1. Understand the workflow
 
@@ -87,7 +102,34 @@ network access to review.
 
 ## 3. Install the applications
 
-In a **terminal** outside any project, check existing tools first.
+**No coding assistant yet?** [Install Codex and sign in privately](https://developers.openai.com/codex/cli/).
+Open a local conversation and [start guided setup](#guided-setup).
+[Using another assistant?](supervisors.md#before-installing) Check it first.
+
+**Already in chat?** Ask your assistant to check your tools.
+
+```text
+Help me install Qwen Code. Ask
+about my system first. Use the
+official guide linked from
+docs/getting-started.md in
+hirebrianm/qwen-handoff on
+GitHub.
+
+Ask before local access or
+commands. Check prerequisites
+outside projects. Explain
+what's missing. Wait for
+approval before installing it.
+Verify the launcher path. Leave
+existing tools and settings
+alone. No login or model
+requests.
+```
+
+Next, [connect a model in chat](providers.md#connect-in-chat).
+
+**Manual setup.** In a terminal outside any project, check existing tools first.
 
 ```sh
 git --version
@@ -97,9 +139,8 @@ command -v qwen
 
 - Missing or old tools? Install [Git](https://git-scm.com/downloads/)
   and [Python](https://www.python.org/downloads/). Verify the
-  [required operating system features](installation.md) with the same Python.
-- **Codex users** can [install and sign in](https://developers.openai.com/codex/cli/)
-  using the command-line interface (CLI) or an app with local skills.
+  [required operating system features](installation.md#manual-prerequisites) with the same Python.
+- **Codex users** can use the command-line interface (CLI) or an app with local skills.
   For the CLI, check `command -v codex` and run `codex` in a trusted
   directory. Expect a conversation with local command approvals.
 - For a fresh Qwen Code installation, one [official option](https://qwenlm.github.io/qwen-code-docs/en/users/quickstart/)
@@ -117,6 +158,8 @@ The latest client may differ from the [versions exercised here](qwen-code.md#req
 
 ## 4. Connect one model
 
+[Let your assistant guide you](providers.md#connect-in-chat) or follow these steps.
+
 Installing Qwen Code gives you the application. Before sending a task,
 choose [where the model runs](providers.md#choose-one-route) and review
 cost and privacy. If your model is already configured, keep that setup.
@@ -125,29 +168,29 @@ cost and privacy. If your model is already configured, keep that setup.
    empty directory. Otherwise use the open session.
 2. **Inside Qwen Code.** Use `/auth` for a new login or provider, then
    `/model` to select a model. Already signed in? Go straight to `/model`.
-   If you need manual settings, use the [provider examples](providers.md).
-3. **Confirm the selection.** Record the exact [model ID](providers.md),
+   If you need manual settings, use the [provider examples](providers.md#configure-the-client).
+3. **Confirm the selection.** Record the exact [model ID](prompts.md#find-my-model-id),
    such as `local-code` for the example server. Check the account and
    [destination](providers.md#check-the-effective-route) privately.
    [Empty list or failed login?](diagnostics.md#model-and-login-problems)
 
 ## 5. Install and check Handoff
 
-**Before first use.** The unreleased update helper can contact GitHub
-once a week by default during authorized development setup. GitHub sees
-your connection, including your IP address. No project or model details
-are sent. [Opt out before starting](configuration.md#automatic-release-checks)
-if you prefer. Installation and readiness checks never trigger a lookup.
+**Before first use.** Builds with the unreleased update helper check GitHub
+by default at most once a week during authorized development setup.
+GitHub sees your IP address. No project or model details are sent.
+[Opt out in chat](prompts.md#automatic-checks) before delegating.
+Installation and readiness checks never trigger a lookup.
 
 Use the [Codex installation prompt](installation.md#guided-installation-with-codex)
-or [manual installer](installation.md#verify-the-source). In a disposable
+or [manual installer](installation.md#manual-prerequisites). In a disposable
 evaluation, follow [your assistant's route](supervisors.md) and reuse the
 verified installation. Follow the selected version's instructions.
 The default branch may be ahead of the release.
 
 Keep the [setup details](installation.md#keep-for-your-next-conversation)
-for a fresh conversation. Activate the skill and paste the
-[read-only readiness prompt](prompts.md#read-only-readiness).
+for a fresh conversation. [Activate the skill](prompts.md#activate-the-skill)
+with the [read-only readiness prompt](prompts.md#read-only-readiness).
 Expect one discovered skill, the matching version and verified files.
 [Resolve blockers](diagnostics.md) before launching. This check cannot
 establish live access.
@@ -162,8 +205,8 @@ failure and a corrected pass. No profile or extra packages are required.
 
 ## 7. Start your project
 
-Open your project in the assistant. [Prepare the project](onboarding.md)
-and use the [passive assessment prompt](prompts.md#assess-an-existing-project).
+Open your project in the assistant. [Prepare the project in chat](onboarding.md#prepare-a-project-in-chat)
+or [assess an existing checkout](prompts.md#assess-an-existing-project).
 Agree on the baseline, checks and one testable change. No suggested checks?
 [Supply your existing commands](../examples/README.md#without-make).
 Authorize [one assignment](prompts.md#first-implementation) and review

@@ -21,15 +21,21 @@ flowchart TD
 
 At any stage, stop on a refusal, blocker, cancellation or hard limit.
 Use these prompts in your coding assistant after agreeing on project
-access. [Activate the skill](prompts.md) for delegated work.
+access. [Activate the skill](prompts.md#activate-the-skill) for delegated work.
 
 ## Investigate before choosing a design
 
 ```text
-Discuss exporting all pages. Inspect the existing export client, tests and
-service contract in this checkout. How do other callers detect the end?
-Compare reusing the existing iterator with a new pagination loop.
-Identify unknowns and failure cases. No writes, commands against the
+Discuss exporting all pages.
+Inspect the existing export
+client, tests and service
+contract in this checkout. How
+do other callers detect the
+end? Compare reusing the
+existing iterator with a new
+pagination loop. Identify
+unknowns and failure cases. No
+writes, commands against the
 service or worker inference.
 ```
 
@@ -47,17 +53,25 @@ iterator preserves order and doesn't silently drop errors before deciding.
 ## Record the decision
 
 ```text
-Draft a decision for our architecture guide and a milestone for our
-existing roadmap. Explain the contract, alternatives and trade-offs.
-Show me the proposed text only. No implementation or delegation.
+Draft a decision for our
+architecture guide and a
+milestone for our existing
+roadmap. Explain the contract,
+alternatives and trade-offs.
+Show me the proposed text only.
+No implementation or
+delegation.
 ```
 
 After review, authorize saving just the agreed text.
 
 ```text
-Save the approved decision in our architecture guide and M1 in
-the existing roadmap. Link them. Show the diff and stop. No
-implementation, worker launch, commit or publication.
+Save the approved decision in
+our architecture guide and M1
+in the existing roadmap. Link
+them. Show the diff and stop.
+No implementation, worker
+launch, commit or publication.
 ```
 
 For example, **reuse the cursor iterator** to preserve server order and a single
@@ -87,16 +101,23 @@ A checked box records a decision. Neither document authorizes a launch.
 
 ## Authorize and supervise
 
-[Assess the checkout](onboarding.md) and agree on provider, model, data,
+[Assess the checkout](prompts.md#assess-an-existing-project) and agree on provider, model, data,
 checks, budgets and Git authority. Replace the sample branch and QA plan
 with your own. Resolve any existing branch or pending work first.
 
 ```text
-Delegate M1 only. I authorize creating feat/export-pages
-from the reviewed baseline, worker inference and development under our
-agreed limits. Use the approved verification plan. Include the short
-page and error regressions. Review the complete result independently.
-Stop after acceptance or on a blocker. No commits or publication yet.
+Delegate M1 only. I authorize
+creating feat/export-pages from
+the reviewed baseline, worker
+inference and development under
+our agreed limits. Use the
+approved verification plan.
+Include the short page and
+error regressions. Review the
+complete result independently.
+Stop after acceptance or on a
+blocker. No commits or
+publication yet.
 ```
 
 The supervisor briefs you and delegates one independently verifiable
@@ -112,15 +133,25 @@ A row-count check can pass while an export loses a record.
 | Expected | `A, B, C, D` | 4 |
 | Defective | `A, B, B, D` | 4 |
 
+### Focused correction
+
 Independent review should check which records arrived, in which order
 and which cursors were fetched. Here B appears twice and C is missing.
 Confirm the gap before requesting a focused correction within authority.
 
 ```text
-Keep M1 and the existing fixtures. Assert the exact output and cursor
-sequence. Demonstrate that replacing C with a second B fails. Correct
-any implementation defect, keep the error case and repeat full QA.
-Review against every original criterion before accepting.
+I authorize one correction
+within the agreed scope and
+inference budget. Keep M1 and
+the existing fixtures. Assert
+the exact output and cursor
+sequence. Demonstrate that
+replacing C with a second B
+fails. Correct any
+implementation defect, keep the
+error case and repeat full QA.
+Review against every original
+criterion before accepting.
 ```
 
 Recheck affected behavior and evidence. [One combined QA and build](validation.md#one-final-session-check)
@@ -131,10 +162,43 @@ for backlog work, deadlines and interruptions.
 ## Deliver under owner control
 
 ```text
-After independent acceptance, stage only the reviewed M1 changes.
-Check the staged diff and whitespace. Make one local commit. Report
-the branch, commit, checks, gaps and remaining work. Stop for my review.
-Give me verified publication commands. Do not push, merge or delete.
+After independent acceptance,
+stage only the reviewed M1
+changes. Check the staged diff
+and whitespace. Make one local
+commit. Report the branch,
+commit, checks, gaps and
+remaining work. Stop for my
+review. Give me verified
+publication commands. Do not
+push, merge or delete.
+```
+
+**Ready to publish?** Ask for guidance after reviewing the local commit.
+You keep control of the remote repository.
+
+```text
+Walk me through shipping this
+change one step at a time. Ask
+before local or remote access.
+Confirm the reviewed commit,
+branch and destination with me.
+Explain how I can publish the
+branch and open a review. Wait
+for my result.
+
+Help me verify the required
+checks on that exact commit
+before I merge. After I merge,
+verify the resulting main
+commit, its checks and branch
+ancestry before suggesting how
+I can sync safely and clean up
+locally. Keep remote branches.
+Stop on uncertainty or
+unreviewed changes. Do not
+push, merge, delete branches or
+change my checkout.
 ```
 
 The following is an **owner-run example** for `origin`, `main` and a

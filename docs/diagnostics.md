@@ -1,17 +1,70 @@
 # Troubleshooting and preflight
 
+[Look up a symptom](#start-with-the-symptom) · [Ask in chat](#ask-for-help-in-chat) ·
+[Check a project](#project-preflight)
+
+## Ask for help in chat
+
+**Handoff missing or broken?** Paste this into your AI coding assistant.
+You can ask before installing anything. Leave out keys, private addresses,
+project code and personal paths.
+
+```text
+Help me with Qwen Handoff, even
+if it isn't installed. Use
+docs/diagnostics.md in
+hirebrianm/qwen-handoff on
+GitHub. Check my version.
+
+Ask what I tried and what went
+wrong. Help me redact errors.
+Explain one check at a time.
+Ask before local access or
+commands. Never read secrets,
+settings, history or logs.
+
+No changes, network probes or
+worker requests. Suggest the
+smallest fix and wait for me.
+```
+
+For example, **“I installed Qwen Code, but the model list is empty.”**
+Your assistant should ask where you plan to run the model before
+suggesting a fix. [Choose a provider together](providers.md#connect-in-chat).
+
+**Once you understand the fix**, you can keep going in the same chat.
+
+```text
+Show me exactly what the fix
+would change and how to undo
+it. Wait for my approval. Apply
+only what we agree to, then
+verify the result without
+starting a worker. If a private
+sign-in or key is needed, guide
+me through it outside chat.
+Stop if the fix requires wider
+access.
+```
+
+For installation problems, use the [repair prompt](prompts.md#repair-an-installation) instead.
+
+[Check readiness](prompts.md#read-only-readiness) ·
+[Diagnose missing notices](#release-notices)
+
 ## Start with the symptom
 
 | Problem | First check |
 | --- | --- |
 | Installed Qwen Code but have no model | [Choose a provider](providers.md#choose-one-route), then use `/auth` in Qwen Code. |
-| Unsure which ID to enter | Match [the provider entry](providers.md) to the exact ID, including any prefix. |
+| Unsure which ID to enter | Match [the provider entry](prompts.md#find-my-model-id) to the exact ID, including any prefix. |
 | Empty list or model missing | Check the selected account, available models and [provider group](#model-and-login-problems). |
 | Authentication fails | Verify the endpoint and key variable privately in the [launch environment](#model-and-login-problems). |
 | Local connection refused | Check that the server is running and the port matches [its settings](providers.md#local-endpoint). |
 | Server runs elsewhere | Use the [approved remote address](providers.md#private-endpoint). Localhost reaches your own computer. |
 | Works only in a terminal | Compare launcher, native home and [desktop credentials](#model-and-login-problems). |
-| Skill missing | Check the [registration for your assistant](supervisors.md) in a fresh session. |
+| Skill missing or installation incomplete | [Review the installation in chat](prompts.md#repair-an-installation) before reinstalling. |
+| No release notice or lookup failed | [Check your version and network conditions](#release-notices). |
 | Reference unreadable | Verify the target, file access and [complete reads](supervisors.md#prove-supervision). Stop if incomplete. |
 | Chat works but delegation fails | Check [tools and structured completion](#model-and-login-problems). |
 | No checks suggested | Review existing CI or [define one check](onboarding.md#start-with-one-repeatable-check). |
@@ -21,6 +74,37 @@
 | Assistant lacks a safeguard | Stop the affected work and [record the gap](supervisors.md#prove-supervision). |
 
 For runner outcomes and less common failures see [detailed symptoms](#diagnosis-by-symptom).
+
+## Release notices
+
+The published v0.1.1 build has no update helper. Development builds
+can share its version. A [manual check](prompts.md#check-or-upgrade-handoff)
+requires GitHub access and can record the result. To diagnose without
+contacting GitHub, paste this instead.
+
+```text
+Why haven't I seen a Qwen
+Handoff release notice? Check
+with me before local
+inspection. Verify whether the
+installed copy has
+scripts/updates.py. Explain how
+my update preference, session
+type, last attempt, previous
+notices, network policy or a
+proxy could affect it. Use only
+approved nonsecret information.
+Don't read credentials, dump
+settings, contact GitHub,
+change anything or start a
+worker. Tell me what you
+verified and suggest one next
+step.
+```
+
+A failed automatic attempt also starts the seven-day wait.
+Silence does not establish that you're current. See
+[how checks work](installation.md#keeping-qwen-handoff-up-to-date).
 
 ## Readiness before choosing a project
 
@@ -32,8 +116,8 @@ without launching the client. If the installer or source is unavailable,
 identify the comparisons you could not make. Defer project checks until
 you select a checkout.
 
-Here is an illustrative report for a developer with a new installation
-and a custom launcher.
+This example uses the published v0.1.1 installation and a custom
+launcher. Compare your own file count with the matching installer.
 
 | Finding | Evidence |
 | --- | --- |
@@ -79,7 +163,28 @@ a new [trial](prompts.md#disposable-compatibility-trial).
 
 ## Project preflight
 
-In the trusted Git checkout choose **one** command. Substitute your
+**Doctor** checks whether Handoff is ready for this particular project.
+After [assessing the checkout](prompts.md#assess-an-existing-project),
+[activate Handoff](prompts.md#activate-the-skill) with this request.
+
+```text
+Help me run Doctor in the
+agreed checkout. Ask before
+local access or commands. Use
+my chosen profile or confirm
+the model ID and launcher with
+me. Explain warnings, blockers
+and which checks will run. No
+secrets, writes, project
+execution, client launches or
+inference.
+```
+
+Resolve blockers before [authorizing one change](prompts.md#first-implementation).
+If Doctor warns about a missing plan, [agree on checks](prompts.md#configure-qwen-owned-verification)
+and include them in your brief or profile.
+
+**Manual check.** In the trusted Git checkout choose **one** command. Substitute your
 installed scripts path and either a profile name or the exact model ID
 and launcher path.
 
@@ -90,7 +195,7 @@ python3 -I -B /path/to/skill/scripts/doctor.py --model MODEL_ID --launcher /abso
 
 The doctor checks that the running Python exposes `waitid` with `WNOWAIT`
 and terminal child codes, `killpg` and `fwalk`. Check the
-[platform requirements](installation.md) if a binding is missing. Use the same
+[platform requirements](installation.md#manual-prerequisites) if a binding is missing. Use the same
 interpreter for preflight and launch. Read-only Git queries check checkout identity and HEAD.
 Doctor also checks
 retired routing fields, a nonempty model ID, launcher resolution and any
@@ -106,7 +211,7 @@ the intended model and `--reasoning-effort VALUE`. A required request
 must stop on failure. Never substitute a different effort.
 
 If a profile fails, verify its version, private permissions and current
-[checkout identity](onboarding.md). A profile owns its launcher. Omit
+[checkout identity](onboarding.md#from-report-to-trusted-profile). A profile owns its launcher. Omit
 `--launcher` when selecting a profile. Resolve paths outside the project
 and check execute permissions. A successful preflight cannot establish
 the safety of commands, tool permissions or effective workspace settings.
@@ -224,11 +329,16 @@ unattended work.
 | Missing or stale QA | Check actual execution after edits against the approved plan. Repeat QA after any correction. |
 | Repeated formatting failure | Inspect the bytes, especially the final newline. Use the project's formatter on affected files, review changes and rerun QA. Stop a repeated loop. |
 | Successful QA but no structured completion | Preserve the changes. Verify client support for streamed JSON, partial messages and structured output. Request a focused recovery. |
-| Missing or frequent updates | Use `--item`. Check host wait limits and update instructions. [Continue the same wait](../skill/references/codex-waiting.md) across yields. Keep routine phases private. |
+| Missing or frequent worker progress reports | Use `--item`. Check host wait limits and update instructions. [Continue the same wait](../skill/references/codex-waiting.md) across yields. Keep routine phases private. |
 | Missing token detail | Check [attempt usage](cli.md#usage-evidence), coverage and source. Default effort does not disable metrics. Leave absent reasoning unavailable. |
 | Batch deadline | Inspect retained edits and incomplete checks. Native retries can consume the full budget. Review the remaining time before launching a correction. |
 
 ## Operator recovery
+
+**Lost the conversation?** Before [resuming](prompts.md#stop-and-resume),
+ask “Help me recover my interrupted assignment. Ask before local access.
+Check for active work, retained edits and unfinished checks. Report what
+you can verify. Don’t stop processes, change files or restart work.”
 
 Identify the runner and batch before requesting STOP. If the runner is
 gone, STOP has no reader. A lock conflict can indicate a surviving worker

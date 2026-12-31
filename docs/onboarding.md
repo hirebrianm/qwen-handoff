@@ -1,5 +1,44 @@
 # Onboarding an unfamiliar project
 
+## Prepare a project in chat
+
+Start with an idea in ordinary chat. If you already have a Git project,
+[assess it first](prompts.md#assess-an-existing-project).
+For an existing folder without Git, agree on what to preserve before setup.
+
+```text
+Help me plan my first project
+for Qwen Handoff. Ask about my
+idea. Reuse any assessment and
+existing conventions. Suggest a
+small first goal, an example
+and a test. Draft the minimum
+instructions and checks.
+Explain each file. No commands,
+edits, Git changes or workers.
+```
+
+**Review the plan.** Ask for revisions until the checks make sense.
+For setup files, send a separate request in ordinary chat.
+
+```text
+Ask before folder access. Show
+me the setup files and wait for
+approval. Make only those edits
+and show me the result. Keep
+existing work.
+Ask separately before tests,
+Git setup or a baseline commit.
+Review what Git would track.
+Exclude secrets. No feature
+work, workers or publication.
+```
+
+Once you have a Git checkout with a first commit, [agree on one task](#begin-supervised-work).
+For planning through delivery, [follow the export example](workflow.md).
+
+## Prepare it yourself
+
 **Already have a project?** Open it in your coding assistant. Preserve
 existing conventions, inspect pending work and back up valuable files.
 Use the [passive assessment prompt](prompts.md#assess-an-existing-project)
@@ -122,11 +161,10 @@ or [direct commands without Make](../examples/README.md#without-make).
 
 ## Begin supervised work
 
-Agree on the model, provider, access, scope, time and commands. Run
-[Doctor](diagnostics.md#project-preflight) with the intended options.
-It checks local prerequisites without launching Qwen Code. Supply the
-full plan in the assignment or save it in an optional
-[checkout-specific profile](#from-report-to-trusted-profile).
+Agree on the model, provider, access, scope, budget and time.
+[Choose checks and an optional profile](prompts.md#configure-qwen-owned-verification),
+then [ask your assistant to run Doctor](diagnostics.md#project-preflight).
+It checks local prerequisites without launching Qwen Code.
 Use the [first assignment prompt](prompts.md#first-implementation) with
 the agreed plan. Confirm actual edit and QA access here before unattended
 work. Follow the [worked milestone](workflow.md) for planning, review,

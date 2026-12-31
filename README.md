@@ -4,20 +4,31 @@
 
 **Spend more time building software and less time juggling AI tools and usage limits.**
 
-Qwen Handoff is an open-source skill you use inside your AI coding assistant.
+Qwen Handoff is an open-source skill for your AI coding assistant.
 Plan a change, delegate it and review the result in one conversation.
+Your assistant acts as the **supervisor** and independently reviews the work.
+Qwen Code edits files and runs checks using a compatible local or hosted
+model. **You decide what to build and what to accept.**
 
-**You decide what to build and what to accept.** Your assistant acts as
-the supervisor, coordinating work and independently reviewing changes.
-Qwen Code edits the project and runs its checks using a compatible local
-or hosted model.
+**Codex** is the only operationally verified supervisor. Using Antigravity, Claude Code
+or GitHub Copilot CLI? [Check compatibility first](docs/supervisors.md#before-installing).
 
-**[Get started](docs/getting-started.md)** · [Guide me through setup](docs/getting-started.md#guided-setup) ·
-[Find my model ID](docs/providers.md)
+**[Start in chat](docs/getting-started.md#guided-setup)** · [Find my model ID](docs/prompts.md#find-my-model-id) ·
+[I'm stuck](docs/diagnostics.md#ask-for-help-in-chat) · [All prompts](docs/prompts.md)
 
-**Codex** is the only operationally verified supervisor.
-[Antigravity, Claude Code and GitHub Copilot CLI](docs/supervisors.md)
-are candidates for evaluation.
+Paste this into your coding assistant. You can start before installing Handoff.
+
+```text
+Help me set up Qwen Handoff.
+Use docs/getting-started.md in
+hirebrianm/qwen-handoff on
+GitHub. Guide me step by step.
+Check my assistant first.
+Stop if unverified. Ask before
+local access or changes. Keep
+sign-in private. No model
+requests through Qwen Code.
+```
 
 ## Why Qwen Handoff?
 
@@ -57,10 +68,11 @@ These figures describe one session and don't establish cost savings.
 ## Install with Codex
 
 Use the [guided installation prompt](docs/installation.md#guided-installation-with-codex)
-or [install manually](docs/installation.md#verify-the-source). You'll need Git,
+or [install manually](docs/installation.md#manual-prerequisites). You'll need Git,
 local directory locking and Python 3.10+ on Linux or 3.13+ on macOS.
-[Connect Qwen Code to a model](docs/providers.md) before delegating.
-Qwen Code is required. The model can come from outside the Qwen family.
+Delegation requires Qwen Code and access to a model. You can use a
+non-Qwen model. [Connect a model in chat](docs/providers.md#connect-in-chat) or
+[ask for help finding its ID](docs/prompts.md#find-my-model-id).
 
 ## Check readiness
 
@@ -75,7 +87,7 @@ the fix. The supervisor checks both results independently.
 
 ## Delegate your first change
 
-[Prepare your project](docs/onboarding.md), agree on scope, checks and
+[Prepare your project in chat](docs/onboarding.md#prepare-a-project-in-chat), agree on scope, checks and
 budget, then [authorize one change](docs/prompts.md#first-implementation).
 For example, make an export return every page in order. A test that
 counts rows can miss a duplicate record. Independent review should catch it.
@@ -107,7 +119,9 @@ can override or ignore the request.
 
 ## Continue an agreed plan
 
-[Choose a stopping point](docs/prompts.md#continue-supervised-work).
+[Continue](docs/prompts.md#continue-supervised-work) · [Work overnight](docs/prompts.md#overnight-scheduling-target) ·
+[Stop now](docs/prompts.md#stop-and-resume)
+
 A scheduling target stops new batches. A hard deadline also interrupts
 active work. Each batch defaults to four hours including corrections
 and checks. [Resume](docs/prompts.md#stop-and-resume) only with fresh authorization.
@@ -133,9 +147,12 @@ edits for review.
 **Unreleased.** During authorized session setup, Handoff checks GitHub for
 stable releases by default, at most once a week. No background service,
 project data, inference details or automatic upgrades. You can
-[disable checks](docs/configuration.md#automatic-release-checks) or ask
-“Check for Qwen Handoff updates.” Older installations need a
-[manual upgrade](docs/installation.md#keeping-qwen-handoff-up-to-date) first.
+[disable checks in chat](docs/prompts.md#automatic-checks) or
+[check now](docs/prompts.md#check-or-upgrade-handoff). Older installations need a
+[guided upgrade](docs/prompts.md#upgrade-with-approval) once a release includes this feature.
+
+[Repair](docs/prompts.md#repair-an-installation) · [Roll back](docs/prompts.md#roll-back-handoff) ·
+[Uninstall](docs/prompts.md#uninstall-handoff)
 
 ## Guides
 

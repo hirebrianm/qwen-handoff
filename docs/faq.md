@@ -1,5 +1,8 @@
 # Adoption questions and troubleshooting
 
+[Ask for help in chat](diagnostics.md#ask-for-help-in-chat) ·
+[Browse prompts](prompts.md) · [Look up a symptom](diagnostics.md#start-with-the-symptom)
+
 ## Choosing a workflow
 
 **I installed Qwen Code. Why do I need a model?** The client runs tools.
@@ -26,11 +29,11 @@ access by trusted project programs. The unreleased
 [weekly GitHub check](safeguards.md#release-lookup-privacy) is also
 enabled by default. You can [turn it off](configuration.md#automatic-release-checks).
 
-**Why haven't I seen an update notice?** Older installations need a
-[manual upgrade](installation.md#keeping-qwen-handoff-up-to-date) first.
-Checks run only when preparing authorized development. A failed attempt
+**Why haven't I seen an update notice?** Older installations need an
+[upgrade](prompts.md#upgrade-with-approval) once a release includes the helper.
+Automatic checks run only when preparing authorized development. A failed attempt
 also starts the seven-day wait. If allowed, ask your assistant to
-[check now](prompts.md#check-or-upgrade-handoff).
+[check now](prompts.md#check-or-upgrade-handoff) or [diagnose it offline](diagnostics.md#release-notices).
 
 **Do I need a particular language, Make or new tooling?** No consumer
 language is required. Keep your existing checks. Use approved verification instructions for [non-Make projects](../examples/README.md#without-make).
@@ -42,7 +45,7 @@ entry points and supports native developer QA.
 boundaries. Use a separate environment for sensitive work.
 
 **Can Qwen overwrite my work?** Yes. Review the baseline and keep
-[independent backups](diagnostics.md) before delegating. Read the whole
+[independent backups](diagnostics.md#operator-recovery) before delegating. Read the whole
 diff and inspect new files even after passing QA.
 
 **Who verifies the work?** Qwen runs the approved verification plan and fixes
@@ -336,4 +339,4 @@ a boundary case. Use [independent review](../skill/SKILL.md#review-or-correct)
 to group related fixes. Give Qwen the verified facts and regression cases
 without replaying transcripts.
 
-For a blocked assignment see [diagnostics](diagnostics.md).
+For a blocked assignment see [diagnostics](diagnostics.md#diagnosis-by-symptom).

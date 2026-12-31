@@ -11,6 +11,40 @@ generates its answers. The **provider** runs that model. You can choose
 a non-Qwen model independently of the [coding assistant](supervisors.md)
 that supervises the work. [Ask for help finding your ID](prompts.md#find-my-model-id).
 
+## Connect in chat
+
+Already connected? [Confirm your selection](#check-the-effective-route).
+Otherwise paste this into your coding assistant, even if Handoff is missing.
+
+```text
+Help me connect Qwen Code to a
+model. Use docs/providers.md in
+hirebrianm/qwen-handoff on
+GitHub. Ask if I have API
+access, a server or neither.
+
+Compare costs and privacy.
+Guide me through private
+sign-in, /auth and /model in
+Qwen Code. Help me confirm the
+destination and exact ID.
+
+Never read keys or ask for
+settings files. Ask before
+local access, contacting a
+provider or making changes.
+Stop before model requests.
+```
+
+Use your own private terminal or provider sign-in page for credentials.
+Return to chat with only the approved, nonsecret model ID.
+
+**Keep one value handy.** If the picker says `LM Studio coding` and
+the server returns `"id": "local-code"`, give Handoff `local-code`.
+[No models listed?](diagnostics.md#model-and-login-problems)
+Once you [confirm the route](#check-the-effective-route),
+[install and check Handoff](getting-started.md#5-install-and-check-handoff).
+
 ## Choose one route
 
 - **Already connected?** In Qwen Code check `/model` and
@@ -350,8 +384,9 @@ consistent across launches.
    [native provider selection](https://qwenlm.github.io/qwen-code-docs/en/users/configuration/model-providers/).
    Handoff passes `--model`. A [profile](cli.md#selection-rules) can supply
    that ID but cannot configure the connection.
-2. **Optional live check.** Only with permission for inference and data
-   transfer, in an empty trusted directory ask Qwen Code to
+2. **Optional live check.** Ask your assistant “Guide me through one
+   connection test. Wait for my approval of the destination, data and
+   cost.” If approved, in an empty trusted directory ask Qwen Code to
    `Reply with OK without using tools.` Expect a reply. Verify the actual
    destination and model with approved provider or server evidence.
    Resolve [environment differences](diagnostics.md#model-and-login-problems)

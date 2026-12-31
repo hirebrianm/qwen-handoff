@@ -8,7 +8,12 @@ limited to 64 KiB. Use version 1 for users and 2 for projects. Unknown
 fields, duplicate keys and unsupported versions fail closed. Migrate by
 reviewing a new version explicitly. The reader never rewrites files.
 
-To prepare the tree, run `python3 -I -B /path/to/skill/scripts/config.py --init`
+[Set up a profile in chat](prompts.md#configure-qwen-owned-verification) or ask
+“Preview private Handoff setup outside my project. Ask before local access.
+Explain what’s missing and wait for approval before creating anything.
+Preserve existing settings. No worker requests.”
+
+To prepare the tree yourself, run `python3 -I -B /path/to/skill/scripts/config.py --init`
 outside any checkout and add `--apply` to write. Preview is the default and
 validates existing `.config`, `qwen-handoff` and
 `projects/` directories and any existing `user.json`, refusing symlinks,
@@ -69,6 +74,8 @@ have distinct locks. Use a local filesystem supporting directory flock.
 Older supervisors cannot observe this lock. Never mix active versions.
 
 ## Automatic release checks
+
+[Turn checks on or off in chat](prompts.md#automatic-checks) or edit the setting yourself.
 
 **Unreleased.** The optional user setting `check_for_updates` defaults
 to `true`. To prevent the first automatic request, use a private editor
