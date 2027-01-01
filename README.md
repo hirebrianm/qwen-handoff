@@ -169,6 +169,11 @@ project data, inference details or automatic upgrades. You can
 [check now](docs/prompts.md#check-or-upgrade-handoff). If you use v0.1.1 or earlier,
 [upgrade to v0.1.2 or later](docs/prompts.md#upgrade-with-approval) to get notices.
 
+**On v0.1.2?** If a check finds a newer release, say “Show me what would
+change” to request a preview. The next release adds a
+[guided upgrade offer](docs/prompts.md#example-upgrade-conversation) after
+manual checks. You approve the preview before anything is installed.
+
 [Repair](docs/prompts.md#repair-an-installation) · [Roll back](docs/prompts.md#roll-back-handoff) ·
 [Uninstall](docs/prompts.md#uninstall-handoff)
 

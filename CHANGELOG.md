@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Offer to prepare a guided upgrade in chat when a manual check finds a
+  newer stable release. Show the installer preview and wait for approval
+  before installing. Weekly notices and terminal output stay unchanged.
+
 ## v0.1.2
 
 - Separate the supervisor role from Codex-specific setup. Codex remains the

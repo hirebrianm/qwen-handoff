@@ -30,6 +30,9 @@ the result undetermined. A successful manual check remembers the release
 without resetting the weekly timer. If history is unavailable, the same
 notice may appear later.
 
+The helper is noninteractive. The [upgrade offer](prompts.md#example-upgrade-conversation)
+coming in the next release happens in chat only. Terminal output stays the same.
+
 The supervisor uses `automatic` only at [session preparation](../skill/SKILL.md#release-notices).
 It prints a notice only for a newer, previously unannounced stable release.
 Both modes return zero for a completed check, including an unavailable

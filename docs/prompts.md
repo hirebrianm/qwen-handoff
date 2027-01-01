@@ -386,6 +386,44 @@ flag private builds or unknown sources. Say if the
 lookup fails. No installs, writes or worker requests.
 ```
 
+### Example upgrade conversation
+
+**Unreleased.** The next release adds an offer when a manual check finds
+a newer stable version. On v0.1.2 you can already ask for an
+[upgrade preview](#upgrade-with-approval) yourself. Weekly notices invite
+you to ask later and never pause development for a decision.
+
+This example illustrates the new guidance using a past version comparison.
+It assumes access for the check and subsequent review is already permitted.
+
+> **You** · Check for Qwen Handoff updates. Don't install anything.
+>
+> **Assistant** · 🟡 Qwen Handoff v0.1.2 is available.
+>
+> Installed v0.1.1 (source revision unverified) · Latest stable v0.1.2 ·
+> [Release notes](https://github.com/hirebrianm/qwen-handoff/releases/tag/v0.1.2)
+>
+> Would you like me to prepare an upgrade? I'll verify the release, check
+> for active workers, preserve your settings and rollback options, and
+> show you the changes before installation.
+>
+> **You** · Please update.
+>
+> **Assistant** · I verified both sources and the installation. No workers
+> or checkout locks are active. The rollback slot is free.
+>
+> The installer would replace the managed files, add the weekly update
+> checker and save v0.1.1 for rollback. Weekly GitHub checks are on by
+> default. Your settings, profiles and registration can stay as they are.
+> Do you approve installing v0.1.2?
+>
+> **You** · Yes, install the previewed upgrade.
+
+“Yes” to preparation lets your assistant review the upgrade. Only approval
+of the preview permits installation. Ask “What's new?” for release details
+or say “Not now” to finish without changing your preferences. For just the
+comparison, add “Results only” to your check.
+
 ### Upgrade with approval
 
 You can use this in ordinary chat, including with older installations.
@@ -402,8 +440,8 @@ Flag private builds and uncertainty. Verify the stable
 tag, commit, VERSION, source and available integrity
 evidence. Explain prerequisites, migrations and work at risk.
 
-Check workers across hosts and installations. Stop if busy,
-unsure or the rollback slot is occupied. Never discard or
+Check workers and checkout locks across hosts and installations.
+Stop if busy, unsure or the rollback slot is occupied. Never discard or
 overwrite a backup. Preserve profiles, settings, evidence,
 registration and the old installer.
 

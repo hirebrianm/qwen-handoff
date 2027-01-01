@@ -929,6 +929,11 @@ class InstallTest(unittest.TestCase):
         for name in REAL_SOURCE_FILES:
             source = REPO if name == "LICENSE" else REPO / "skill"
             self.assertEqual((self.dest / name).read_bytes(), (source / name).read_bytes())
+        # Check that the installed skill links to the upgrade procedure.
+        instructions = (self.dest / "SKILL.md").read_text()
+        reference = "references/codex-waiting.md"
+        self.assertIn(f"({reference}#manual-checks-and-upgrade-offers)", instructions)
+        self.assertIn("## Manual checks and upgrade offers\n", (self.dest / reference).read_text())
         result = subprocess.run(
             [sys.executable, "-I", "-B", str(installer), "status", "--dest", str(self.dest)],
             capture_output=True,

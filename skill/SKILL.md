@@ -77,15 +77,18 @@ permission, retry, extend a deadline or delay STOP for a notice.
 Never check during discovery, installation, readiness, assessment, Doctor,
 status, supervision of an active worker, resume, correction, recovery or cleanup.
 
-The helper enforces the user preference and weekly interval. Relay only a
-nonempty notice once alongside the briefing. Continue without a decision.
-Never put it in worker prompts, progress headers or summaries.
+The helper enforces the preference, weekly interval and duplicate suppression.
+Relay a nonempty notice once alongside the briefing, including its invitation
+to request an upgrade review. Stay silent on empty output. Never solicit a
+decision, delay dispatch or repeat it in worker prompts, headers or summaries.
 
-For an explicit update inquiry outside active work, with network authority,
-use `python3 -I -B "$S/updates.py" manual` alone. Report the result or
-uncertainty. This bypasses the preference and interval and can record the
-notice. Neither mode authorizes inference or upgrades. Verify provenance,
-workers, backups and the installer preview before seeking upgrade approval.
+For an explicit update check outside active work, with network authority,
+use `python3 -I -B "$S/updates.py" manual` alone. It bypasses the preference
+and interval and can record the notice. Follow
+[manual checks and upgrade offers](references/codex-waiting.md#manual-checks-and-upgrade-offers)
+for results and replies. Unless excluded, offer to prepare an upgrade only
+on `Update available`. Wait for a reply before starting. Neither check
+authorizes inference or an upgrade.
 
 ## Report useful progress
 

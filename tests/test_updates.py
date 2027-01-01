@@ -226,11 +226,25 @@ class Notices(unittest.TestCase):
         message = updates.check(True)
         self.assertIn("v0.1.10 available · Installed v0.1.9", message)
         self.assertIn("https://github.com/hirebrianm/qwen-handoff/releases/tag/v0.1.10", message)
+        self.assertIn("Ask your AI coding assistant to review an upgrade", message)
+        self.assertNotIn("?", message)
         for value in ("0.1.10", "0.1.8", "0.1.9", "", "0.1.10", "0.2.0"):
             self.clock.return_value += updates.WEEK_NS
             self.lookup.return_value = value
             self.assertEqual(bool(updates.check(True)), value == "0.2.0")
         self.assertEqual(self.lookup.call_count, 8)
+
+    def test_manual_result_stays_noninteractive_when_history_is_unavailable(self):
+        with patch.object(updates, "save", side_effect=PermissionError):
+            result = updates.check(False)
+        self.assertEqual(
+            result,
+            "Installed v0.1.9 (source revision unverified) · Latest stable v0.1.10 · Update available · "
+            "[Release notes](https://github.com/hirebrianm/qwen-handoff/releases/tag/v0.1.10)"
+            " Notice history unavailable.",
+        )
+        self.lookup.assert_called_once()
+        self.assertFalse(self.state.exists())
 
     def test_manual_while_disabled_and_deduplication(self):
         self.settings('{"version":1,"check_for_updates":false}')
