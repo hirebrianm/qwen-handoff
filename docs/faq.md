@@ -25,12 +25,12 @@ tool support and permissions for each route.
 **What leaves my machine?** A remote inference provider can receive
 instructions, supplied context, code, tool results and diagnostics.
 Local routing for Qwen does not control the supervisor, client telemetry or network
-access by trusted project programs. The unreleased
+access by trusted project programs. In v0.1.2 the
 [weekly GitHub check](safeguards.md#release-lookup-privacy) is also
 enabled by default. You can [turn it off](configuration.md#automatic-release-checks).
 
 **Why haven't I seen an update notice?** Older installations need an
-[upgrade](prompts.md#upgrade-with-approval) once a release includes the helper.
+[upgrade](prompts.md#upgrade-with-approval) to v0.1.2 or later for notices.
 Automatic checks run only when preparing authorized development. A failed attempt
 also starts the seven-day wait. If allowed, ask your assistant to
 [check now](prompts.md#check-or-upgrade-handoff) or [diagnose it offline](diagnostics.md#release-notices).
@@ -88,7 +88,7 @@ a bill. [Adaptive reasoning](../README.md#adaptive-reasoning) requests an
 approved effort level. It cannot enforce a token budget. Where available,
 [expenditure diagnostics](cli.md#expenditure-diagnostics) help identify
 large generations and compare correction costs in tokens and time.
-Check the installed release before relying on unreleased diagnostics.
+Older installations may lack these diagnostics.
 
 **When do I get a report?** Expect a [briefing](../skill/SKILL.md#report-useful-progress)
 and separate [assignment outcomes](../skill/SKILL.md#report-assignment-outcomes)

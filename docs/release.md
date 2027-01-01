@@ -1,4 +1,4 @@
-# Release review for v0.1.1
+# Release review for v0.1.2
 
 Review the exact source commit, tree and archive digest. Publication
 and operational upgrades require separate owner decisions.
@@ -49,7 +49,7 @@ restart acceptance. Hosted verification and publication remain separate.
    [release notes](release-notes.md). Update the notes before publishing on either host.
    Keep profiles, TLS files, settings, archives and operator
    records outside the source tree.
-2. Verify `0.1.1` in `skill/VERSION`, the [README](../README.md),
+2. Verify `0.1.2` in `skill/VERSION`, the [README](../README.md),
    [CLI](cli.md), `install.py --version` and the independent
    `EXPECTED_VERSION` in the [installer tests](../tests/test_install.py).
    Preserve historical upgrade fixtures.
@@ -63,13 +63,15 @@ restart acceptance. Hosted verification and publication remain separate.
 4. Rehearse [installation](installation.md), [profile compatibility](configuration.md#native-permissions-and-migration),
    rollback and removal in a private disposable directory. Verify that
    upgrading a version 7 manifest removes the retired module and rollback
-   restores it. Install the published v0.1.0 tag (layout 8), upgrade to
-   v0.1.1 and roll back to the original bytes. Repeat from layout 9.
-   Verify all 16 files in manifest 10 against the reviewed source, including
-   the accounting helper, native adapter and supervisor reference.
-   For development layout 11, also upgrade from layout 10, verify all 17
-   files including the release helper and roll back byte for byte. Confirm
-   private settings and notice history survive removal.
+   restores it. Upgrade from the published v0.1.0 (layout 8) and v0.1.1
+   (layout 10) tags separately. Also exercise layout 9 and development
+   builds with layouts 10 and 11. Verify all 17 files
+   in layout 11 against the reviewed source, including `scripts/updates.py`.
+   Use the v0.1.2 installer to roll each upgrade back byte for byte. Confirm
+   private settings and notice history survive removal. Verify weekly
+   scheduling, opt-out, manual checks, malformed responses and a single
+   notice for a simulated newer release using isolated state. Record live
+   lookup evidence separately and only when network access is authorized.
    Exercise a first installation without a profile and verify discovery.
    Check optional effort selection, continuity and reassessment against
    authorized levels. Distinguish requested effort from provider behavior.
@@ -140,11 +142,11 @@ set -eu
 umask 077
 test -z "$(git status --porcelain)"
 test ! -e "$(git rev-parse --git-path info/attributes)"
-test "$(cat skill/VERSION)" = 0.1.1
+test "$(cat skill/VERSION)" = 0.1.2
 commit=$(git rev-parse --verify HEAD)
 test "$commit" = "$REVIEWED_COMMIT"
 out=$(mktemp -d)
-name=qwen-handoff-0.1.1
+name=qwen-handoff-0.1.2
 GIT_ATTR_NOSYSTEM=1 git -c core.attributesFile=/dev/null -c tar.umask=0022 archive \
   --format=tar --prefix="$name/" "$commit" > "$out/$name.tar"
 (cd "$out" && shasum -a 256 "$name.tar" > "$name.tar.sha256")
@@ -156,5 +158,5 @@ printf '%s\n' "$out"
 
 Set `REVIEWED_COMMIT` to the independently approved full ID first. Compare
 the two files with `cmp` and verify the checksum from each output directory
-with `shasum -a 256 -c qwen-handoff-0.1.1.tar.sha256`. Stop on any
+with `shasum -a 256 -c qwen-handoff-0.1.2.tar.sha256`. Stop on any
 difference. No registry, tag or release service is needed for this check.

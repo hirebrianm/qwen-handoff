@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+## v0.1.2
+
+- Separate the supervisor role from Codex-specific setup. Codex remains the
+  only operationally verified supervisor. Qwen Code remains required.
+- Flag conflicting worker and direct Make QA counts per attempt. Keep
+  incomplete observations separate. Show combined correction and recovery
+  expenditure alongside the separate costs when both occur.
+- Narrow factual corrections to verified claims and controls. Preserve work
+  and avoid repeated dispatch during a confirmed provider outage.
 - Notify users once per newer stable release during authorized development
   setup. Check GitHub at most weekly by default. Allow manual checks and
   a user-only `check_for_updates` opt-out. Installer layout 11 adds the

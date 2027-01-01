@@ -93,7 +93,7 @@ non-Qwen model. [Connect a model in chat](docs/providers.md#connect-in-chat) or
 
 ## Check readiness
 
-**Before first use on the development branch**, review the
+**Before first use**, review the
 [weekly GitHub check](#keeping-qwen-handoff-up-to-date) and opt out if preferred.
 
 Start a fresh assistant conversation and request a
@@ -162,12 +162,12 @@ edits for review.
 
 ## Keeping Qwen Handoff up to date
 
-**Unreleased.** During authorized session setup, Handoff checks GitHub for
+During authorized development setup, v0.1.2 checks GitHub for
 stable releases by default, at most once a week. No background service,
 project data, inference details or automatic upgrades. You can
 [disable checks in chat](docs/prompts.md#automatic-checks) or
-[check now](docs/prompts.md#check-or-upgrade-handoff). Older installations need a
-[guided upgrade](docs/prompts.md#upgrade-with-approval) once a release includes this feature.
+[check now](docs/prompts.md#check-or-upgrade-handoff). If you use v0.1.1 or earlier,
+[upgrade to v0.1.2 or later](docs/prompts.md#upgrade-with-approval) to get notices.
 
 [Repair](docs/prompts.md#repair-an-installation) · [Roll back](docs/prompts.md#roll-back-handoff) ·
 [Uninstall](docs/prompts.md#uninstall-handoff)
@@ -191,7 +191,7 @@ project data, inference details or automatic upgrades. You can
 
 ## Project status
 
-Version 0.1.1. The development branch may include [unreleased changes](CHANGELOG.md#unreleased).
+Version 0.1.2. The development branch may include [unreleased changes](CHANGELOG.md#unreleased).
 GitLab is authoritative. GitHub is the public mirror.
 Feedback on installation, client compatibility and recovery is welcome.
 This independent project has no affiliation with or endorsement from

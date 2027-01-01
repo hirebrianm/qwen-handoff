@@ -166,7 +166,7 @@ cost and privacy. If your model is already configured, keep that setup.
 
 ## 5. Install and check Handoff
 
-**Before first use.** Builds with the unreleased update helper check GitHub
+**Before first use.** Qwen Handoff v0.1.2 checks GitHub
 by default at most once a week during authorized development setup.
 GitHub sees your IP address. No project or model details are sent.
 [Opt out in chat](prompts.md#automatic-checks) before delegating.

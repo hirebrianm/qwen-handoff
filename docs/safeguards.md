@@ -41,7 +41,7 @@ a stale PID from an old status file.
 
 ## Release lookup privacy
 
-**Unreleased.** Before first use you can
+Before first use you can
 [disable automatic checks](configuration.md#automatic-release-checks).
 When permitted, the helper makes one anonymous HTTPS GET to
 `https://api.github.com/repos/hirebrianm/qwen-handoff/releases/latest`.

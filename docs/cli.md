@@ -1,6 +1,6 @@
 # CLI reference
 
-Version 0.1.1. Run every entry point with `python3 -I -B` and an absolute
+Version 0.1.2. Run every entry point with `python3 -I -B` and an absolute
 path so no bytecode is created in the tree. The runner is
 `skill/scripts/run.py`. The helpers are `install.py` at the repository root
 and `skill/scripts/config.py`, `assess.py` and `doctor.py` next to the
@@ -13,7 +13,7 @@ on PATH and temporary certificates. They require no network connection.
 
 ## Release checks
 
-**Unreleased.** With `DEST` set to your verified installation, run this
+With `DEST` set to your verified installation, run this
 in a **terminal** when GitHub access is authorized.
 
 ```sh
@@ -317,6 +317,14 @@ or inconsistent evidence leaves gaps. No polling, retries or new gates.
   The latter sums explicit [worker counts](validation.md#running-an-approved-plan)
   once per linked attempt and gives reporting attempts and partial status.
   Missing claims remain unknown. Never sum the two sources.
+  `qa_count_differences` counts attempts where an explicit claim differs
+  from the same attempt's complete direct Make outcomes (passed, failed
+  or interrupted). It requires a positive execution count and no ambiguous
+  observations. Ambiguous or unreconciled outcomes mark direct counts
+  partial. Status-only snapshots mark both sources partial and never
+  establish a difference. The field is absent when no difference is established.
+  Compare the plan and units before interpreting a difference. Neither a
+  match nor a missing field certifies QA.
 
 ### Expenditure diagnostics
 
@@ -338,6 +346,14 @@ The existing report exposes optional detail without rereading telemetry.
   `qwen_s` with their respective `output_partial` and `time_partial` flags.
   These are reconciled worker totals, which can cover more than ranked
   responses. Never add the two breakdowns or treat execution as elapsed time.
+- When both corrections and recoveries occur and all launches are classified,
+  `followup` combines those two groups for comparison. It is already included
+  in the totals. `qwen_s` and `time_pct` require complete, non-overlapping
+  timing and use total worker seconds, including unsuccessful launch setup.
+  `output` counts reported tokens for corrections and recoveries.
+  `output_pct` is their share of all reported output. Label both as partial if
+  `output_partial` is true. Missing numerators and shares with no positive
+  denominator are unavailable. Recovery costs can include useful work.
 
 ### Context evidence
 

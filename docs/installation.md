@@ -6,7 +6,7 @@
 **Already installed?** [Upgrade](prompts.md#upgrade-with-approval) · [Repair](prompts.md#repair-an-installation) ·
 [Roll back](prompts.md#roll-back-handoff) · [Uninstall](prompts.md#uninstall-handoff)
 
-**Privacy before first use.** This development version can check public
+**Privacy before first use.** Qwen Handoff v0.1.2 can check public
 GitHub release metadata weekly by default. GitHub sees your IP address.
 [Disable automatic checks in chat](prompts.md#automatic-checks)
 before your first development session if preferred. Installer commands,
@@ -217,10 +217,10 @@ manifest checks local consistency. Verify source identity separately.
 
 ## Keeping Qwen Handoff up to date
 
-**Unreleased.** Older installations, including the published v0.1.1, need the
-[existing upgrade procedure](#upgrade-rollback-and-removal) once a
-release includes this feature. Check your verified source and installed
-files for `scripts/updates.py`. The version alone cannot tell you.
+**Upgrading from v0.1.1 or earlier?** Use the
+[manual or guided upgrade](#upgrade-rollback-and-removal) to get notices.
+Verify `scripts/updates.py` against the matching source. Private builds can
+share a version number with a release.
 
 When preparing a new authorized development session, your assistant
 can check GitHub once every seven days by default. It quietly skips
@@ -284,20 +284,21 @@ After removal, confirm `not installed` and remove only the registration
 verified to point to that destination. Private profiles
 and batch records remain.
 
-**Development installer.** Layout 11 adds `scripts/updates.py` and
-recognizes layouts 1–10. Use the newer installer for rollback from 11.
+**Upgrading from v0.1.1.** Use the v0.1.2 installer for upgrade and rollback.
+Layout 11 adds `scripts/updates.py` and
+recognizes layouts 1–10. Verify all 17 managed files after upgrading.
 Restore [compatible user settings](configuration.md#automatic-release-checks)
 separately before using an older profile reader. Private notice history
 survives upgrades, rollback and removal.
 
 ### Upgrading from v0.1.0
 
-Use the **v0.1.1 installer** for both upgrade and rollback. It recognizes
-the 14-file v0.1.0 manifest (layout 8) and writes layout 10, adding
-`scripts/accounting.py` and `scripts/native.py`. The old installer cannot
-verify the new layout. Layout numbers are independent of release versions.
-The new installer also recognizes layouts 1–7 and 9. Upgrading from layout 7
-removes the retired retry module. Rollback restores the previous inventory.
+Use the **v0.1.2 installer** for both upgrade and rollback. It recognizes
+the 14-file v0.1.0 manifest (layout 8) and writes 17 files in layout 11,
+adding `scripts/accounting.py`, `scripts/native.py` and `scripts/updates.py`.
+The old installer cannot verify the new layout. Layout numbers are independent
+of release versions. Upgrading from layout 7 removes the retired retry
+module. Rollback restores the previous inventory.
 
 Keep the root [LICENSE](../LICENSE) next to `install.py`. The installer
 verifies its SHA-256 and includes it in the installed directory. All

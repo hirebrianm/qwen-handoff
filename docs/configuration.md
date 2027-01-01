@@ -85,7 +85,7 @@ Older supervisors cannot observe this lock. Never mix active versions.
 
 [Turn checks on or off in chat](prompts.md#automatic-checks) or edit the setting yourself.
 
-**Unreleased.** The optional user setting `check_for_updates` defaults
+In v0.1.2 the optional user setting `check_for_updates` defaults
 to `true`. To prevent the first automatic request, use a private editor
 before supervised development. In `~/.config/qwen-handoff/user.json`
 add the field to the existing object, preserving other settings. For
@@ -114,7 +114,7 @@ automatic checks in your supervisor instructions before switching.
 
 ## Optional reasoning effort
 
-Adaptive reasoning is available in v0.1.1 with a private project profile
+Since v0.1.1, adaptive reasoning works with a private project profile
 and compatible Qwen Code settings. After reviewing the client, launcher,
 model and provider, the operator must set `model` explicitly in the same
 version 2 project profile as `reasoning_effort_env`. Neither `user.json`

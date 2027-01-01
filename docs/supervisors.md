@@ -59,11 +59,11 @@ Obtain permission for setup and any assistant usage. Keep real projects,
 provider credentials and operational installations out of the experiment.
 
 1. Check the [actual release instructions](installation.md#verify-the-source).
-   The published v0.1.1 skill assigns supervision to Codex. With that
-   release, limit other assistants to discovery and inspection. For execution
-   tests, use a separately reviewed version with supervisor-neutral
-   instructions and the matching tests. Never edit an installed skill
-   to work around a conflict or silently substitute a development branch.
+   Version 0.1.2 includes supervisor-neutral instructions for evaluation.
+   Codex remains the only operationally verified supervisor. Version 0.1.1
+   assigns supervision to Codex. With that version, limit other assistants
+   to discovery and inspection. Never edit an installed skill to work around
+   a conflict or silently substitute a development branch.
 2. [Install privately](installation.md#install-privately) in the disposable
    account. Stop after comparing the installed files. Keep `DEST`, the
    absolute managed directory ending in `qwen-handoff`. Use just one

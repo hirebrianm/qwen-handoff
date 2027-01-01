@@ -362,7 +362,7 @@ token counts and any gaps. No new runs or model requests.”
 
 ## Check or upgrade Handoff
 
-**Check only.** With the [unreleased helper](installation.md#keeping-qwen-handoff-up-to-date),
+**Check only.** With the [v0.1.2 helper](installation.md#keeping-qwen-handoff-up-to-date),
 [activate the skill](#activate-the-skill) outside active work. This permits
 a GitHub lookup even if automatic checks are off. A successful lookup
 can record the release locally. [Troubleshoot offline](diagnostics.md#release-notices).
@@ -421,7 +421,7 @@ or publication.
 
 ## Automatic checks
 
-**Unreleased.** The new helper checks at most weekly during authorized
+Qwen Handoff v0.1.2 checks at most weekly during authorized
 development setup. To [change the setting](configuration.md#automatic-release-checks),
 start in ordinary chat. Say “enable” instead of “disable” to turn it back on.
 

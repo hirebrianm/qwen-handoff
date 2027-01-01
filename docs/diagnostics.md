@@ -66,8 +66,8 @@ For runner outcomes and less common failures see [detailed symptoms](#diagnosis-
 
 ## Release notices
 
-The published v0.1.1 build has no update helper. Development builds
-can share its version. A [manual check](prompts.md#check-or-upgrade-handoff)
+Release notices start with v0.1.2. Verify the installed helper against
+the matching source. A [manual check](prompts.md#check-or-upgrade-handoff)
 requires GitHub access and can record the result. To diagnose without
 contacting GitHub, paste this instead.
 
@@ -98,12 +98,12 @@ without launching the client. If the installer or source is unavailable,
 identify the comparisons you could not make. Defer project checks until
 you select a checkout.
 
-This example uses the published v0.1.1 installation and a custom
+This illustrative report assumes a v0.1.2 installation and a custom
 launcher. Compare your own file count with the matching installer.
 
 | Finding | Evidence |
 | --- | --- |
-| Verified | Installer status verified 16 files. All matched the reviewed source. One registration points to the skill. A fresh Codex session discovered version 0.1.1 there. |
+| Verified | Installer status verified 17 files. All matched the reviewed source. One registration points to the skill. A fresh Codex session discovered version 0.1.2 there. |
 | Verified | Git is available. Python 3.13 exposes the required bindings on macOS. The host supports local directory locking. |
 | Verified | Qwen Code 0.32.0 package definitions include the required options. |
 | Warning | The selected launcher is a wrapper. Its argument and stdin handling have not been reviewed. |
@@ -300,7 +300,9 @@ unattended work.
 | Private routing retired | Stop and review [migration](configuration.md#native-permissions-and-migration) before selecting a native configuration. |
 | Combined completion and action | Qwen can skip the action. Inspect retained edits before an authorized recovery. Require the report in its own turn. |
 | Unexpected verification plan | Check doctor, remove redundant legacy entries when migrating and review instructions in both guidance fields. |
+| Provider unavailable after client exit | Preserve work and confirm cleanup. A retry notice alone cannot establish an outage. If failures persist, report the blocker and wait for recovery evidence before another dispatch. Keep the approved route and deadline. |
 | Worker claims success | Inspect actual evidence and project safeguards. A report alone cannot prove execution. |
+| Worker QA count differs from observed runs | Compare the same attempt and approved plan. Count each direct invocation once and [review ambiguous evidence](validation.md#what-the-runner-can-establish). |
 | Unexpected QA executable | Compare the approved absolute command with `command -v make` on the launch PATH. Use the command supplied in the brief. |
 | QA command denied | Check the native permission for the exact foreground command. Review the project before granting any additional access. |
 | Missing or stale QA | Check actual execution after edits against the approved plan. Repeat QA after any correction. |
