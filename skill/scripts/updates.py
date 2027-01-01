@@ -52,9 +52,13 @@ def fetch() -> str:
                 response.status not in (200, 404)
                 or len(response.headers.get_all("Content-Type", [])) != 1
                 or response.headers.get_content_type() not in ("application/json", MEDIA_TYPE)
+                or "Content-Encoding" in response.headers
                 or len(response.headers.get_all("Transfer-Encoding", [])) != int(response.chunked)
                 or len(response.headers.get_all("Content-Length", [])) != (0 if response.chunked else 1)
-                or (size is None and not response.chunked)
+                or (
+                    not response.chunked
+                    and (size is None or not re.fullmatch(r"[0-9]+", response.headers["Content-Length"]))
+                )
                 or (size is not None and size > LIMIT)
             ):
                 raise ValueError("unexpected response")
@@ -63,9 +67,15 @@ def fetch() -> str:
                 raise ValueError("invalid response size")
             release = config._parse(data, "release")
             if response.status == 404:
-                if release.get("message") == "Not Found":
+                if (
+                    release.get("message") == "Not Found"
+                    and release.get("status", "404") == "404"
+                    and release.keys() <= {"message", "status", "documentation_url"}
+                ):
                     return ""
                 raise ValueError("unknown resource")
+            if "message" in release or "status" in release:
+                raise ValueError("conflicting release status")
     finally:
         client.close()
     tag = release["tag_name"]

@@ -152,6 +152,22 @@ class Transport(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.request(f"{size:x}\r\n".encode() + b" " * size, framing="Transfer-Encoding: chunked")
 
+    def test_reject_contradictory_release_and_error_responses(self):
+        missing = dict(message="Not Found", status="404", documentation_url="https://example.invalid")
+        self.assertEqual(self.request(missing, 404), "")
+        for status, data in (
+            (404, missing | RELEASE),
+            (404, missing | dict(status="200")),
+            (200, RELEASE | missing),
+            (200, RELEASE | dict(status="404")),
+        ):
+            with self.subTest(status=status, data=data), self.assertRaises(ValueError):
+                self.request(data, status)
+        size = len(json.dumps(RELEASE))
+        for framing in (f"Content-Length: +{size}", f"Content-Length: {size}\r\nContent-Encoding: gzip"):
+            with self.subTest(framing=framing), self.assertRaises(ValueError):
+                self.request(framing=framing)
+
     def test_bounded_child_and_proxy_restrictions(self):
         with (
             patch("urllib.request.getproxies", return_value={}) as proxies,
