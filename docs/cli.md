@@ -328,6 +328,10 @@ or inconsistent evidence leaves gaps. No polling, retries or new gates.
   establish a difference. The field is absent when no difference is established.
   Compare the plan and units before interpreting a difference. Neither a
   match nor a missing field certifies QA.
+- Optional [`qa_ambiguity`](validation.md#what-the-runner-can-establish)
+  counts explain `developer_qa.ambiguous` at each report level. Accounting
+  includes them only for a positive total with a valid breakdown for every
+  ambiguous attempt. If older records lack detail, check individual attempts.
 
 ### Expenditure diagnostics
 

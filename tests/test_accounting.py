@@ -482,6 +482,49 @@ class AccountingTest(unittest.TestCase):
                 totals["reported_qa"], dict(passed=2, failed=1, interrupted=0, attempts=2, partial=True)
             )
 
+    def test_qa_ambiguity_reconciles_by_attempt_without_reclassifying_legacy_counts(self):
+        self.record["items"] = ["one"]
+        qa = dict(executed=1, passed=0, failed=0, interrupted=0, ambiguous=2, partial=True)
+        first = dict(qa=qa, qa_ambiguity=dict(context=1, conflict=1))
+        for run in ("first", "replay"):
+            self.write(run, 1, 11, session="same", native=first)
+        self.write(
+            "retry",
+            1,
+            13,
+            "recovery",
+            snapshot=True,
+            native=dict(qa=qa, qa_ambiguity=dict(context=1, unclear_result=1)),
+        )
+        report = self.report()
+        self.assertEqual(report["attempts"]["batch-first"]["1-1"]["qa_ambiguity"], first["qa_ambiguity"])
+        for total in (report["items"][1], report["session"], report["batch"]):
+            self.assertEqual(total["qa_ambiguity"], dict(context=2, conflict=1, unclear_result=1))
+            self.assertEqual(total["developer_qa"], dict(qa, executed=2, ambiguous=4))
+        self.write("older", 1, 15, native=dict(qa=qa))
+        mixed = self.report()
+        self.assertNotIn("qa_ambiguity", mixed["batch"])
+        self.assertEqual(mixed["batch"]["developer_qa"], dict(qa, executed=3, ambiguous=6))
+        self.assertNotIn("qa_ambiguity", mixed["attempts"]["batch-older"]["1-1"])
+        self.assertEqual(mixed["attempts"]["batch-first"], report["attempts"]["batch-first"])
+
+    def test_qa_ambiguity_rejects_untrusted_or_inconsistent_detail(self):
+        qa = dict(executed=0, passed=0, failed=0, interrupted=0, ambiguous=1)
+        legacy = accounting.totals([dict(native=dict(qa=qa))])
+        for detail in (
+            {"secret-path": 1},
+            {"command": "secret"},
+            {"command": True},
+            {"command": 2},
+            {"command": -1, "context": 2},
+            ["secret"],
+        ):
+            with self.subTest(detail=detail):
+                self.assertEqual(accounting.totals([dict(native=dict(qa=qa, qa_ambiguity=detail))]), legacy)
+        # Invalid totals in separate attempts cannot compensate for one another.
+        rows = [dict(native=dict(qa=dict(qa, ambiguous=2), qa_ambiguity=dict(command=n))) for n in (3, 1)]
+        self.assertNotIn("qa_ambiguity", accounting.totals(rows))
+
     def test_same_attempt_qa_differences_survive_offsetting_claims(self):
         self.record["items"].append("feature")
         for name, start, claimed, actual in (("a", 11, 80, 1), ("b", 13, 1, 80), ("c", 15, 1, 1)):

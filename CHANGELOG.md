@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Explain ambiguous Make QA observations in private attempt records and
+  reports. Keep observed outcomes and worker claims separate.
 - Offer to prepare a guided upgrade in chat when a manual check finds a
   newer stable release. Show the installer preview and wait for approval
   before installing. Weekly notices and terminal output stay unchanged.

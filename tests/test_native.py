@@ -83,11 +83,14 @@ class NativeTest(StreamFixture):
         self.events.append(event)
         return event
 
-    def tool(self, name, target, when, outcome="success", chars=2):
+    def tool(self, name, target, when, outcome="success", chars=2, *, results=None, **options):
         key = str(uuid.uuid4())
-        args = {"command" if name == "run_shell_command" else "file_path": target}
+        args = {"command" if name == "run_shell_command" else "file_path": target, **options}
         self.evidence.observe(dict(id=key, input=args), name)
-        self.evidence.observe(dict(tool_use_id=key, is_error=outcome != "success"), None)
+        if results is None:
+            results = (outcome != "success",)
+        for error in results:
+            self.evidence.observe(dict(tool_use_id=key, is_error=error), None)
         self.events.append(
             dict(
                 {"event.name": "qwen-code.tool_call"},
@@ -467,6 +470,67 @@ class NativeTest(StreamFixture):
         incomplete = self.measure(False)
         self.assertNotIn("edit", incomplete)
         self.assertEqual(incomplete["qa"]["passed"], 0)
+        self.assertEqual(observed["qa_ambiguity"], {"command": 3})
+        self.assertEqual(incomplete["qa_ambiguity"], {"command": 3, "unclear_result": 2})
+
+    def test_qa_ambiguity_preserves_outcomes_and_explains_each_gap_once(self):
+        self.response()
+        self.tool(native.SHELL, "/usr/bin/make qa", 103000)
+        self.tool(native.SHELL, "gmake qa", 103100, "error")
+        self.tool(native.SHELL, "make qa", 103200, "cancelled")
+        self.write()
+        self.assertNotIn("qa_ambiguity", self.measure())
+
+        # An unsupported form in the wrong directory with no record still counts once.
+        self.tool(native.SHELL, "make qa | secret-pipe", 104000, directory="secret-folder")
+        self.events.pop()
+        self.tool(native.SHELL, "make qa", 104000, is_background=True)
+        self.tool(native.SHELL, "make qa | secret-pipe", 104000)
+        self.tool(native.SHELL, "make qa", 104000, results=())
+        self.events.pop()
+        self.tool(native.SHELL, "make qa", 104000)
+        self.events[-1]["success"] = False  # Internally inconsistent native record.
+        self.tool(native.SHELL, "make qa", 104000, results=(False, False))
+        self.tool(native.SHELL, "make qa", 104000, "error", results=(False,))
+        self.events.append(self.events[-1].copy())
+        self.write()
+        observed = self.measure()
+        self.assertNotIn("secret-", json.dumps(observed))
+        self.assertEqual(
+            observed["qa_ambiguity"],
+            dict(context=2, command=1, unmatched_tool=2, unclear_result=1, conflict=1),
+        )
+        self.assertEqual(
+            observed["qa"], dict(executed=5, passed=1, failed=1, interrupted=1, ambiguous=7, partial=True)
+        )
+        self.assertEqual(sum(observed["qa_ambiguity"].values()), observed["qa"]["ambiguous"])
+        self.assertEqual(self.measure()["qa_ambiguity"], observed["qa_ambiguity"])
+        self.events[-1].update(status="success", execution_status="success", success=True)
+        self.write()
+        disputed = self.measure()
+        self.assertTrue(disputed["unavailable"])
+        self.assertNotIn("qa_ambiguity", disputed)
+        self.assertNotIn("qa", disputed)
+
+    def test_qa_stream_result_must_be_unique_boolean_and_agree(self):
+        self.response()
+        for errors, reason in (
+            ((), "unclear_result"),
+            ((0,), "unclear_result"),
+            ((False, True), "unclear_result"),
+            ((True,), "conflict"),
+            ((False,), None),
+        ):
+            with self.subTest(errors=errors):
+                self.evidence = native.Evidence(self.root)
+                self.tool(native.SHELL, "make qa", 103000, results=errors)
+                self.write()
+                self.events.pop()
+                observed = self.measure()
+                self.assertEqual(observed.get("qa_ambiguity"), {reason: 1} if reason else None)
+                self.assertEqual(observed["qa"]["executed"], 1)
+                self.assertEqual(observed["qa"]["passed"], int(reason is None))
+                self.assertEqual(observed["qa"]["partial"], bool(reason))
 
     def test_opaque_operations_only_cast_doubt_through_first_completion(self):
         self.response()

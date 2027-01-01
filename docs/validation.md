@@ -61,6 +61,23 @@ command failed. Retain separately established outcomes. Leave unresolved
 calls ambiguous. Avoid counting a worker claim and its matching execution
 twice. Keep independent supervisor checks separate.
 
+The private pass field `native.qa_ambiguity` records only fixed counts
+for ambiguous Make observations. Each contributes to the first applicable
+category below.
+
+| Category | Evidence gap |
+| --- | --- |
+| `context` | Cannot establish foreground execution at the checkout root |
+| `command` | Make QA text appears outside a recognized direct invocation |
+| `unmatched_tool` | Missing or unusable matching native tool record |
+| `unclear_result` | Missing, repeated or invalid stream result |
+| `conflict` | A single valid stream result contradicts native success or failure |
+
+Only the last two categories also count as executed. A matched native
+cancellation remains an interruption even without a stream result.
+An unavailable measurement supplies no breakdown. These counts cannot
+establish the cause of a gap or the outcome of a check.
+
 If a worker reports 200 passes and one direct `make qa` succeeded, show
 one observed pass. Check whether the worker counted tests, packages or
 stages. [Count differences](cli.md#native-measurements) flag attempts for

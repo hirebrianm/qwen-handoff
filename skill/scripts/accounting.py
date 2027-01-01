@@ -6,6 +6,7 @@ import math
 import os
 import re
 import tempfile
+from collections import Counter
 from pathlib import Path
 from typing import Any, TypeGuard
 
@@ -506,6 +507,7 @@ def _distribution(coverage, partial):
 
 QA_COUNTS = "QA: {} passed, {} failed, {} interrupted"
 _QA_PREFIX = re.compile(QA_COUNTS.replace("{}", r"([0-9]{1,15})") + r"(?:\.(?: |$)| \()")
+_QA_GAPS = {"context", "command", "unmatched_tool", "unclear_result", "conflict"}
 
 
 def _expenditure(groups):
@@ -532,6 +534,7 @@ def _performance(rows: list[dict]) -> dict:
     requests = []
     incomplete = False
     qa = []
+    gaps: Counter[str] = Counter()
     qa_partial = False
     reported = []
     differences = 0
@@ -560,6 +563,14 @@ def _performance(rows: list[dict]) -> dict:
         observed = None
         if isinstance(checks, dict) and all(count(checks.get(k)) for k in outcomes):
             qa.append(checks)
+            detail = native.get("qa_ambiguity")
+            if (
+                isinstance(detail, dict)
+                and detail.keys() <= _QA_GAPS
+                and all(count(n) and n > 0 for n in detail.values())
+                and sum(detail.values()) == checks["ambiguous"]
+            ):
+                gaps.update(detail)
             counts_qa = checks["passed"], checks["failed"], checks["interrupted"]
             if (
                 checks.get("partial")
@@ -628,6 +639,9 @@ def _performance(rows: list[dict]) -> dict:
     if qa:
         result["developer_qa"] = {key: sum(q[key] for q in qa) for key in outcomes}
         result["developer_qa"]["partial"] = len(qa) != len(rows) or qa_partial
+        # Older attempts may have counts without reasons. Never imply full attribution.
+        if gaps and sum(gaps.values()) == result["developer_qa"]["ambiguous"]:
+            result["qa_ambiguity"] = dict(gaps)
     return result
 
 

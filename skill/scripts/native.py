@@ -272,10 +272,10 @@ def _qa_kind(args: dict, root: Path) -> str:
     if not isinstance(cmd, str) or not re.search(r"\bg?make[ \t]+qa\b", cmd):
         return "other"
     if args.get("is_background", False) is not False or args.get("directory", ".") not in (".", str(root)):
-        return "ambiguous"
+        return "context"
     if re.fullmatch(r"[ \t]*(?:/[\w./+-]+/)?g?make[ \t]+qa[ \t]*", cmd):
         return "direct"
-    return "ambiguous"
+    return "command"
 
 
 class Evidence:
@@ -577,7 +577,8 @@ class Evidence:
         edits = []
         unknown = self.uncertain or self.changed is None or request_gap
         opaque_from = math.inf
-        qa = dict(executed=0, passed=0, failed=0, interrupted=0, ambiguous=0)
+        qa = dict(executed=0, passed=0, failed=0, interrupted=0)
+        gaps: Counter[str] = Counter()
         for key, (name, detail) in self.calls.items():
             tool = tools.get(key)
             if tool and (tool.name != name or tool.start < first):
@@ -597,17 +598,25 @@ class Evidence:
             if name == SHELL:
                 if detail == "other":
                     continue
-                if detail != "direct" or not tool:
-                    qa["ambiguous"] += 1
+                # One reason per observation. Only fixed categories, never tool arguments.
+                if detail != "direct":
+                    gaps[detail] += 1
+                    continue
+                if not tool:
+                    gaps["unmatched_tool"] += 1
                     continue
                 status = tool.status
+                error = self.results.get(key)
                 if status == "cancelled":
                     qa["interrupted"] += 1
-                elif self.results.get(key) is (status == "error"):
+                elif error is (status == "error"):
                     qa["passed" if status == "success" else "failed"] += 1
                 else:
-                    qa["ambiguous"] += 1
+                    gaps["unclear_result" if error is None else "conflict"] += 1
                 qa["executed"] += 1
+        if gaps:
+            result["qa_ambiguity"] = dict(gaps)
+        qa["ambiguous"] = sum(gaps.values())
         if any(qa.values()):
             result["qa"] = dict(qa, partial=bool(qa["ambiguous"] or not finished or self.uncertain))
         if not unknown and edits:

@@ -517,6 +517,11 @@ in tables. Carry rounded seconds and minutes (3,599.6 seconds → 01:00:00).
   unresolved outcomes. Flag conflicts and partial coverage. Check the
   approved plan and final edits independently. Outer shell status cannot
   resolve compound commands or negate earlier established outcomes.
+  For ambiguous calls check optional `qa_ambiguity` counts in the report
+  or individual attempts. Check directory and foreground mode for `context`
+  and invocation form for `command`. For `unmatched_tool`, `unclear_result`
+  or `conflict`, review existing proof before requesting verification alone.
+  Never infer a cause from a count.
 
 ### Optional attempt evidence
 
