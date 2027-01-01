@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Prepare regression cases with neighboring controls. Preserve verified
+  behavior and rationale in focused corrections. Count each full QA run,
+  including failed attempts before a successful rerun.
 - Explain ambiguous Make QA observations in private attempt records and
   reports. Keep observed outcomes and worker claims separate.
 - Offer to prepare a guided upgrade in chat when a manual check finds a

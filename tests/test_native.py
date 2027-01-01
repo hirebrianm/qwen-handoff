@@ -901,14 +901,22 @@ path.write_text("".join(json.dumps(row)+"\\n" for row in rows))
 
     def test_no_request_clock_preserves_qa_and_independent_claims(self):
         self.tool("run_shell_command", "make qa", 103000)
+        self.assertNotIn("qa_ambiguity", self.measure())  # No sidecar yet.
         self.write()
         observed = self.measure()
         self.assertEqual(observed["qa"]["passed"], 1)
         self.assertTrue(observed["qa"]["partial"])
         self.assertNotIn("edit", observed)
         self.assertNotIn("inference_requests", observed)
+        self.evidence.observe(dict(id="missing", input=dict(command="make qa")), native.SHELL)
+        unmatched = self.measure()
+        self.assertTrue(unmatched["unavailable"])
+        self.assertEqual(unmatched["qa"]["passed"], 1)
+        self.assertEqual(unmatched["qa_ambiguity"], {"unmatched_tool": 1})
         self.state["investigate"] = True
-        self.assertNotIn("qa", self.measure())
+        investigation = self.measure()
+        self.assertNotIn("qa", investigation)
+        self.assertNotIn("qa_ambiguity", investigation)
 
     def test_worker_report_and_stream_survive_inaccessible_sidecar(self):
         msg = dict(init("local"), uuid=self.session, cwd=str(Path.cwd()), qwen_code_version="0.32.0")

@@ -205,7 +205,8 @@ Never delay STOP or alerts.
 
 - Identity and state. Record the filename, checkout identity, branch, baseline
   and current HEAD, retained changes, item, unit, requested effort and reasons for changes.
-- Durable requirements and exclusions. Keep verified architecture, reproductions,
+- Durable requirements and exclusions. Keep verified decisions and why they
+  hold, including why an alternative was retired. Retain reproductions,
   defects, failed approaches and findings that constrain the remaining work.
 - Cumulative checklist. For each consequential case keep expected behavior,
   environment or mode, disposition and evidence reference or limitation.

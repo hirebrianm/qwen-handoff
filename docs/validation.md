@@ -22,8 +22,10 @@ requires duplicating worker commands in supervisor checks.
 2. Wait for the last tool result. Call `structured_output` alone in a
    separate turn. When known, begin the summary with
    `QA: N passed, N failed, N interrupted.` Count each invocation of the
-   configured full QA command this attempt once. A single successful
-   `make qa` covering 18 packages is one pass. If counts are unknown,
+   configured full QA command this attempt once. Packages, tests and
+   internal stages are separate quantities. A successful `make qa`
+   covering 18 packages is one pass. A failure followed by a successful
+   rerun gives `QA: 1 passed, 1 failed, 0 interrupted.` If counts are unknown,
    explain the gap. Skip readiness preambles and routine narration.
    Give material changes, findings, limitations, outstanding work and
    required evidence locations. On permission refusal stop immediately
@@ -75,8 +77,9 @@ category below.
 
 Only the last two categories also count as executed. A matched native
 cancellation remains an interruption even without a stream result.
-An unavailable measurement supplies no breakdown. These counts cannot
-establish the cause of a gap or the outcome of a check.
+An unreadable sidecar supplies no breakdown. Missing request timing alone
+can leave partial QA evidence even when inference counts are unavailable.
+These categories cannot establish the cause of a gap or a check's outcome.
 
 If a worker reports 200 passes and one direct `make qa` succeeded, show
 one observed pass. Check whether the worker counted tests, packages or

@@ -231,25 +231,25 @@ work after interruption, cross-session recovery or resume, reopening or material
 verification gaps. Maintain through disposition and reconcile before follow-up.
 Routine items need only the index.
 
-Supply a concise private brief with outcome, authorized changes, exclusions,
-acceptance cases, evidence and gaps. Ask Qwen to flag conflicts. Use paths as
-pointers unless scope needs a boundary. Omit secrets, raw records and unrelated
-history. For substantive work establish interactions, reusable helpers and
-fixtures, limitations and validation boundaries. For interacting rules, trace
-the shared assumption to its consumers. Pair each counterexample with a
-nearby case that must keep working. Reuse verified architecture, positive
-and negative controls, coverage, relevant docs, measurements and failed
-approaches. Recheck only affected facts. Leave implementation choices to
-Qwen. Prefer behavioral tests, a failing control where practical and
-negative cases that fail for the intended reason.
+Give Qwen a concise private brief with outcome, authorized changes, exclusions,
+acceptance cases, evidence and gaps. Ask it to flag conflicts. Use paths as pointers
+unless scope needs a boundary. Omit secrets, raw records and unrelated history.
+Leave implementation choices to Qwen.
 
-For factual changes name the claims, verified values, units, populations and
-evidence locations. Reconcile contradictory comments against behavior. Identify
-protected content and interpretation still needed. For a narrow correction,
-pair each disputed sentence with its source and expected meaning. Reopen
-settled work only if new evidence calls it into question.
-For verification-only recovery forbid edits and name the reviewed state and
-remaining proof.
+For substantive work, trace interacting rules and shared assumptions to
+their consumers. Identify reusable capabilities, fixtures, limits and
+validation boundaries. Reuse verified decisions, positive and negative
+controls, coverage, docs and measurements. Note relevant failed approaches.
+Recheck only affected facts.
+Prefer behavioral tests. Where useful, pair an example that fails today
+with a nearby case that must keep working. Check that each fixture reaches
+the intended condition.
+
+For factual changes match affected passages to verified facts and sources,
+including units and populations. Resolve contradictions against behavior.
+Specify the meaning and rationale to retain, any open interpretation and
+what must stay untouched. For verification-only recovery forbid edits and
+name the reviewed state and remaining proof.
 
 Confirm the effective plan in Doctor. Use private `verification` for recurring
 checks, or the approved plan in the standalone brief. Project text replaces
@@ -317,7 +317,10 @@ stable inputs, separate resources and outputs and responsive supervision.
 On `review` independently assess the whole diff including new files,
 behavior, warnings, scope, architecture and actual verification against original
 requirements and cumulative cases. Challenge substantial code or fixture growth
-at the first review. Check for duplication and simpler existing patterns.
+at first review. Look for simpler patterns. Check whether the change duplicates
+logic or restores retired code. Verify regression tests catch the intended defect.
+Check for shared state, order dependence and contradictory assumptions
+about the setup.
 Readiness, passing QA or a commit cannot establish acceptance.
 
 Treat worker claims separately from observations. In `qa_evidence`,
@@ -331,25 +334,22 @@ neighbors. Require comparable evidence for pre-existing or unrelated failures.
 Record uncertainty without expanding scope. Reuse unaffected evidence only
 while applicable. Recheck invalidated cases. Missing required proof blocks acceptance.
 
-Verify findings before dispatch. Distinguish proven causes from uncertainty.
-Check shared faulty assumptions against
-sibling cases and controls. Consolidate established counterexamples into a
-focused correction. Record validation boundary, working behavior and regressions.
-Require equivalent coverage for replaced tests. Resolve lost obligations
-explicitly. On recurrence, regression, disproportionate complexity or repeated
-blind spots reassess strategy, original criteria, scope, preparation, validation
-environment and architectural assumptions. Correct deficient instructions.
-For costly rework compare cumulative time and output with the remaining gap.
-Isolate an uncertain cause before requesting more edits. For a known cause
-pass the smallest reproducer and controls.
-Preserve settled decisions unless evidence changes. Narrow within authority.
-Improve the approach or surface the decision before another launch.
+Verify findings before dispatch. Check sibling cases for the same fault.
+Group defects with a shared cause when that saves repeated investigation.
+Require equivalent coverage for replaced tests. Resolve lost obligations.
+Isolate uncertain causes before requesting edits. On recurrence, regression,
+excessive complexity or repeated blind spots reassess the strategy, criteria,
+scope, brief, validation environment and architectural assumptions.
+Compare costly rework with the remaining gap using cumulative time and output.
+Preserve settled decisions absent new evidence. Correct deficient instructions.
+Improve the approach within authority or surface the decision before relaunch.
 
 Use `--kind correction` for unmet requirements, `--kind recovery --repairs 0`
 for interruptions or missing handoff. Preserve item, unit and effort rules.
-Supply a replacement brief with retained work, requirements, exclusions,
-safeguards, verified facts, gaps and impact, reproductions, expected vs observed
-behavior, regressions to keep and remaining acceptance cases. Respect original
+Give a fresh brief with retained work, verified facts and controls, exclusions,
+safeguards and remaining acceptance cases. For a known defect include the smallest
+useful reproducer, expected and observed behavior, impact and regression
+coverage to keep. Limit factual fixes to affected passages. Respect original
 mode and plan. Never paste obsolete briefs or checkpoints. Optional `--context-file`
 shares curated facts across parts (private absolute path outside checkout,
 1–8192 UTF-8 bytes). Keep obligations in the brief or plan. Refocus or defer

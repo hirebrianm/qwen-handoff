@@ -1315,6 +1315,8 @@ class RunnerTest(unittest.TestCase):
                 last = (folder / "assignment-1-3.md").read_text()
                 self.assertIn("second-gap", last)
                 self.assertNotIn("first-gap", last)
+                self.assertEqual(last.count("rationale"), 1)
+                self.assertEqual(last.count(run.VERIFY), 1)
         self.assertIn(
             "outside",
             self.invoke("--profile", "demo", "--context-file", str(self.edit), legacy=False, code=2),
@@ -1542,6 +1544,7 @@ class RunnerTest(unittest.TestCase):
                         "QWEN_WORK_DIR",
                         "Permission blocked: TOOL",
                         "Git mutations",
+                        "After compaction",
                     ):
                         self.assertEqual(prompt.count(marker), 1)
                     self.assertNotIn("Run approved tests", prompt)
@@ -1555,9 +1558,13 @@ class RunnerTest(unittest.TestCase):
                         "make qa",
                         "QA: N passed, N failed, N interrupted.",
                         "invocation",
+                        "failed run followed by a pass",
+                        "one premise at a time",
+                        "comments and diagnostics",
                     ):
                         self.assertEqual(prompt.count(section), int(not flags))
-                    self.assertEqual("remaining gap" in prompt, not flags and kind != "initial")
+                    for marker in ("remaining gap", "rationale"):
+                        self.assertEqual(prompt.count(marker), int(not flags and kind != "initial"))
                     if flags:
                         self.assertIn("separate approval" if code else "without scheduled validation", prompt)
 
