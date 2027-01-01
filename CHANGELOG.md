@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Label standalone investigations `RESEARCH` after preparation. Retain up to
+  32 KiB of long, sanitized findings privately for independent review.
 - Prepare regression cases with neighboring controls. Preserve verified
   behavior and rationale in focused corrections. Count each full QA run,
   including failed attempts before a successful rerun.

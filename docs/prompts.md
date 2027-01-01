@@ -342,8 +342,9 @@ launching. Stop if the checkout has changed unexpectedly.
 ```
 
 A resume keeps the same development batch, item numbers and accepted
-count. Ask for a new batch to start again at `#0`. Preparation,
-review and verification alone do not consume item numbers.
+count. Only preparation for a new plan uses `#0`. Review and verification
+alone consume no item numbers. Standalone investigations keep `RESEARCH`
+through resumption and final review.
 
 <!-- pyml disable-next-line MD033 -->
 <a id="what-codex-reports"></a>

@@ -270,6 +270,26 @@ Missing or conflicting evidence proves neither success nor failure.
 A protocol violation can interrupt a pass while the underlying QA result
 remains unknown.
 
+### Deliver investigation findings privately
+
+The compact preview alone discarded evidence beyond its cutoff. Keep
+[long investigation findings](cli.md#outcomes) separate from status and
+accounting. A 32 KiB UTF-8 prefix fits the existing 64 KiB private reader,
+even when JSON escaping would expand the text. It also fits a single
+46,080-byte read, though many short lines can require several ranges.
+This bounds storage per long report without restricting worker execution.
+
+Retain only the sanitized structured summary. Investigations also filter
+quoted credentials, common home paths, private key blocks and control
+characters. Redaction is incomplete. Keep the entire batch private.
+Create the file exclusively with mode 0600 in the original private directory
+and verify the write before recording its digest. Interruption can leave
+an unreferenced file. Never reuse it. The reader requires the unchanged
+private pass and original directory. A same-user writer could forge both
+records. Review [untrusted claims](../skill/references/codex-waiting.md#investigation-findings)
+independently. A failure to retain findings changes only the evidence
+available for review.
+
 ### Preserve decisions across batches
 
 A development batch spans one or more supervision sessions. Runner

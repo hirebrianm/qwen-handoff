@@ -252,7 +252,9 @@ Never substitute an inference error for a failed compaction.
 - Peak context 84,000 · 1 failed compaction · Reduction N/A
 - Peak context 24,000 · 0 compactions
 
-**What changes on resume?** Reserve `#0` for new batch preparation.
+**What changes on resume?** Reserve `#0` for preparing a new plan.
+Resume [standalone investigations](../skill/references/codex-waiting.md#investigation-findings)
+as `RESEARCH`. Supporting investigation keeps the development item's number.
 For example, a three-item batch might resume like this.
 
 🟢 `RESUMED    ` `09:15 AM` `#3/3` `fix/pagination`

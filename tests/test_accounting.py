@@ -110,6 +110,7 @@ class ReportingExamplesTest(unittest.TestCase):
             "development-batch-accounting",
             "wait-for-the-runner",
             "assess-worker-health",
+            "investigation-findings",
             "assignment-results",
             "session-report",
             "session-performance",
@@ -119,6 +120,25 @@ class ReportingExamplesTest(unittest.TestCase):
         for marker in ("STOP", "--kind correction", "--kind recovery", "structured_output"):
             self.assertIn(marker, instructions)
         self.assertIn(b"Codex usage unavailable", procedures)
+        self.assertIn("`RESEARCH`", instructions)
+        self.assertIn(b"run.read_findings(folder, reviewed)", procedures)
+
+    def test_research_headers_keep_identity_and_omit_effort_for_host_only_review(self):
+        root = Path(__file__).resolve().parents[1]
+        text = (root / "skill/references/codex-waiting.md").read_text()
+        research = text.split("## Investigation findings", 1)[1].split("## Assignment results", 1)[0]
+        headers = [line for line in research.splitlines() if line.startswith(("🟢", "🟡", "✅"))]
+        self.assertEqual(len(headers), 4)
+        for line, state, worker in zip(
+            headers, ("STARTING", "PROGRESS", "PROGRESS", "ACCEPTED"), (True, True, False, True), strict=True
+        ):
+            padded = state.ljust(11, "\xa0")
+            effort = " `high\xa0`" if worker else ""
+            self.assertRegex(line, rf"^\S+ `{padded}` `\d\d:\d\d [AP]M` `RESEARCH`{effort} `main`$")
+        self.assertNotIn("#0", research)
+        self.assertIn(
+            "--investigate --unit inspect --item 1 --total 2", (root / "docs/tutorial.md").read_text()
+        )
 
     def test_completed_examples_show_every_acceptance_before_session_totals(self):
         # The plan denominator stays independent of acceptance counts.
@@ -133,6 +153,7 @@ class ReportingExamplesTest(unittest.TestCase):
                 self.assertEqual(headers[0][1:], ("0", str(minimum)))
                 for state, item, total in headers:
                     self.assertEqual(len(state), 11)
+                    self.assertEqual(item == "0", state.strip() == "PREPARING")
                     self.assertLessEqual(int(item), int(total))
                     self.assertEqual(int(total), minimum)
                 started = [item for state, item, _ in headers if state.strip() == "STARTING"]

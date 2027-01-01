@@ -146,7 +146,9 @@ and checks. [Resume](docs/prompts.md#stop-and-resume) only with fresh authorizat
 
 Expect a briefing, prompt alerts, an update for each acceptance and a
 [session report](docs/faq.md#cost-and-speed) with available usage figures.
-Reporting depends on an active supervisor.
+Reporting depends on an active supervisor. Standalone investigations show
+`RESEARCH` after preparation. The supervisor can review
+[longer findings privately](docs/cli.md#outcomes).
 
 ## What stays under your control
 

@@ -379,7 +379,9 @@ Propose a test first. No writes yet.” Decide how to verify the change.
 
 This optional launch requires separate inference authorization.
 The brief requests an explanation. The client retains its normal permissions.
-Use a disposable checkout for this exercise.
+Use a disposable checkout for this exercise. This numbered example supports
+item 1 of an existing two-item plan. For standalone research omit both
+`--item` and `--total`.
 
 ```sh
 printf '%s\n' 'Read greeting.py once. Explain greet("Sam") without editing.' > "$CFG/read.md"

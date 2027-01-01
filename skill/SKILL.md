@@ -96,21 +96,22 @@ Before supervised work and checkout preflight, record the start instant,
 local date, time and zone. Take the [opening usage reading](references/codex-waiting.md#supervisor-usage).
 Retain these across launches, yields and compaction. Keep one
 [private batch index](references/codex-waiting.md#development-batch-accounting)
-throughout development. Start a new plan at #0. Omit the positive CLI item
-for standalone investigation. Supporting work, review and verification consume
-no item unless independently acceptable deliverables. Report supporting
-launches separately. Reserve #0 for preparation even on an existing branch.
+throughout development. Reserve #0 for new plan preparation.
+Standalone research omits `--item` and `--total`. Show `RESEARCH` from
+launch through final review on every notice. Supporting work keeps its
+item number. Report its launches separately. Only independent development
+deliverables consume items.
 
-Announce each new item and goal. Explain interventions, corrections and
-recoveries. Relay blockers and refusals immediately. Answer questions promptly.
-Keep logs and routine phases private. Skip unchanged updates. For reassurance
-while already engaged, allow roughly 10–15 minutes or longer between routine
-messages. Never wake for updates or delay decisions, alerts or acceptance for
-spacing. During work give metrics only to explain a decision or stall.
+Announce new items and goals. Explain interventions, corrections and
+recoveries. Relay blockers and refusals immediately. Answer promptly.
+Keep logs and routine phases private. Skip unchanged updates. Space routine
+messages roughly 10–15 minutes or more apart while engaged. Never wake for
+updates or delay decisions, alerts or acceptance. During work use metrics
+only to explain a decision or stall.
 
-For each live notice, including waits and outcomes, use one icon and inline
-code fields separated by ordinary single spaces. After a blank line give
-one or two sentences on findings or action, then necessary detail.
+On every notice, including waits and outcomes, separate one icon and inline
+code fields with ordinary single spaces. Leave a blank line, then give one
+or two sentences on findings or action and any necessary detail.
 
 - Right-pad state to 11 characters and effort to the longest approved label
   (five here) with nonbreaking spaces (U+00A0). Expand as needed. Use zero-padded
@@ -142,7 +143,7 @@ delay dispatch to fill gaps or wait for briefing approval.
 
 Use 🟡 `PREPARING` for a new plan or 🟢 `RESUMED` on authorized resume.
 On resume summarize prior outcomes, retained work, current item, remaining
-scope, checks and stop boundary. Use 🟢 `STARTING` for new items, 🟡 `CORRECTING`
+scope, checks and stop boundary. Use 🟢 `STARTING` for items or research, 🟡 `CORRECTING`
 and 🟠 `RECOVERING` for follow-ups. See the
 [lifecycle example](references/codex-waiting.md#lifecycle-example).
 
@@ -269,10 +270,10 @@ the checkout root.
 python3 -I -B "$S/run.py" "$BRIEF" --profile example --unit greeting --item 7
 ```
 
-For findings specify scope and `--investigate`. Native write access can remain.
-Confirm any required external restriction before launch. Use `--validate-investigation`
-only for approved checks. With `--inspect-first` defer formatting and testing
-until edits are reviewed and approved.
+For `--investigate` set scope and [review findings](references/codex-waiting.md#investigation-findings).
+Native write access can remain. Confirm required external restrictions
+before launch. Use `--validate-investigation` only for approved checks.
+With `--inspect-first` defer formatting and tests until edit review and approval.
 
 Extra checks follow ready parts, final extras on the last. Failure skips later
 commands. Eligible automatic repairs reuse the part's brief, context, retained

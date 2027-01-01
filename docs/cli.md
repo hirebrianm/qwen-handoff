@@ -142,6 +142,20 @@ before dispatch. Passing a target as `--limit` would interrupt the active batch.
 - `review` and exit 0 mean ready for independent review. The redacted
   `summary` has `summary_source=qwen`. Qwen may omit a required check or
   report success inaccurately. Inspect the diff and actual evidence.
+- The runner keeps the first 1,980 characters and a truncation marker
+  when a sanitized, whitespace-normalized summary exceeds 2,000 characters.
+  For these long `--investigate` reports only, the private batch can also
+  hold `findings-PART-ATTEMPT.txt` with line breaks preserved. The pass and
+  status carry `findings.status` of `saved`, `truncated` at a UTF-8 boundary
+  within 32 KiB, or `unavailable` on storage failure. A saved or shortened
+  copy has a `findings.sha256` digest binding the bytes to the original
+  directory, attempt, worker session, disposition, preview and delivery
+  status. It cannot authenticate the author.
+  [Review the private copy](../skill/references/codex-waiting.md#investigation-findings)
+  against the exact pass bytes. Short reports and historical records lack
+  this field. A shortened historical preview has no retrievable extension.
+  Redaction is best effort. Keep these files private with the rest of the
+  batch. A blocked result stays blocked.
 - `parts_completed` counts finished parts. A development pass without
   extras records `worker_reported_ready`. An investigation without checks
   records `investigation_complete`. `checks_passed` as a pass outcome
@@ -180,15 +194,18 @@ before dispatch. Passing a target as `--limit` would interrupt the active batch.
   blocked reports, interruptions and inspection runs. Partial edits stay in
   the working tree.
 - Argument errors exit through argparse with a usage message.
-- The batch directory holds `status.json`, per-attempt `pass-*.json`, check
-  logs and assignment records. Create an empty `STOP` file in the batch
+- The batch directory holds `status.json`, per-attempt `pass-*.json`, private
+  findings when applicable, check logs and assignment records.
+  Create an empty `STOP` file in the batch
   directory to request a stop. Confirm termination before resuming.
 
 With `--item`, worker and check phases emit `progress` events. Status and events include
 `progress_line` with the host's local timestamp and zone. The branch describes the verified launch identity,
 or `detached-` plus the short commit. A branch change stops the batch.
 The host supplies the positive number, optional total and optional activity
-label. Preparation uses #0 in chat only. Omit `--item` for standalone research.
+label. Reserve #0 for new plan preparation in chat. For standalone research
+omit `--item` and `--total`. Show `RESEARCH` in chat from launch through
+final review. Supporting research retains its development item's number.
 The runner appends the phase to the label. Hosts can
 [group routine events for chat](../skill/SKILL.md#report-useful-progress).
 With an explicit selection the line includes the requested effort. Status
