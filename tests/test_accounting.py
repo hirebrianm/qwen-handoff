@@ -482,6 +482,85 @@ class AccountingTest(unittest.TestCase):
                 totals["reported_qa"], dict(passed=2, failed=1, interrupted=0, attempts=2, partial=True)
             )
 
+    def test_same_attempt_qa_differences_survive_offsetting_claims(self):
+        self.record["items"].append("feature")
+        for name, start, claimed, actual in (("a", 11, 80, 1), ("b", 13, 1, 80), ("c", 15, 1, 1)):
+            self.write(
+                name,
+                1,
+                start,
+                summary_source="qwen",
+                worker_status="ready",
+                summary=f"QA: {claimed} passed, 0 failed, 0 interrupted.",
+                native=dict(qa=dict(executed=actual, passed=actual, failed=0, interrupted=0, ambiguous=0)),
+            )
+        report = self.report()
+        for total in (report["batch"], report["session"], report["items"][1]):
+            self.assertEqual(total["reported_qa"]["passed"], total["developer_qa"]["passed"])
+            self.assertEqual(total["qa_count_differences"], 2)
+        self.assertEqual(report["attempts"]["batch-a"]["1-1"]["qa_count_differences"], 1)
+        self.assertNotIn("qa_count_differences", report["attempts"]["batch-c"]["1-1"])
+
+    def test_only_comparable_qa_counts_can_disagree(self):
+        claim = dict(
+            summary_source="qwen", worker_status="blocked", summary="QA: 1 passed, 0 failed, 0 interrupted."
+        )
+        observed = dict(executed=1, passed=0, failed=1, interrupted=0, ambiguous=0)
+
+        def compare(**changes):
+            return accounting.totals([dict(claim, native=dict(qa=observed | changes))])
+
+        self.assertEqual(compare()["qa_count_differences"], 1)
+        self.assertEqual(compare(failed=0, interrupted=1)["qa_count_differences"], 1)
+        snapshot = accounting.totals([dict(claim, snapshot=True, native=dict(qa=observed))])
+        self.assertTrue(snapshot["reported_qa"]["partial"])
+        for row in (compare(partial=True), compare(ambiguous=1), compare(executed=2), snapshot):
+            self.assertNotIn("qa_count_differences", row)
+            self.assertTrue(row["developer_qa"]["partial"])
+            self.assertEqual(row["developer_qa"]["failed"], 1)
+        for row in (
+            compare(executed=0, failed=0),
+            compare(passed=False),
+            accounting.totals([claim]),
+            accounting.totals([dict(native=dict(qa=observed))]),
+        ):
+            self.assertNotIn("qa_count_differences", row)
+
+    def test_combined_followup_cost_keeps_independent_denominators(self):
+        rows = [
+            dict(launched=True, kind=kind, qwen_s=seconds, qwen_started=start, usage=dict(output=output))
+            for kind, start, seconds, output in (
+                ("initial", 10, 4, 10),
+                ("correction", 14, 2, 6),
+                ("recovery", 17, 1, 4),
+            )
+        ]
+
+        def cost(**change):
+            return accounting.totals([*rows[:2], rows[2] | change])["followup"]
+
+        combined = accounting.totals([*rows, dict(launched=False, qwen_started=19, qwen_s=1)])
+        self.assertEqual(combined["correction_pct"], 25)
+        self.assertEqual(
+            combined["followup"],
+            dict(qwen_s=3, time_pct=37.5, output=10, output_pct=50, output_partial=False),
+        )
+        for change in (dict(qwen_started=15), dict(snapshot=True), dict(qwen_s=None)):
+            self.assertIsNone(cost(**change)["time_pct"])
+            self.assertIsNone(cost(**change)["qwen_s"])
+        self.assertEqual(cost(qwen_s=None)["output_pct"], 50)
+        partial = cost(usage={})
+        self.assertTrue(partial["output_partial"])
+        self.assertEqual(partial["output"], 6)
+        self.assertEqual(partial["output_pct"], 37.5)
+        self.assertTrue(cost(outcome="interrupted")["output_partial"])
+        zeros = accounting.totals([r | dict(usage=dict(output=0), qwen_s=0) for r in rows])["followup"]
+        self.assertIsNone(zeros["output_pct"])
+        self.assertIsNone(zeros["time_pct"])
+        self.assertNotIn("followup", accounting.totals(rows[:2]))
+        self.assertNotIn("followup", accounting.totals([*rows, {}]))
+        self.assertNotIn("followup", accounting.totals([*rows, dict(launched=True, kind="unknown")]))
+
     def test_qa_claim_needs_a_worker_report_and_explicit_counts(self):
         row = dict(
             summary_source="qwen", worker_status="blocked", summary="QA: 0 passed, 0 failed, 1 interrupted."

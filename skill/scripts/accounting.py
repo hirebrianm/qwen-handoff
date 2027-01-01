@@ -532,7 +532,9 @@ def _performance(rows: list[dict]) -> dict:
     requests = []
     incomplete = False
     qa = []
+    qa_partial = False
     reported = []
+    differences = 0
     outcomes = ("executed", "passed", "failed", "interrupted", "ambiguous")
     generation = []
     effective = []
@@ -555,8 +557,19 @@ def _performance(rows: list[dict]) -> dict:
             requests.append(native["inference_requests"])
         incomplete |= bool(native.get("inference_partial"))
         checks = native.get("qa")
+        observed = None
         if isinstance(checks, dict) and all(count(checks.get(k)) for k in outcomes):
             qa.append(checks)
+            counts_qa = checks["passed"], checks["failed"], checks["interrupted"]
+            if (
+                checks.get("partial")
+                or checks["ambiguous"]
+                or row.get("snapshot")
+                or sum(counts_qa) != checks["executed"]
+            ):
+                qa_partial = True
+            elif checks["executed"]:
+                observed = counts_qa
         # Read only explicit per-attempt claims from sanitized structured reports.
         if (
             row.get("summary_source") == "qwen"
@@ -565,7 +578,11 @@ def _performance(rows: list[dict]) -> dict:
             and isinstance(summary := row.get("summary"), str)
             and (match := _QA_PREFIX.match(summary))
         ):
-            reported.append(tuple(map(int, match.groups())))
+            claim = tuple(map(int, match.groups()))
+            reported.append(claim)
+            # Compare paired attempts only. Totals can conceal offsetting discrepancies.
+            if observed is not None and claim != observed:
+                differences += 1
 
         tokens, ms = native.get("generation_tokens"), native.get("generation_ms")
         if count(tokens) and _seconds(ms) and ms > 0:
@@ -597,6 +614,8 @@ def _performance(rows: list[dict]) -> dict:
                 population=len(rows),
                 partial=len(pairs) != len(rows) or any(p[2] for p in pairs),
             )
+    if differences:
+        result["qa_count_differences"] = differences
     if reported:
         passed, failed, interrupted = map(sum, zip(*reported, strict=True))
         result["reported_qa"] = dict(
@@ -604,11 +623,11 @@ def _performance(rows: list[dict]) -> dict:
             failed=failed,
             interrupted=interrupted,
             attempts=len(reported),
-            partial=len(reported) != len(rows),
+            partial=len(reported) != len(rows) or any(r.get("snapshot") for r in rows),
         )
     if qa:
         result["developer_qa"] = {key: sum(q[key] for q in qa) for key in outcomes}
-        result["developer_qa"]["partial"] = len(qa) != len(rows) or any(q.get("partial") for q in qa)
+        result["developer_qa"]["partial"] = len(qa) != len(rows) or qa_partial
     return result
 
 
@@ -635,6 +654,22 @@ def totals(rows: list[dict], *, start=None, end=None) -> dict:
     requests = [r["tool_requests"] for r in launches if isinstance(r.get("tool_requests"), dict)]
     correction_times = [r["qwen_s"] for r in corrections if _seconds(r.get("qwen_s"))]
     correction_time = math.fsum(correction_times)
+    performance = _performance(applicable)
+    groups = performance.get("by_kind", {})
+    if classified and "correction" in groups and "recovery" in groups:
+        # Reuse the reconciled populations. Failed launch setup still contributes to elapsed worker time.
+        followups = groups["correction"], groups["recovery"]
+        duration = math.fsum(g["qwen_s"] for g in followups) if complete else None
+        outputs = [g["output"] for g in followups if g["output"] is not None]
+        output = sum(outputs) if outputs else None
+        total = performance["usage"].get("output")
+        performance["followup"] = dict(
+            qwen_s=duration,
+            time_pct=100 * duration / seconds if duration is not None and seconds else None,
+            output=output,
+            output_pct=100 * output / total if output is not None and total else None,
+            output_partial=any(g["output_partial"] for g in groups.values()),
+        )
     return dict(
         effort="Mixed" if len(efforts) > 1 else next(iter(efforts), None),
         launches=len(launches),
@@ -646,7 +681,7 @@ def totals(rows: list[dict], *, start=None, end=None) -> dict:
         tool_requests=sum(sum(v for v in tools.values() if count(v)) for tools in requests)
         if requests or not rows
         else None,
-        **_performance(applicable),
+        **performance,
         **_request_metrics(applicable, overlap, seconds if complete else None),
         elapsed_s=elapsed,
         qwen_s=seconds if timed or not rows else None,

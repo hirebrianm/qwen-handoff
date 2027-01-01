@@ -61,6 +61,13 @@ command failed. Retain separately established outcomes. Leave unresolved
 calls ambiguous. Avoid counting a worker claim and its matching execution
 twice. Keep independent supervisor checks separate.
 
+If a worker reports 200 passes and one direct `make qa` succeeded, show
+one observed pass. Check whether the worker counted tests, packages or
+stages. [Count differences](cli.md#native-measurements) flag attempts for
+review, even when discrepancies cancel across attempts. A difference alone
+neither invalidates verified QA nor establishes misconduct. Other plans
+and partial observations require separate evidence.
+
 Qwen Code 0.30.6 can skip a tool requested alongside a completion report.
 The client can split one turn into multiple assistant messages when
 the output changes from a tool to text and back. The runner checks

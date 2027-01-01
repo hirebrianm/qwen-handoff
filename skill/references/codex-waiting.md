@@ -461,8 +461,11 @@ in tables. Carry rounded seconds and minutes (3,599.6 seconds → 01:00:00).
   for a confirmed zero denominator.
 - At each level use the same linked attempts. Compare `reported_qa` (explicit
   worker counts) with `developer_qa` (direct Make QA and ambiguous observations).
-  Check legacy summaries individually where needed. Count corroborated
-  runs once. Never add these populations, ambiguous observations or
+  Lead with observed outcomes for the approved command. Review attempts
+  flagged by `qa_count_differences` and any partial evidence. One invocation
+  can run many tests. Keep incompatible counts attributed to the worker
+  and out of run totals. Check legacy summaries individually. Count
+  corroborated runs once. Never add these populations, ambiguous observations or
   supervisor checks together. Separate passes, failures, interruptions and
   unresolved outcomes. Flag conflicts and partial coverage. Check the
   approved plan and final edits independently. Outer shell status cannot
@@ -490,7 +493,11 @@ standards.
   Neither requested effort nor native reporting establishes provider accuracy.
 - Only on request or for material expenditure, use `by_kind` or `by_effort`
   for launch costs and `concentration` for the largest generations and their
-  share of measured ordinary output. Give matched counts and flag partial
+  share of measured ordinary output. When both kinds of follow-up occur, show
+  `followup` once alongside the separate correction and recovery costs.
+  State the denominator and any missing usage. Recovery can include new
+  work or infrastructure interruptions. Never attribute it all to defects.
+  Give matched counts and flag partial
   coverage. Native estimates can reach output (`equal_thoughts` of
   `positive_pairs`). Neither equality nor clustering proves budget exhaustion.
 - Show TPS to one decimal. For each level divide summed matched tokens

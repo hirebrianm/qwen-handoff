@@ -242,7 +242,9 @@ negative cases that fail for the intended reason.
 
 For factual changes name the claims, verified values, units, populations and
 evidence locations. Reconcile contradictory comments against behavior. Identify
-protected content and interpretation still needed. Avoid rediscovery.
+protected content and interpretation still needed. For a narrow correction,
+pair each disputed sentence with its source and expected meaning. Reopen
+settled work only if new evidence calls it into question.
 For verification-only recovery forbid edits and name the reviewed state and
 remaining proof.
 
@@ -301,6 +303,9 @@ Enforce STOP, deadlines, refusal, inactivity and repetition even during QA.
   If the runner disappeared, check the private batch, checkout lock, group,
   process start and ownership. Never signal stored PIDs alone. Resolve
   surviving writers before launch. Reconcile `audit_incomplete` with the tree.
+  If a provider outage persists after client exit, checkpoint and report
+  the blocker. Avoid repeated dispatch until evidence of recovery or an
+  authorized change. Never probe or change providers without approval.
 
 ## Review or correct
 

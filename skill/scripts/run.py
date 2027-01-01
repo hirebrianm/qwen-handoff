@@ -61,8 +61,9 @@ Run each developer command directly and alone in the foreground from the checkou
 No added wrappers, pipes, filters or chaining. Wait for completion and inspect the outcome.
 Fix as authorized while making progress within time, then rerun full QA. Flag unrelated failures.
 Preserve work and report blocked for skipped, unavailable, cancelled or unresolved required checks.
-Start the summary with "{accounting.QA_COUNTS.format("N", "N", "N")}." Use actual full-command
-invocation counts this attempt. If unknown, explain the gap instead. Permission prefix takes priority.
+Start the summary with "{accounting.QA_COUNTS.format("N", "N", "N")}." Count each full QA invocation
+once this attempt. A successful run across 20 packages counts as one pass. Exclude individual tests and stages.
+If unknown, explain the gap instead. Permission prefix takes priority.
 """
 
 

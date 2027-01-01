@@ -117,6 +117,11 @@ else:
     print(event_line(dict(type="system",subtype="init",tools=names+["structured_output"],
                           cwd="/" if status=="bad-root" else str(Path.cwd()),
                           permission_mode="default")),flush=True)
+if status=="outage":
+    Path("retained.txt").write_text("partial work")
+    print(event_line(dict(type="result",subtype="error",is_error=True,
+                          terminal_reason="api_error",error="503 model loading")))
+    sys.exit(1)
 if status=="unavailable":
     use=dict(type="tool_use",id="e",name="edit",input={"file_path":"private-argument"})
     error='Tool "edit" not found in registry. Tools must use the exact names that are registered. Did you mean one of: "private-suggestion"?'
@@ -629,6 +634,20 @@ class RunnerTest(unittest.TestCase):
         event = self.invoke(*self.model, "--check", "make qa", scenario="child-buffered")
         self.assertIn("stray", event["changed_paths"])
         self.assertNotIn("edit", event["tool_requests"])
+
+    def test_terminal_client_error_preserves_work_without_automatic_redispatch(self):
+        event = self.invoke(*self.model, *self.check, "--next", self.brief, scenario="outage", code=1)
+        self.assertEqual((event["event"], event["failure_category"]), ("attention", "client"))
+        self.assertIn("api_error", event["reason"])
+        self.assertEqual((event["repairs"], event["checks_started"], event["parts_completed"]), (0, 0, 0))
+        folder = Path(event["dir"])
+        self.assertEqual(list(folder.glob("pass-*.json")), [folder / "pass-1-1.json"])
+        self.assertEqual(json.loads((folder / "pass-1-1.json").read_text())["outcome"], "interrupted")
+        self.assertIn("retained.txt", event["changed_paths"])
+        self.assertEqual(self.edit.read_text(), "value = 2\n")
+        resumed = self.invoke(*self.model, *self.check, "--kind", "recovery", "--repairs", "0")
+        self.assertEqual(resumed["event"], "review")
+        self.assertEqual((self.repo / "retained.txt").read_text(), "partial work")
 
     def test_combined_handoff_stops_before_extras_or_next_part(self):
         (self.repo / "Makefile").write_text(
