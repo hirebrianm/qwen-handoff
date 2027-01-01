@@ -41,7 +41,7 @@ assert Path.cwd()==Path(subprocess.check_output(["git","rev-parse","--show-tople
 assert not set(args).intersection({"--mcp-config","--exclude-tools","--allowed-tools","--core-tools",
                                    "--approval-mode","--yolo","-y","--sandbox","--permission-mode"})
 names=["read_file","write_file","edit","run_shell_command","additional_client_tool"]
-if Path("scenario").read_text() in ("analysis","late","overlap","cancel","duplicate"):
+if Path("scenario").read_text() in ("analysis","findings","late","overlap","cancel","duplicate"):
     mode=Path("scenario").read_text()
     if mode=="overlap":
         import time
@@ -61,7 +61,15 @@ if Path("scenario").read_text() in ("analysis","late","overlap","cancel","duplic
     print(event_line(dict(type="system",subtype="init",tools=names+["structured_output"])))
     if mode=="late":
         Path("stray").touch()
-    print(event_line(dict(type="result",subtype="success",is_error=False,terminal_reason="completed",structured_result=dict(status="ready",summary="reviewed"))))
+    summary="reviewed"
+    if mode=="findings":
+        summary="QA: 9 passed, 0 failed, 0 interrupted. " + "evidence "*250 + "PRIVATE TAIL"
+        print(event_line(dict(type="assistant",message=dict(content=[
+            dict(type="thinking",thinking="PRIVATE THOUGHT"),
+            dict(type="tool_use",id="read",name="read_file",input=dict(file_path="PRIVATE ARGUMENT"))
+        ]))))
+    print(event_line(dict(type="result",subtype="success",is_error=False,terminal_reason="completed",
+                          result="PRIVATE RESPONSE",structured_result=dict(status="ready",summary=summary))))
     sys.exit(0)
 if Path("scenario").read_text() not in ("native", "boundary"):
     Path("worker.json").write_text(json.dumps(args))
@@ -999,6 +1007,43 @@ class RunnerTest(unittest.TestCase):
             self.assertEqual(self.edit.read_bytes(), original)
             self.assertFalse(list(Path(event["dir"]).glob("client-*")))
 
+    def test_investigations_retain_evidence_without_item_or_qa_credit(self):
+        session = dict(runs={})
+        index = dict(items=[], sessions=[session])
+        for flags in ([], ["--item", "1", "--total", "2"]):
+            if flags:
+                index["items"].append("existing")
+            event = self.invoke(*self.model, "--investigate", *flags, legacy=False, scenario="findings")
+            folder = Path(event["dir"])
+            session["runs"][folder.name] = 0
+            if flags:
+                self.assertEqual((event["item"], event["total"]), (1, 2))
+                self.assertIn("#1/2", event["progress_line"])
+            else:
+                self.assertNotIn("item", event)
+                self.assertNotIn("progress_line", event)
+            reviewed = (folder / "pass-1-1.json").read_bytes()
+            self.assertTrue(run.read_findings(folder, reviewed).endswith("PRIVATE TAIL"))
+            for file in folder.glob("*"):
+                if file.is_file():
+                    self.assertNotRegex(file.read_bytes(), rb"PRIVATE (THOUGHT|ARGUMENT|RESPONSE)")
+            report = accounting.report(self.parent.parent, index)
+            self.assertEqual(
+                (report["undertaken"], report["done"], report["accepted_here"]), (int(bool(flags)), 0, 0)
+            )
+            if flags:
+                self.assertEqual(report["items"][1]["launches"], 0)
+            self.assertIsNone(report["first_pct"])
+            self.assertEqual(report["session"]["launches"], len(session["runs"]))
+            for key in ("reported_qa", "developer_qa", "findings", "PRIVATE TAIL"):
+                self.assertNotIn(key, json.dumps(report))
+            # Historical compact passes and missing private files give identical accounting.
+            row = json.loads(reviewed)
+            row.pop("findings")
+            (folder / "pass-1-1.json").write_text(json.dumps(row))
+            (folder / "findings-1-1.txt").unlink()
+            self.assertEqual(accounting.report(self.parent.parent, index), report)
+
     def test_editable_verification_across_profiles_and_modes(self):
         user = self.profile_dirs().parent / "user.json"
         user.write_text(json.dumps(dict(version=1, guidance="COMMON NOTES", verification="COMMON PLAN")))
@@ -1565,6 +1610,8 @@ class RunnerTest(unittest.TestCase):
                         self.assertEqual(prompt.count(section), int(not flags))
                     for marker in ("remaining gap", "rationale"):
                         self.assertEqual(prompt.count(marker), int(not flags and kind != "initial"))
+                    for marker in ("strongest finding", "1,980 characters", "counterexamples", "32 KiB"):
+                        self.assertEqual(prompt.count(marker), int("--investigate" in flags))
                     if flags:
                         self.assertIn("separate approval" if code else "without scheduled validation", prompt)
 

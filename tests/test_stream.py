@@ -109,6 +109,220 @@ class StreamFixture(unittest.TestCase):
             return batch, None, out
 
 
+class InvestigationDeliveryTest(StreamFixture):
+    def setUp(self):
+        super().setUp()
+        self.home = self.home.resolve() / "batch"
+        self.home.mkdir(mode=0o700)
+        self.path = self.home / "findings-1-1.txt"
+        self.record = self.home / "pass-1-1.json"
+        # Batch normally runs under the CLI's private umask.
+        self.addCleanup(os.umask, os.umask(0o077))
+
+    def send(self, summary, status="ready", **args):
+        data = completion(structured_result=dict(status=status, summary=summary))
+        worker = self.worker([self.line(data)])
+        return self.run_batch(worker, self.batch_args(**args))
+
+    def test_long_report_keeps_private_tail_without_expanding_status(self):
+        prefix = "evidence " * 250
+        text = prefix + (
+            '\nsecret=OMIT\n"api_key": "OMIT"\n/home/dev/file\n~/notes\n'
+            "-----BEGIN RSA PRIVATE KEY-----\nOMIT\n-----END RSA PRIVATE KEY-----\n"
+            "\n- Verify the second caller.\n\t例\ud800\x1b\u202e"
+        )
+        batch, error, out = self.send(text)
+        self.assertIsNone(error)
+        self.assertNotIn("item", batch.state)
+        self.assertNotIn("progress_line", batch.state)
+        reviewed = self.record.read_bytes()
+        row = json.loads(reviewed)
+        self.assertEqual(row["outcome"], "investigation_complete")
+        self.assertEqual(row["summary"], prefix[:1980] + " [truncated]")
+        self.assertEqual(row["findings"], batch.state["findings"])
+        self.assertEqual(row["findings"]["status"], "saved")
+        for compact in (out.getvalue(), (self.home / "status.json").read_text(), reviewed.decode()):
+            self.assertNotIn("second caller", compact)
+            self.assertNotIn("OMIT", compact)
+        self.assertEqual(self.path.stat().st_mode & 0o777, 0o600)
+        self.assertEqual(
+            run.read_findings(self.home, reviewed),
+            prefix + "\n[sensitive line withheld]\n"
+            "[sensitive line withheld]\n"
+            "[private path]\n[private path]\n[sensitive line withheld]\n\n- Verify the second caller.\n\t例",
+        )
+
+    def test_reject_stale_pass_and_malformed_or_mismatched_identity(self):
+        self.send("a" * 2001)
+        reviewed = self.record.read_bytes()
+        self.assertEqual(run.read_findings(self.home, reviewed), "a" * 2001)
+        row = json.loads(reviewed)
+        for wrong in (
+            dict(attempt="../1"),
+            dict(part=True),
+            dict(attempt=0),
+            dict(dir="other"),
+            dict(investigate=False),
+            dict(session="other"),
+            dict(findings=None),
+            dict(findings={"status": "saved"}),
+            dict(findings={**row["findings"], "status": "truncated"}),
+            dict(findings={"status": "saved", "sha256": []}),
+        ):
+            with self.subTest(change=wrong):
+                self.record.write_text(json.dumps(row | wrong))
+                for raw in (reviewed, self.record.read_bytes()):
+                    with self.assertRaises(ValueError):
+                        run.read_findings(self.home, raw)
+        for malformed in (None, b"[]", b'{"part":1,"part":1}', b"\xff", b"{}"):
+            with self.assertRaises(ValueError):
+                run.read_findings(self.home, malformed)
+        self.record.unlink()
+        with self.assertRaises(ValueError):
+            run.read_findings(self.home, reviewed)
+
+    def test_unsafe_paths_or_changed_files_are_not_evidence(self):
+        self.send("x" * 2100)
+        reviewed = self.record.read_bytes()
+
+        def reject(folder):
+            with self.assertRaises(ValueError):
+                run.read_findings(folder, reviewed)
+
+        reject(self.home / ".." / self.home.name)
+        self.home.chmod(0o755)
+        reject(self.home)
+        self.home.chmod(0o700)
+        with patch.object(os, "getuid", return_value=os.getuid() + 1):
+            reject(self.home)
+        for file in (self.path, self.record):
+            file.chmod(0o644)
+            reject(self.home)
+            file.chmod(0o600)
+            link = self.home / "link"
+            link.hardlink_to(file)
+            reject(self.home)
+            file.unlink()
+            file.symlink_to(link)
+            reject(self.home)
+            file.unlink()
+            link.rename(file)
+        self.assertEqual(run.read_findings(self.home, reviewed), "x" * 2100)
+        for replacement in (b"stale", b"\xff", b"x" * 32769):
+            self.path.write_bytes(replacement)
+            reject(self.home)
+        self.path.unlink()
+        reject(self.home)
+
+    def test_utf8_limit_and_blocked_outcome(self):
+        for size, expected in [(32768, "saved"), (32769, "truncated")]:
+            with self.subTest(size=size):
+                text = "abc " * 8191 + "a" * (size - 32768) + "🧪"
+                batch, error, _ = self.send(text, status="blocked", item=3)
+                self.assertEqual(str(error), "developer blocked")
+                reviewed = self.record.read_bytes()
+                row = json.loads(reviewed)
+                self.assertEqual(row["outcome"], "worker_reported_blocked")
+                self.assertEqual(batch.state["item"], 3)
+                self.assertEqual(row["findings"]["status"], expected)
+                self.assertEqual(run.read_findings(self.home, reviewed), text if size == 32768 else text[:-1])
+                self.path.unlink()
+
+    def test_replaced_directory_cannot_supply_or_receive_findings(self):
+        self.send("x" * 2100)
+        reviewed = self.record.read_bytes()
+        original = self.home.lstat()
+        self.home.rename(self.home.with_name("old"))
+        self.home.mkdir(mode=0o700)
+        self.record.write_bytes(reviewed)
+        self.path.write_text("x" * 2100)
+        with self.assertRaises(ValueError):
+            run.read_findings(self.home, reviewed)
+        self.path.unlink()
+        row = json.loads(reviewed)
+        self.assertEqual(run._save_findings(self.home, original, row, "x" * 2100), {"status": "unavailable"})
+        self.assertFalse(self.path.exists())
+
+    def test_partial_write_preserves_outcome_and_never_supplies_evidence(self):
+        fdopen = os.fdopen
+
+        def partial(fd, mode, *args, **kwargs):
+            if mode != "wb":
+                return fdopen(fd, mode, *args, **kwargs)
+            with fdopen(fd, mode) as stream:
+                stream.write(b"partial")
+            raise OSError("interrupted write")
+
+        with patch.object(run.os, "fdopen", side_effect=partial):
+            batch, error, _ = self.send("x" * 2100)
+        self.assertIsNone(error)
+        self.assertEqual(batch.state["findings"], {"status": "unavailable"})
+        self.assertEqual(self.path.read_bytes(), b"partial")
+        with self.assertRaises(ValueError):
+            run.read_findings(self.home, self.record.read_bytes())
+
+    def test_no_findings_leak_into_repair_after_failed_check(self):
+        args = self.batch_args(check=["check"], repairs=2)
+        with patch.object(run, "identity", return_value=("head", "branch")):
+            batch = run.Batch(args, self.home)
+        texts = ["long " * 500 + tail for tail in ("first", "second")]
+        results = [completion(structured_result=dict(status="ready", summary=text)) for text in texts]
+        with (
+            patch.object(batch, "supervise", side_effect=[(0, r) for r in [*results, completion()]]),
+            patch.object(batch, "checks", side_effect=["failure", "failure", None]),
+            redirect_stdout(io.StringIO()),
+        ):
+            self.assertEqual(batch.run(["investigate"]), 0)
+        for attempt, text in enumerate(texts, 1):
+            reviewed = (self.home / f"pass-1-{attempt}.json").read_bytes()
+            self.assertEqual(run.read_findings(self.home, reviewed), text)
+        self.assertNotIn("findings", json.loads((self.home / "pass-1-3.json").read_bytes()))
+        self.assertNotIn("findings", batch.state)
+        self.assertNotIn(texts[0], (self.home / "assignment-1-2.md").read_text())
+
+    def test_no_overwrite_or_policy_bypass(self):
+        target = self.home / "protected"
+        target.write_text("existing")
+        self.path.symlink_to(target)
+        batch, error, _ = self.send("data " * 510)
+        self.assertIsNone(error)
+        self.assertEqual(batch.state["findings"], {"status": "unavailable"})
+        self.assertEqual(target.read_text(), "existing")
+        self.assertTrue(self.path.is_symlink())
+        self.path.unlink()
+        self.path.write_text("partial")
+        batch, error, _ = self.send("data " * 510, status="blocked")
+        self.assertEqual(str(error), "developer blocked")
+        self.assertEqual(batch.state["findings"], {"status": "unavailable"})
+        self.assertEqual(self.path.read_text(), "partial")
+        with self.assertRaises(ValueError):
+            run.read_findings(self.home, self.record.read_bytes())
+
+    def test_no_new_record_for_short_development_or_invalid_completions(self):
+        for text, args, status, expected in (
+            ("a" * 2000, {}, "ready", None),
+            ("data " * 500, {"investigate": False, "kind": "correction"}, "ready", None),
+            ("data " * 500, {"investigate": False, "inspect_first": True}, "ready", "unverified"),
+            ("data " * 500, {}, "bad", "incomplete structured"),
+            ("Permission blocked: edit " + "data " * 500, {}, "blocked", "native access"),
+        ):
+            with self.subTest(status=status, args=args):
+                batch, error, _ = self.send(text, status=status, **args)
+                if expected:
+                    self.assertIn(expected, str(error))
+                else:
+                    self.assertIsNone(error)
+                self.assertNotIn("findings", batch.state)
+                self.assertFalse(self.path.exists())
+        self.assertEqual(batch.state["failure_category"], "permission")
+        interrupted = completion(
+            terminal_reason="cancelled", structured_result=dict(status="ready", summary="x" * 2100)
+        )
+        _, error, _ = self.run_batch(self.worker([self.line(interrupted)]), self.batch_args())
+        self.assertIn("cancelled", str(error))
+        self.assertFalse(self.path.exists())
+
+
 class NativeRetryTest(StreamFixture):
     def test_work_can_continue_after_compression_or_backoff_and_stream_restarts(self):
         # Both native paths can precede an interrupted stream and multiple restarts.

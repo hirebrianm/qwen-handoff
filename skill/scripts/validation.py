@@ -36,16 +36,31 @@ def developer_plan(commands, profile):
     return None, profile.get("verification")
 
 
-def diagnostic(text):
-    """Best effort only. Checks must never emit secrets."""
+def diagnostic(text, *, investigation=False):
+    """Best effort only. Checks and worker reports must never include secrets."""
+    sensitive = r"authorization:|bearer\s|(?:token|password|secret|api[_-]?key)\s*[:=]|private key"
+    private = r"(?<!\w)/(?:Users|home|private|tmp|var)/\S+"
+    if investigation:
+        # Keep line breaks and indentation, never terminal controls, bidi overrides or lone surrogates.
+        text = re.sub(
+            r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069\ud800-\udfff]", "", text
+        )
+        sensitive = (
+            r"""bearer\s|private key|(?:authorization|token|password|secret|api[_-]?key|cookie)["']?\s*[:=]"""
+        )
+        private += r"|(?:~|\$HOME)/\S+"
     lines = []
+    in_key = False
     for line in text.splitlines(keepends=True):
-        if re.search(
-            r"(?i)authorization:|bearer\s|(?:token|password|secret|api[_-]?key)\s*[:=]|private key", line
-        ):
+        if in_key:
+            in_key = not re.search(r"-----END [\w -]{0,64}PRIVATE KEY-----", line, re.I)
+            continue
+        if investigation and re.search(r"-----BEGIN [\w -]{0,64}PRIVATE KEY-----", line, re.I):
+            in_key = True
+        if re.search(sensitive, line, re.I):
             lines.append("[sensitive line withheld]\n")
         else:
-            lines.append(re.sub(r"(?<!\w)/(?:Users|home|private|tmp|var)/\S+", "[private path]", line))
+            lines.append(re.sub(private, "[private path]", line))
     return "".join(lines)
 
 

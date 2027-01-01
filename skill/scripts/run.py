@@ -2,6 +2,7 @@
 """One foreground Qwen batch. Stdout reports progress and the final handoff as JSON lines."""
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -29,6 +30,7 @@ import validation
 import workspace
 
 DEFAULT_LIMIT = 4 * 60 * 60
+FINDINGS_LIMIT = 32 * 1024
 SCHEMA = {
     "type": "object",
     "additionalProperties": False,
@@ -73,7 +75,12 @@ If unknown, explain the gap instead. Permission prefix takes priority.
 def worker_prompt(args, kind, text):
     """Keep the approved plan and the supplied brief separate from mode-specific instructions."""
     if getattr(args, "investigate", False):
-        task = "Investigate only the assigned question. Report findings and gaps.\n"
+        task = (
+            "Investigate only the assigned question. Be concise. "
+            "Lead with the strongest finding, exact evidence locations and limits within 1,980 characters. "
+            "Include counterexamples, assumptions and open questions. "
+            f"Keep the summary within {FINDINGS_LIMIT // 1024} KiB. Permission prefix takes priority.\n"
+        )
     elif args.inspect_first:
         task = (
             "Make only the assigned edits for inspection. Leave formatting, tests and all "
@@ -106,6 +113,95 @@ def worker_prompt(args, kind, text):
 
 class Stop(Exception):
     pass
+
+
+@contextmanager
+def _findings_directory(folder: Path):
+    """Pin the verified batch while opening files relative to it."""
+    if not folder.is_absolute() or ".." in folder.parts:
+        raise ValueError("expected an absolute batch path without traversal")
+    runtime._private_dir(folder, create=False)
+    fd = os.open(folder, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        info = os.fstat(fd)
+        if info.st_uid != os.getuid() or info.st_mode & 0o077 or not os.path.samestat(info, folder.lstat()):
+            raise ValueError("unsafe batch directory")
+        yield fd, info
+        runtime._verify_private(folder)
+        if not os.path.samestat(info, folder.lstat()):
+            raise ValueError("batch directory changed")
+    finally:
+        os.close(fd)
+
+
+def _findings_digest(directory, record, status, data):
+    """Bind the private text to its attempt and preview. This does not authenticate either."""
+    context = [directory.st_dev, directory.st_ino, status]
+    context.extend(record.get(k) for k in ("dir", "part", "attempt", "session", "worker_status", "summary"))
+    return hashlib.sha256(json.dumps(context).encode() + data).hexdigest()
+
+
+def _findings_label(record):
+    part, attempt = record.get("part"), record.get("attempt")
+    if not (accounting.count(part) and part and accounting.count(attempt) and attempt):
+        raise ValueError("invalid findings attempt")
+    return f"{part}-{attempt}"
+
+
+def _save_findings(folder, original, record, text):
+    # Bound the encoding even for a very large stream event.
+    data = text[: FINDINGS_LIMIT + 1].encode()
+    status = "saved"
+    if len(data) > FINDINGS_LIMIT:
+        data = data[:FINDINGS_LIMIT].decode(errors="ignore").encode()
+        status = "truncated"
+    try:
+        name = f"findings-{_findings_label(record)}.txt"
+        with _findings_directory(folder) as (directory, info):
+            if not os.path.samestat(original, info):
+                raise ValueError("batch directory replaced")
+            flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
+            fd = os.open(name, flags, 0o600, dir_fd=directory)
+            with os.fdopen(fd, "wb") as stream:
+                stream.write(data)
+            if config._read_file(name, "findings", dir_fd=directory) != data:
+                raise ValueError("findings verification failed")
+    except (OSError, ValueError):
+        # An interrupted write can leave a private orphan. Never adopt or overwrite one.
+        return {"status": "unavailable"}
+    return {"status": status, "sha256": _findings_digest(info, record, status, data)}
+
+
+def read_findings(folder: Path, reviewed: bytes) -> str:
+    """Return untrusted text only for the exact reviewed private pass bytes."""
+    if not isinstance(reviewed, bytes) or len(reviewed) > config.MAX_FILE_BYTES:
+        raise ValueError("expected private pass bytes")
+    record = config._parse(reviewed, "pass")
+    label = _findings_label(record)
+    info = record.get("findings")
+    if (
+        record.get("investigate") is not True
+        or record.get("dir") != str(folder)
+        or record.get("summary_source") != "qwen"
+        or record.get("worker_status") not in ("ready", "blocked")
+        or not isinstance(record.get("outcome"), str)
+        or not isinstance(record.get("summary"), str)
+        or not isinstance(info, dict)
+        or info.keys() != {"status", "sha256"}
+        or info["status"] not in ("saved", "truncated")
+    ):
+        raise ValueError("no matching investigation findings")
+    with _findings_directory(folder) as (directory, identity):
+        if config._read_file(f"pass-{label}.json", "pass", dir_fd=directory) != reviewed:
+            raise ValueError("pass changed since review")
+        data = config._read_file(f"findings-{label}.txt", "findings", dir_fd=directory)
+        if (
+            not data
+            or len(data) > FINDINGS_LIMIT
+            or _findings_digest(identity, record, info["status"], data) != info["sha256"]
+        ):
+            raise ValueError("missing or changed investigation findings")
+    return data.decode()
 
 
 def _strict_json_object(raw: bytes) -> dict | None:
@@ -346,6 +442,7 @@ def _interrupts():
 class Batch:
     def __init__(self, args, folder):
         self.args, self.folder = args, folder
+        self.batch_identity = folder.lstat() if getattr(args, "investigate", False) else None
         self.start = time.monotonic()
         self.deadline = args.deadline
         self.long_batch_reported = False
@@ -862,6 +959,7 @@ class Batch:
         for name in (
             "summary",
             "summary_source",
+            "findings",
             "worker_status",
             "check_exit",
             "client_mode",
@@ -964,7 +1062,8 @@ class Batch:
         turns = result.get("num_turns")
         if turns is not None and (type(turns) is not int or turns <= 0):
             raise Stop("invalid completion turn count")
-        summary = " ".join(validation.diagnostic(report["summary"]).split())
+        sanitized = validation.diagnostic(report["summary"], investigation=analysis)
+        summary = " ".join(sanitized.split())
         self.state.update(
             worker_status=report["status"],
             summary_source="qwen",
@@ -972,6 +1071,8 @@ class Batch:
             turns=turns,
             tokens=total,
         )
+        if analysis and len(summary) > 2000:
+            self.state["findings"] = _save_findings(self.folder, self.batch_identity, self.state, sanitized)
         if report.get("status") != "ready":
             raise Stop("developer blocked")
 

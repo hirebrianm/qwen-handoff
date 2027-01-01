@@ -75,15 +75,15 @@ def _check_dir(path, source, private):
         raise ValueError(f"{source}: must not grant group or other access")
 
 
-def _open_private(path, label):
-    return _open_owned(path, label, forbidden=0o077)
+def _open_private(path, label, *, dir_fd=None):
+    return _open_owned(path, label, forbidden=0o077, dir_fd=dir_fd)
 
 
 @contextmanager
-def _open_owned(path, label, *, forbidden):
+def _open_owned(path, label, *, forbidden, dir_fd=None):
     """Open once and revalidate the same owned file. Callers bound their own reads."""
     try:
-        info = os.lstat(path)
+        info = os.lstat(path, dir_fd=dir_fd)
     except FileNotFoundError:
         yield None, None
         return
@@ -102,7 +102,7 @@ def _open_owned(path, label, *, forbidden):
     # O_NOFOLLOW refuses a symlink swapped in after lstat; O_NONBLOCK keeps a
     # swapped FIFO from stalling the open before fstat can reject it.
     try:
-        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=dir_fd)
     except OSError:
         raise _error(label, "file", "cannot be opened without following symlinks") from None
     try:
@@ -121,9 +121,9 @@ def _open_owned(path, label, *, forbidden):
         raise _error(label, "file", f"cannot be read: {exc.strerror or exc}") from None
 
 
-def _read_file(path, label):
+def _read_file(path, label, *, dir_fd=None):
     """Read a private Handoff file."""
-    with _open_private(path, label) as (stream, _):
+    with _open_private(path, label, dir_fd=dir_fd) as (stream, _):
         if stream is None:
             return None
         data = stream.read(MAX_FILE_BYTES + 1)
